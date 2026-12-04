@@ -222,16 +222,17 @@ CORS_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:5175,h
 
 You do **not** need local Docker Postgres for day-to-day app use.
 
-### 7. Deploy Admin portal on Railway (same project)
+### 7. Deploy Web POS (Admin portal) on Railway — public internet
 
-Admin uses the shared `@mart/app` shell (same modules as POS; online-only).
+Same UI as desktop POS (Billing first), but **browser-only** against your Railway API. No Electron install needed.
 
-1. In the Railway project → **+ New** → **GitHub Repo** (same `mart` repo) **or** Empty service + connect repo
-2. Service settings:
-   - **Root Directory**: `/` (repo root)
+1. Push latest `main` (includes Dockerfile that listens on Railway `$PORT`).
+2. In the **same** Railway project as the API → **+ New** → **GitHub Repo** → pick `getforschin/mart` (add a **second** service; do not replace the API).
+3. Service settings:
+   - **Root Directory**: empty / `/` (repo root — required so `@mart/app` copies)
+   - **Builder**: Dockerfile
    - **Dockerfile path**: `web-apps/admin-portal/Dockerfile`
-   - Or use `web-apps/admin-portal/railway.toml` if the service root is the repo
-3. Build args / Variables:
+4. Variables on this **Admin** service (mark **available at build time**):
 
 | Variable | Value |
 |----------|--------|
@@ -239,14 +240,14 @@ Admin uses the shared `@mart/app` shell (same modules as POS; online-only).
 | `VITE_TENANT_ID` | `00000000-0000-0000-0000-000000000001` |
 | `VITE_FACILITY_ID` | `00000000-0000-0000-0000-000000000002` |
 
-4. **Networking** → Generate Domain (e.g. `https://mart-admin-….up.railway.app`)
-5. On the **API** service, set CORS to include the Admin domain (+ local POS ports):
+5. **Settings → Networking → Generate Domain** → copy URL (e.g. `https://mart-admin-xxxx.up.railway.app`).
+6. On the **API** service Variables, either keep `CORS_ORIGINS=*` for a quick test, or lock to the Admin domain:
 
 ```text
 CORS_ORIGINS=https://YOUR-ADMIN.up.railway.app,http://localhost:5173,http://localhost:5174,http://localhost:5175
 ```
 
-6. Verify: open Admin URL → Dashboard / Customers / Billing / Stock should load against Railway API.
+7. Open the Admin public URL on phone/PC → login → **Billing** is the web POS.
 
 ### 7b. Frontends on Cloudflare Pages / Vercel (alternative)
 

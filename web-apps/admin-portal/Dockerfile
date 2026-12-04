@@ -1,5 +1,7 @@
 # Build from monorepo root:
 #   docker build -f web-apps/admin-portal/Dockerfile .
+#
+# Railway: Root Directory = / (repo root), Dockerfile path = web-apps/admin-portal/Dockerfile
 FROM node:20-bookworm-slim AS build
 WORKDIR /app
 
@@ -17,7 +19,10 @@ WORKDIR /app/web-apps/admin-portal
 RUN npm install && npm run build
 
 FROM nginx:1.27-alpine AS runtime
-COPY web-apps/admin-portal/nginx.conf /etc/nginx/conf.d/default.conf
+# Railway injects PORT (often not 80). Only substitute PORT so $uri stays intact.
+COPY web-apps/admin-portal/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/web-apps/admin-portal/dist /usr/share/nginx/html
+ENV PORT=80
+ENV NGINX_ENVSUBST_FILTER=^PORT$
 EXPOSE 80
-HEALTHCHECK CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1
+HEALTHCHECK CMD wget -qO- "http://127.0.0.1:${PORT:-80}/" >/dev/null || exit 1

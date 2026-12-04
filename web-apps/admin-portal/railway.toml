@@ -1,5 +1,16 @@
-# Deploy Admin portal as a separate Railway service.
-# Root Directory: / (repo root) OR set Dockerfile path below.
+# Deploy Admin / Web POS as a separate Railway service (same GitHub repo as API).
+# In Railway UI for THIS service:
+#   - Root Directory: /  (repo root)
+#   - Builder: Dockerfile
+#   - Dockerfile path: web-apps/admin-portal/Dockerfile
+#   - Generate a public domain under Networking
+#
+# Build args / Variables (set on this service):
+#   VITE_API_BASE_URL = https://mart-production-cdeb28ec.up.railway.app
+#   VITE_TENANT_ID    = 00000000-0000-0000-0000-000000000001
+#   VITE_FACILITY_ID  = 00000000-0000-0000-0000-000000000002
+#
+# On the API service, add this Admin URL to CORS_ORIGINS.
 
 [build]
 builder = "DOCKERFILE"

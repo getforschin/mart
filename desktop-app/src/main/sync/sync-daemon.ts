@@ -35,11 +35,17 @@ export class SyncDaemon {
   private pendingPurchaseIds: string[] = [];
   private pendingSupplierPaymentIds: string[] = [];
   private pendingExpenseIds: string[] = [];
+  private pendingExpenseScheduleIds: string[] = [];
+  private pendingSupplierIds: string[] = [];
   private pendingStockEventIds: string[] = [];
   private syncInFlight = false;
 
   start(mainWindow: BrowserWindow): void {
     this.mainWindow = mainWindow;
+    // Avoid duplicate workers when macOS re-activates after all windows closed.
+    if (this.worker) {
+      return;
+    }
     const config = posDatabaseService.getConfig();
 
     const workerPath = path.join(__dirname, 'sync-daemon.worker.js');
@@ -50,6 +56,7 @@ export class SyncDaemon {
         tenantId: config.tenantId,
         facilityId: config.facilityId,
         deviceId: config.deviceId,
+        deviceKey: process.env.POS_DEVICE_KEY ?? process.env.SYNC_DEVICE_KEY ?? '',
         pushIntervalMs: PUSH_INTERVAL_MS,
         pullIntervalMs: PULL_INTERVAL_MS,
       },
@@ -117,7 +124,9 @@ export class SyncDaemon {
     }
 
     if (message.type === 'REQUEST_PULL') {
-      this.triggerSyncCycle({ push: false, pull: true });
+      // Always push first so local stock/dues deltas reach central before pull
+      // overwrites quantity_on_hand / previous_due from the server snapshot.
+      this.triggerSyncCycle({ push: true, pull: true });
       return;
     }
 
@@ -167,6 +176,8 @@ export class SyncDaemon {
       const purchaseIds = this.pendingPurchaseIds.filter((id) => acceptedSet.has(id));
       const supplierPaymentIds = this.pendingSupplierPaymentIds.filter((id) => acceptedSet.has(id));
       const expenseIds = this.pendingExpenseIds.filter((id) => acceptedSet.has(id));
+      const expenseScheduleIds = this.pendingExpenseScheduleIds.filter((id) => acceptedSet.has(id));
+      const supplierIds = this.pendingSupplierIds.filter((id) => acceptedSet.has(id));
       const stockIds = this.pendingStockEventIds.filter((id) => acceptedSet.has(id));
 
       if (
@@ -176,6 +187,8 @@ export class SyncDaemon {
           purchaseIds.length +
           supplierPaymentIds.length +
           expenseIds.length +
+          expenseScheduleIds.length +
+          supplierIds.length +
           stockIds.length >
         0
       ) {
@@ -186,8 +199,15 @@ export class SyncDaemon {
         posDatabaseService.markPurchasesSynced(purchaseIds);
         posDatabaseService.markSupplierPaymentsSynced(supplierPaymentIds);
         posDatabaseService.markExpensesSynced(expenseIds);
+        posDatabaseService.markExpenseSchedulesSynced(expenseScheduleIds);
+        posDatabaseService.markSuppliersSynced(supplierIds);
         posDatabaseService.markStockEventsSynced(stockIds);
         posDatabaseService.setConfigValue('lastSyncAt', timestamp);
+      }
+
+      const errors = Array.isArray(message.errors) ? (message.errors as string[]) : [];
+      if (errors.length > 0) {
+        posDatabaseService.setConfigValue('lastSyncRejects', JSON.stringify(errors.slice(0, 20)));
       }
 
       const pull = message.pull as
@@ -247,6 +267,8 @@ export class SyncDaemon {
       this.pendingPurchaseIds = [];
       this.pendingSupplierPaymentIds = [];
       this.pendingExpenseIds = [];
+      this.pendingExpenseScheduleIds = [];
+      this.pendingSupplierIds = [];
       this.pendingStockEventIds = [];
 
       this.broadcastSyncStatus({
@@ -258,7 +280,7 @@ export class SyncDaemon {
         lastSynced,
         invoicesSynced: lastSynced.bills,
         attendanceSynced: lastSynced.attendance,
-        errors: Array.isArray(message.errors) ? (message.errors as string[]) : [],
+        errors,
         syncing: Boolean(message.pulled && pull),
       });
       return;
@@ -289,20 +311,26 @@ export class SyncDaemon {
     const unsyncedInvoices = options.push ? posDatabaseService.getUnsyncedInvoices() : [];
     const unsyncedAttendance = options.push ? posDatabaseService.getUnsyncedAttendance() : [];
     const unsyncedCustomers = options.push ? posDatabaseService.getUnsyncedCustomers() : [];
+    const unsyncedSuppliers = options.push ? posDatabaseService.getUnsyncedSuppliers() : [];
     const unsyncedPurchases = options.push ? posDatabaseService.getUnsyncedPurchases() : [];
     const unsyncedSupplierPayments = options.push
       ? posDatabaseService.getUnsyncedSupplierPayments()
       : [];
     const unsyncedExpenses = options.push ? posDatabaseService.getUnsyncedExpenses() : [];
+    const unsyncedExpenseSchedules = options.push
+      ? posDatabaseService.getUnsyncedExpenseSchedules()
+      : [];
     const unsyncedStockEvents = options.push ? posDatabaseService.getUnsyncedStockEvents() : [];
     const config = posDatabaseService.getConfig();
 
     this.pendingInvoiceIds = unsyncedInvoices.map((inv) => inv.id);
     this.pendingAttendanceIds = unsyncedAttendance.map((att) => att.id);
     this.pendingCustomerIds = unsyncedCustomers.map((c) => String(c.id));
+    this.pendingSupplierIds = unsyncedSuppliers.map((s) => String(s.id));
     this.pendingPurchaseIds = unsyncedPurchases.map((p) => String(p.id));
     this.pendingSupplierPaymentIds = unsyncedSupplierPayments.map((p) => String(p.id));
     this.pendingExpenseIds = unsyncedExpenses.map((e) => String(e.id));
+    this.pendingExpenseScheduleIds = unsyncedExpenseSchedules.map((e) => String(e.id));
     this.pendingStockEventIds = unsyncedStockEvents.map((e) => String(e.id));
 
     // If push requested but nothing pending and no pull, finish quickly
@@ -310,9 +338,11 @@ export class SyncDaemon {
       unsyncedInvoices.length +
         unsyncedAttendance.length +
         unsyncedCustomers.length +
+        unsyncedSuppliers.length +
         unsyncedPurchases.length +
         unsyncedSupplierPayments.length +
         unsyncedExpenses.length +
+        unsyncedExpenseSchedules.length +
         unsyncedStockEvents.length >
       0;
     if (options.push && !options.pull && !hasPending) {
@@ -382,6 +412,33 @@ export class SyncDaemon {
       membershipCard: c.membership_card ? String(c.membership_card) : null,
       loyaltyPoints: Number(c.loyalty_points ?? 0),
       updatedAt: String(c.updated_at ?? new Date().toISOString()),
+    }));
+
+    const supplierPayloads = unsyncedSuppliers.map((s) => ({
+      id: String(s.id),
+      tenantId: config.tenantId,
+      name: String(s.name),
+      mobile: s.mobile ? String(s.mobile) : null,
+      email: s.email ? String(s.email) : null,
+      gstin: s.gstin ? String(s.gstin) : null,
+      outstandingDue: Number(s.outstanding_due ?? 0),
+      updatedAt: String(s.updated_at ?? new Date().toISOString()),
+    }));
+
+    const expenseSchedulePayloads = unsyncedExpenseSchedules.map((e) => ({
+      id: String(e.id),
+      tenantId: String(e.tenant_id ?? config.tenantId),
+      facilityId: e.facility_id ? String(e.facility_id) : undefined,
+      purpose: String(e.purpose),
+      amount: Number(e.amount),
+      dayOfMonth: Number(e.day_of_month ?? 1),
+      category: String(e.category ?? 'MISC'),
+      paymentMode: e.payment_mode ? String(e.payment_mode) : undefined,
+      payee: e.payee ? String(e.payee) : undefined,
+      notes: e.notes ? String(e.notes) : undefined,
+      isActive: Number(e.is_active ?? 1) === 1,
+      startMonth: e.start_month ? String(e.start_month) : null,
+      endMonth: e.end_month ? String(e.end_month) : null,
     }));
 
     const purchasePayloads = unsyncedPurchases.map((p) => {
@@ -466,9 +523,11 @@ export class SyncDaemon {
         invoices: invoicePayloads,
         attendanceRecords: attendancePayloads,
         customers: customerPayloads,
+        suppliers: supplierPayloads,
         purchases: purchasePayloads,
         supplierPayments: supplierPaymentPayloads,
         expenses: expensePayloads,
+        expenseSchedules: expenseSchedulePayloads,
         stockEvents: stockEventPayloads,
       },
       since: posDatabaseService.getConfigValue('lastPullAt') || null,

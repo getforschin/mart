@@ -35,3 +35,79 @@ select {
     overscroll-behavior-y: contain;
   }
 }
+
+.admin-login {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 20% 20%, #d7e8ef 0%, transparent 45%),
+    radial-gradient(circle at 80% 0%, #cfe3d8 0%, transparent 40%),
+    #e8eef2;
+}
+
+.admin-login__card {
+  width: min(420px, 100%);
+  display: grid;
+  gap: 12px;
+  padding: 28px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #c9d6de;
+}
+
+.admin-login__card h1 {
+  font-size: 1.75rem;
+  letter-spacing: -0.02em;
+}
+
+.admin-login__card label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.admin-login__card input {
+  padding: 10px 12px;
+  border: 1px solid #b7c5cf;
+  background: #fff;
+}
+
+.admin-login__card button {
+  margin-top: 8px;
+  padding: 12px;
+  border: 0;
+  background: #1c3d36;
+  color: #fff;
+  cursor: pointer;
+}
+
+.admin-login__card button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.admin-login__error {
+  color: #9b1c1c;
+  font-size: 0.9rem;
+}
+
+.admin-login__hint {
+  color: #5b6b73;
+  font-size: 0.85rem;
+}
+
+.admin-shell-wrap {
+  position: relative;
+}
+
+.admin-logout {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 50;
+  padding: 8px 12px;
+  border: 1px solid #b7c5cf;
+  background: #fff;
+  cursor: pointer;
+}

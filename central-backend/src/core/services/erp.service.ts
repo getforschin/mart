@@ -51,6 +51,7 @@ import {
   periodKeyFromDate,
   shouldPostSchedule,
 } from './purchase-finance';
+import { assertFacilityInTenant } from '../security/facility-scope';
 
 function num(value: unknown): number {
   return Number(value ?? 0);
@@ -342,7 +343,14 @@ export class ErpService {
   async upsertSupplier(tenantId: string, payload: Partial<Supplier> & { name: string }): Promise<Supplier> {
     const repo = getDataSource().getRepository(Supplier);
     let row = payload.id ? await repo.findOne({ where: { id: payload.id, tenantId } }) : null;
-    if (!row) row = repo.create({ tenantId, isActive: true, outstandingDue: 0 });
+    if (!row) {
+      row = repo.create({
+        id: payload.id,
+        tenantId,
+        isActive: true,
+        outstandingDue: num(payload.outstandingDue ?? 0),
+      });
+    }
     Object.assign(row, {
       name: payload.name,
       mobile: payload.mobile ?? row.mobile ?? null,
@@ -350,6 +358,8 @@ export class ErpService {
       address: payload.address ?? row.address ?? null,
       state: payload.state ?? row.state ?? null,
       gstin: payload.gstin ?? row.gstin ?? null,
+      outstandingDue:
+        payload.outstandingDue !== undefined ? num(payload.outstandingDue) : num(row.outstandingDue),
       isActive: payload.isActive ?? true,
     });
     return repo.save(row);
@@ -1050,12 +1060,23 @@ export class ErpService {
       cashierId: string;
       customerMobile?: string;
       customerName?: string;
+      customerId?: string;
       paymentChannel: PaymentChannel;
       originSource: OrderOriginSource;
       discountTotal?: number;
+      saleType?: string;
+      returnOfInvoiceId?: string;
       items: Array<{ productId: string; lotId: string; quantity: number; unitPrice: number }>;
     },
   ): Promise<OrderInvoice> {
+    await assertFacilityInTenant(tenantId, payload.facilityId);
+
+    const saleType = payload.saleType ?? 'CASH_SALE';
+    const isReturn = saleType === 'RETURN';
+    if (saleType === 'CREDIT_SALE' && !payload.customerId && !payload.customerMobile) {
+      throw Object.assign(new Error('Credit sale requires a customer'), { status: 400 });
+    }
+
     const ds = getDataSource();
     return ds.transaction(async (manager) => {
       const id = uuidv4();
@@ -1067,11 +1088,19 @@ export class ErpService {
       for (const item of payload.items) {
         const stock = await manager.findOne(LotInventoryStock, {
           where: { lotId: item.lotId, facilityId: payload.facilityId },
+          lock: { mode: 'pessimistic_write' },
         });
-        if (!stock || num(stock.quantityOnHand) < item.quantity) {
-          throw Object.assign(new Error(`Insufficient stock for lot ${item.lotId}`), { status: 400 });
+        if (!stock) {
+          throw Object.assign(new Error(`No stock row for lot ${item.lotId}`), { status: 400 });
         }
-        stock.quantityOnHand = num(stock.quantityOnHand) - item.quantity;
+        if (isReturn) {
+          stock.quantityOnHand = num(stock.quantityOnHand) + item.quantity;
+        } else {
+          if (num(stock.quantityOnHand) < item.quantity) {
+            throw Object.assign(new Error(`Insufficient stock for lot ${item.lotId}`), { status: 400 });
+          }
+          stock.quantityOnHand = num(stock.quantityOnHand) - item.quantity;
+        }
         await manager.save(stock);
 
         // Tax-off policy for this cycle: prices are final; GST breakup deferred.
@@ -1100,7 +1129,7 @@ export class ErpService {
             facilityId: payload.facilityId,
             productId: item.productId,
             lotId: item.lotId,
-            movementType: StockMovementType.SALE,
+            movementType: isReturn ? StockMovementType.RETURN : StockMovementType.SALE,
             quantity: item.quantity,
             remark: invoiceNumber,
             referenceId: id,
@@ -1110,12 +1139,56 @@ export class ErpService {
 
       const discountTotal = payload.discountTotal ?? 0;
       const finalPayable = Math.max(0, subtotal + taxTotal - discountTotal);
+      const paymentChannel =
+        saleType === 'CREDIT_SALE' ? PaymentChannel.CREDIT : payload.paymentChannel;
+
+      if (isReturn && payload.returnOfInvoiceId) {
+        await manager.update(
+          OrderInvoice,
+          { id: payload.returnOfInvoiceId, tenantId, status: 'COMPLETED' },
+          { status: 'RETURNED' },
+        );
+      }
+
+      let resolvedCustomerId: string | null = payload.customerId ?? null;
+      if (!resolvedCustomerId && payload.customerMobile) {
+        const byMobile = await manager.findOne(Customer, {
+          where: { tenantId, mobile: payload.customerMobile.trim() },
+        });
+        resolvedCustomerId = byMobile?.id ?? null;
+      }
+
+      if (saleType === 'CREDIT_SALE') {
+        if (!resolvedCustomerId) {
+          throw Object.assign(new Error('Credit sale requires a saved customer'), { status: 400 });
+        }
+        const customer = await manager.findOne(Customer, {
+          where: { id: resolvedCustomerId, tenantId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!customer) {
+          throw Object.assign(new Error('Customer not found for credit sale'), { status: 400 });
+        }
+        customer.outstandingDue = num(customer.outstandingDue) + finalPayable;
+        await manager.save(customer);
+      } else if (isReturn && resolvedCustomerId) {
+        const customer = await manager.findOne(Customer, {
+          where: { id: resolvedCustomerId, tenantId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (customer) {
+          customer.outstandingDue = Math.max(0, num(customer.outstandingDue) - finalPayable);
+          await manager.save(customer);
+        }
+      }
+
       const order = manager.create(OrderInvoice, {
         id,
         tenantId,
         facilityId: payload.facilityId,
         cashierId: payload.cashierId,
         customerPayload: {
+          id: resolvedCustomerId,
           name: payload.customerName ?? 'Walk-in',
           phone: payload.customerMobile ?? '',
         },
@@ -1127,11 +1200,12 @@ export class ErpService {
         taxableValue: subtotal,
         grossSale: subtotal + taxTotal,
         finalPayable,
-        paymentChannel: payload.paymentChannel,
+        paymentChannel,
         originSource: payload.originSource,
         isSynced: true,
         status: 'COMPLETED',
-        saleType: 'CASH_SALE',
+        saleType,
+        returnOfInvoiceId: payload.returnOfInvoiceId ?? null,
       });
       await manager.save(order);
       await manager.save(orderItems);

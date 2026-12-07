@@ -12,18 +12,19 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 ENV VITE_TENANT_ID=$VITE_TENANT_ID
 ENV VITE_FACILITY_ID=$VITE_FACILITY_ID
 
-# Minimal workspace so React is hoisted to /app/node_modules
-# (tsc resolves imports from packages/mart-app via parent node_modules).
 COPY packages/mart-app /app/packages/mart-app
 COPY web-apps/admin-portal /app/web-apps/admin-portal
-RUN printf '%s\n' \
-  '{' \
-  '  "name": "mart-admin-build",' \
-  '  "private": true,' \
-  '  "workspaces": ["packages/mart-app", "web-apps/admin-portal"]' \
-  '}' > /app/package.json \
-  && npm install \
-  && npm run build -w admin-portal
+
+WORKDIR /app/web-apps/admin-portal
+# Install admin deps, then hoist React so tsc can resolve it from packages/mart-app
+# (node walks up to /app/node_modules from that package).
+RUN npm install \
+  && mkdir -p /app/node_modules \
+  && ln -sfn /app/web-apps/admin-portal/node_modules/react /app/node_modules/react \
+  && ln -sfn /app/web-apps/admin-portal/node_modules/react-dom /app/node_modules/react-dom \
+  && ln -sfn /app/web-apps/admin-portal/node_modules/react-router-dom /app/node_modules/react-router-dom \
+  && ln -sfn /app/web-apps/admin-portal/node_modules/@types /app/node_modules/@types \
+  && npm run build
 
 FROM nginx:1.27-alpine AS runtime
 # Railway injects PORT (often not 80). Only substitute PORT so $uri stays intact.

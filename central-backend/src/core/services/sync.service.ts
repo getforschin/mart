@@ -11,9 +11,11 @@ import {
   SyncOrderInvoiceDto,
   SyncAttendanceDto,
   SyncCustomerDto,
+  SyncSupplierDto,
   SyncPurchaseDto,
   SyncSupplierPaymentDto,
   SyncExpenseDto,
+  SyncExpenseScheduleDto,
   SyncStockEventDto,
   SyncPullRequestDto,
   SyncPullResponseDto,
@@ -44,20 +46,51 @@ function num(value: unknown): number {
   return Number(value ?? 0);
 }
 
+function isUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = (error as { code?: string }).code;
+  if (code === '23505') return true;
+  const driver = (error as { driverError?: { code?: string } }).driverError;
+  return driver?.code === '23505';
+}
 
 const LEGACY_POS_MANAGER_AS_WAREHOUSE_ID = '00000000-0000-0000-0000-000000000004';
 const DEMO_MANAGER_ID = '00000000-0000-0000-0000-000000000006';
 const DEMO_CASHIER_ID = '00000000-0000-0000-0000-000000000003';
 
 export class SyncService {
+  /** Insert sync log first to serialize concurrent pushes of the same clientEventId. */
+  private async claimSyncEvent(
+    clientEventId: string,
+    tenantId: string,
+    eventType: SyncEventType,
+    payload: unknown,
+  ): Promise<'claimed' | 'duplicate'> {
+    try {
+      await getDataSource().transaction(async (manager: EntityManager) => {
+        await this.recordSyncEvent(manager, clientEventId, tenantId, eventType, payload);
+      });
+      return 'claimed';
+    } catch (error) {
+      if (isUniqueViolation(error)) return 'duplicate';
+      throw error;
+    }
+  }
+
+  private async releaseSyncEventClaim(clientEventId: string): Promise<void> {
+    await getDataSource().getRepository(SyncEventLog).delete({ clientEventId });
+  }
+
   async pushOfflineEvents(request: SyncPushRequestDto): Promise<SyncPushResponseDto> {
     const results: SyncEventResultDto[] = [];
     const invoices = request.invoices ?? [];
     const attendanceRecords = request.attendanceRecords ?? [];
     const customers = request.customers ?? [];
+    const suppliers = request.suppliers ?? [];
     const purchases = request.purchases ?? [];
     const supplierPayments = request.supplierPayments ?? [];
     const expenses = request.expenses ?? [];
+    const expenseSchedules = request.expenseSchedules ?? [];
     const stockEvents = request.stockEvents ?? [];
 
     logInfo('SyncService.pushOfflineEvents', 'Processing offline sync batch', {
@@ -67,14 +100,22 @@ export class SyncService {
       invoiceCount: invoices.length,
       attendanceCount: attendanceRecords.length,
       customerCount: customers.length,
+      supplierCount: suppliers.length,
       purchaseCount: purchases.length,
       supplierPaymentCount: supplierPayments.length,
       expenseCount: expenses.length,
+      expenseScheduleCount: expenseSchedules.length,
       stockEventCount: stockEvents.length,
     });
 
     for (const customer of customers) {
       results.push(await this.processCustomerEvent(customer, request.tenantId));
+    }
+    for (const supplier of suppliers) {
+      results.push(await this.processSupplierEvent(supplier, request.tenantId));
+    }
+    for (const schedule of expenseSchedules) {
+      results.push(await this.processExpenseScheduleEvent(schedule, request.tenantId));
     }
     for (const purchase of purchases) {
       results.push(await this.processPurchaseEvent(purchase, request.tenantId));
@@ -246,6 +287,140 @@ export class SyncService {
     }
   }
 
+  private async processSupplierEvent(
+    supplier: SyncSupplierDto,
+    expectedTenantId: string,
+  ): Promise<SyncEventResultDto> {
+    if (supplier.tenantId !== expectedTenantId) {
+      return {
+        clientEventId: supplier.id,
+        eventType: 'SUPPLIER',
+        status: SyncResultStatus.REJECTED,
+        message: 'Supplier tenantId does not match sync request tenant context',
+      };
+    }
+
+    try {
+      const claim = await this.claimSyncEvent(
+        supplier.id,
+        supplier.tenantId,
+        SyncEventType.SUPPLIER,
+        supplier,
+      );
+      if (claim === 'duplicate') {
+        await erpService.upsertSupplier(expectedTenantId, {
+          id: supplier.id,
+          name: supplier.name,
+          mobile: supplier.mobile ?? null,
+          email: supplier.email ?? null,
+          gstin: supplier.gstin ?? null,
+          outstandingDue: supplier.outstandingDue,
+        });
+        return {
+          clientEventId: supplier.id,
+          eventType: 'SUPPLIER',
+          status: SyncResultStatus.DUPLICATE,
+          message: 'Supplier already processed (idempotent duplicate)',
+        };
+      }
+
+      try {
+        await erpService.upsertSupplier(expectedTenantId, {
+          id: supplier.id,
+          name: supplier.name,
+          mobile: supplier.mobile ?? null,
+          email: supplier.email ?? null,
+          gstin: supplier.gstin ?? null,
+          outstandingDue: supplier.outstandingDue,
+        });
+      } catch (applyError) {
+        await this.releaseSyncEventClaim(supplier.id);
+        throw applyError;
+      }
+
+      return {
+        clientEventId: supplier.id,
+        eventType: 'SUPPLIER',
+        status: SyncResultStatus.ACCEPTED,
+        message: 'Supplier upserted',
+      };
+    } catch (error) {
+      logError('SyncService.processSupplierEvent', error, { clientEventId: supplier.id });
+      return {
+        clientEventId: supplier.id,
+        eventType: 'SUPPLIER',
+        status: SyncResultStatus.REJECTED,
+        message: error instanceof Error ? error.message : 'Unknown error during supplier processing',
+      };
+    }
+  }
+
+  private async processExpenseScheduleEvent(
+    schedule: SyncExpenseScheduleDto,
+    expectedTenantId: string,
+  ): Promise<SyncEventResultDto> {
+    if (schedule.tenantId !== expectedTenantId) {
+      return {
+        clientEventId: schedule.id,
+        eventType: 'EXPENSE_SCHEDULE',
+        status: SyncResultStatus.REJECTED,
+        message: 'Expense schedule tenantId does not match sync request tenant context',
+      };
+    }
+
+    try {
+      const claim = await this.claimSyncEvent(
+        schedule.id,
+        schedule.tenantId,
+        SyncEventType.EXPENSE_SCHEDULE,
+        schedule,
+      );
+      if (claim === 'duplicate') {
+        return {
+          clientEventId: schedule.id,
+          eventType: 'EXPENSE_SCHEDULE',
+          status: SyncResultStatus.DUPLICATE,
+          message: 'Expense schedule already processed (idempotent duplicate)',
+        };
+      }
+
+      try {
+        await erpService.upsertExpenseSchedule(expectedTenantId, {
+          id: schedule.id,
+          facilityId: schedule.facilityId,
+          purpose: schedule.purpose,
+          amount: schedule.amount,
+          dayOfMonth: schedule.dayOfMonth,
+          category: (schedule.category as ExpenseCategory | undefined) ?? ExpenseCategory.MISC,
+          paymentMode: schedule.paymentMode,
+          payee: schedule.payee,
+          notes: schedule.notes,
+          isActive: schedule.isActive ?? true,
+          startMonth: schedule.startMonth ?? null,
+          endMonth: schedule.endMonth ?? null,
+        });
+      } catch (applyError) {
+        await this.releaseSyncEventClaim(schedule.id);
+        throw applyError;
+      }
+
+      return {
+        clientEventId: schedule.id,
+        eventType: 'EXPENSE_SCHEDULE',
+        status: SyncResultStatus.ACCEPTED,
+        message: 'Expense schedule upserted',
+      };
+    } catch (error) {
+      logError('SyncService.processExpenseScheduleEvent', error, { clientEventId: schedule.id });
+      return {
+        clientEventId: schedule.id,
+        eventType: 'EXPENSE_SCHEDULE',
+        status: SyncResultStatus.REJECTED,
+        message: error instanceof Error ? error.message : 'Unknown error during expense schedule processing',
+      };
+    }
+  }
+
   private async processPurchaseEvent(
     purchase: SyncPurchaseDto,
     expectedTenantId: string,
@@ -260,11 +435,13 @@ export class SyncService {
     }
 
     try {
-      const dataSource = getDataSource();
-      const existingLog = await dataSource.getRepository(SyncEventLog).findOne({
-        where: { clientEventId: purchase.id },
-      });
-      if (existingLog !== null) {
+      const claim = await this.claimSyncEvent(
+        purchase.id,
+        purchase.tenantId,
+        SyncEventType.PURCHASE,
+        purchase,
+      );
+      if (claim === 'duplicate') {
         return {
           clientEventId: purchase.id,
           eventType: 'PURCHASE',
@@ -273,34 +450,36 @@ export class SyncService {
         };
       }
 
-      await erpService.createPurchase(expectedTenantId, {
-        id: purchase.id,
-        facilityId: purchase.facilityId,
-        supplierId: purchase.supplierId,
-        invoiceNumber: purchase.invoiceNumber,
-        invoiceDate: purchase.invoiceDate,
-        gstMode: (purchase.gstMode as GstMode) ?? GstMode.NON_GST,
-        remark: purchase.remark,
-        status: (purchase.status as PurchaseStatus) ?? PurchaseStatus.COMPLETED,
-        otherCharges: purchase.otherCharges ?? 0,
-        paidAmount: purchase.paidAmount ?? 0,
-        paymentMode: purchase.paymentMode,
-        items: purchase.items.map((item) => ({
-          productId: item.productId,
-          productName: item.productName,
-          barcode: item.barcode,
-          sku: item.sku,
-          quantity: item.quantity,
-          purchaseRate: item.purchaseRate,
-          mrp: item.mrp,
-          saleRate: item.saleRate,
-          gstPercent: item.gstPercent,
-          isNewProduct: item.isNewProduct,
-        })),
-      });
-      await dataSource.transaction(async (manager: EntityManager) => {
-        await this.recordSyncEvent(manager, purchase.id, purchase.tenantId, SyncEventType.PURCHASE, purchase);
-      });
+      try {
+        await erpService.createPurchase(expectedTenantId, {
+          id: purchase.id,
+          facilityId: purchase.facilityId,
+          supplierId: purchase.supplierId,
+          invoiceNumber: purchase.invoiceNumber,
+          invoiceDate: purchase.invoiceDate,
+          gstMode: (purchase.gstMode as GstMode) ?? GstMode.NON_GST,
+          remark: purchase.remark,
+          status: (purchase.status as PurchaseStatus) ?? PurchaseStatus.COMPLETED,
+          otherCharges: purchase.otherCharges ?? 0,
+          paidAmount: purchase.paidAmount ?? 0,
+          paymentMode: purchase.paymentMode,
+          items: purchase.items.map((item) => ({
+            productId: item.productId,
+            productName: item.productName,
+            barcode: item.barcode,
+            sku: item.sku,
+            quantity: item.quantity,
+            purchaseRate: item.purchaseRate,
+            mrp: item.mrp,
+            saleRate: item.saleRate,
+            gstPercent: item.gstPercent,
+            isNewProduct: item.isNewProduct,
+          })),
+        });
+      } catch (applyError) {
+        await this.releaseSyncEventClaim(purchase.id);
+        throw applyError;
+      }
 
       return {
         clientEventId: purchase.id,
@@ -333,11 +512,13 @@ export class SyncService {
     }
 
     try {
-      const dataSource = getDataSource();
-      const existingLog = await dataSource.getRepository(SyncEventLog).findOne({
-        where: { clientEventId: payment.id },
-      });
-      if (existingLog !== null) {
+      const claim = await this.claimSyncEvent(
+        payment.id,
+        payment.tenantId,
+        SyncEventType.SUPPLIER_PAYMENT,
+        payment,
+      );
+      if (claim === 'duplicate') {
         return {
           clientEventId: payment.id,
           eventType: 'SUPPLIER_PAYMENT',
@@ -346,24 +527,20 @@ export class SyncService {
         };
       }
 
-      await erpService.paySupplier(expectedTenantId, {
-        id: payment.id,
-        supplierId: payment.supplierId,
-        amount: payment.amount,
-        paymentMode: payment.paymentMode,
-        entryDate: payment.entryDate,
-        remark: payment.remark,
-        referenceNo: payment.referenceNo ?? payment.id,
-      });
-      await dataSource.transaction(async (manager: EntityManager) => {
-        await this.recordSyncEvent(
-          manager,
-          payment.id,
-          payment.tenantId,
-          SyncEventType.SUPPLIER_PAYMENT,
-          payment,
-        );
-      });
+      try {
+        await erpService.paySupplier(expectedTenantId, {
+          id: payment.id,
+          supplierId: payment.supplierId,
+          amount: payment.amount,
+          paymentMode: payment.paymentMode,
+          entryDate: payment.entryDate,
+          remark: payment.remark,
+          referenceNo: payment.referenceNo ?? payment.id,
+        });
+      } catch (applyError) {
+        await this.releaseSyncEventClaim(payment.id);
+        throw applyError;
+      }
 
       return {
         clientEventId: payment.id,
@@ -396,11 +573,13 @@ export class SyncService {
     }
 
     try {
-      const dataSource = getDataSource();
-      const existingLog = await dataSource.getRepository(SyncEventLog).findOne({
-        where: { clientEventId: expense.id },
-      });
-      if (existingLog !== null) {
+      const claim = await this.claimSyncEvent(
+        expense.id,
+        expense.tenantId,
+        SyncEventType.EXPENSE,
+        expense,
+      );
+      if (claim === 'duplicate') {
         return {
           clientEventId: expense.id,
           eventType: 'EXPENSE',
@@ -409,24 +588,26 @@ export class SyncService {
         };
       }
 
-      await erpService.createExpense(expectedTenantId, {
-        id: expense.id,
-        facilityId: expense.facilityId,
-        expenseDate: expense.expenseDate,
-        amount: expense.amount,
-        purpose: expense.purpose,
-        category: (expense.category as ExpenseCategory | undefined) ?? ExpenseCategory.MISC,
-        paymentMode: expense.paymentMode,
-        payee: expense.payee,
-        notes: expense.notes,
-        createdBy: expense.createdBy,
-        scheduleId: expense.scheduleId,
-        periodKey: expense.periodKey,
-        isRecurringGenerated: expense.isRecurringGenerated,
-      });
-      await dataSource.transaction(async (manager: EntityManager) => {
-        await this.recordSyncEvent(manager, expense.id, expense.tenantId, SyncEventType.EXPENSE, expense);
-      });
+      try {
+        await erpService.createExpense(expectedTenantId, {
+          id: expense.id,
+          facilityId: expense.facilityId,
+          expenseDate: expense.expenseDate,
+          amount: expense.amount,
+          purpose: expense.purpose,
+          category: (expense.category as ExpenseCategory | undefined) ?? ExpenseCategory.MISC,
+          paymentMode: expense.paymentMode,
+          payee: expense.payee,
+          notes: expense.notes,
+          createdBy: expense.createdBy,
+          scheduleId: expense.scheduleId,
+          periodKey: expense.periodKey,
+          isRecurringGenerated: expense.isRecurringGenerated,
+        });
+      } catch (applyError) {
+        await this.releaseSyncEventClaim(expense.id);
+        throw applyError;
+      }
 
       return {
         clientEventId: expense.id,
@@ -459,11 +640,13 @@ export class SyncService {
     }
 
     try {
-      const dataSource = getDataSource();
-      const existingLog = await dataSource.getRepository(SyncEventLog).findOne({
-        where: { clientEventId: event.id },
-      });
-      if (existingLog !== null) {
+      const claim = await this.claimSyncEvent(
+        event.id,
+        event.tenantId,
+        SyncEventType.STOCK_EVENT,
+        event,
+      );
+      if (claim === 'duplicate') {
         return {
           clientEventId: event.id,
           eventType: 'STOCK_EVENT',
@@ -472,40 +655,42 @@ export class SyncService {
         };
       }
 
-      if (event.eventType === 'DUMP') {
-        await erpService.dumpStock(expectedTenantId, {
-          facilityId: event.facilityId,
-          productId: event.productId,
-          lotId: event.lotId,
-          quantity: event.quantity,
-          remark: event.remark,
-        });
-      } else if (event.eventType === 'CORRECTION') {
-        await erpService.correctStock(expectedTenantId, {
-          facilityId: event.facilityId,
-          productId: event.productId,
-          lotId: event.lotId,
-          newQuantity: event.newQuantity ?? event.quantity,
-          remark: event.remark,
-        });
-      } else if (event.eventType === 'TRANSFER') {
-        if (!event.toFacilityId) {
-          throw createAppError('Transfer requires toFacilityId', 400, 'INVALID_TRANSFER');
+      try {
+        if (event.eventType === 'DUMP') {
+          await erpService.dumpStock(expectedTenantId, {
+            facilityId: event.facilityId,
+            productId: event.productId,
+            lotId: event.lotId,
+            quantity: event.quantity,
+            remark: event.remark,
+          });
+        } else if (event.eventType === 'CORRECTION') {
+          await erpService.correctStock(expectedTenantId, {
+            facilityId: event.facilityId,
+            productId: event.productId,
+            lotId: event.lotId,
+            newQuantity: event.newQuantity ?? event.quantity,
+            remark: event.remark,
+          });
+        } else if (event.eventType === 'TRANSFER') {
+          if (!event.toFacilityId) {
+            throw createAppError('Transfer requires toFacilityId', 400, 'INVALID_TRANSFER');
+          }
+          await erpService.createTransfer(expectedTenantId, {
+            fromFacilityId: event.facilityId,
+            toFacilityId: event.toFacilityId,
+            productId: event.productId,
+            lotId: event.lotId,
+            quantity: event.quantity,
+            remark: event.remark,
+          });
+        } else {
+          throw createAppError(`Unknown stock event type ${event.eventType}`, 400, 'INVALID_STOCK_EVENT');
         }
-        await erpService.createTransfer(expectedTenantId, {
-          fromFacilityId: event.facilityId,
-          toFacilityId: event.toFacilityId,
-          productId: event.productId,
-          lotId: event.lotId,
-          quantity: event.quantity,
-          remark: event.remark,
-        });
-      } else {
-        throw createAppError(`Unknown stock event type ${event.eventType}`, 400, 'INVALID_STOCK_EVENT');
+      } catch (applyError) {
+        await this.releaseSyncEventClaim(event.id);
+        throw applyError;
       }
-      await dataSource.transaction(async (manager: EntityManager) => {
-        await this.recordSyncEvent(manager, event.id, event.tenantId, SyncEventType.STOCK_EVENT, event);
-      });
 
       return {
         clientEventId: event.id,
@@ -568,26 +753,32 @@ export class SyncService {
 
     try {
       const dataSource = getDataSource();
-      const existingLog = await dataSource.getRepository(SyncEventLog).findOne({
-        where: { clientEventId: invoice.id },
-      });
-
-      if (existingLog !== null) {
-        logInfo('SyncService.processInvoiceEvent', 'Duplicate invoice event detected', {
-          clientEventId: invoice.id,
+      try {
+        await dataSource.transaction(async (manager: EntityManager) => {
+          // Claim sync id inside the same txn as stock writes to close races.
+          await this.recordSyncEvent(
+            manager,
+            invoice.id,
+            invoice.tenantId,
+            SyncEventType.ORDER_INVOICE,
+            invoice,
+          );
+          await this.persistInvoiceWithDeltaStockReduction(manager, invoice);
         });
-        return {
-          clientEventId: invoice.id,
-          eventType: 'ORDER_INVOICE',
-          status: SyncResultStatus.DUPLICATE,
-          message: 'Invoice already processed (idempotent duplicate)',
-        };
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          logInfo('SyncService.processInvoiceEvent', 'Duplicate invoice event detected', {
+            clientEventId: invoice.id,
+          });
+          return {
+            clientEventId: invoice.id,
+            eventType: 'ORDER_INVOICE',
+            status: SyncResultStatus.DUPLICATE,
+            message: 'Invoice already processed (idempotent duplicate)',
+          };
+        }
+        throw error;
       }
-
-      await dataSource.transaction(async (manager: EntityManager) => {
-        await this.persistInvoiceWithDeltaStockReduction(manager, invoice);
-        await this.recordSyncEvent(manager, invoice.id, invoice.tenantId, SyncEventType.ORDER_INVOICE, invoice);
-      });
 
       logInfo('SyncService.processInvoiceEvent', 'Invoice accepted', { clientEventId: invoice.id });
       return {
@@ -609,8 +800,8 @@ export class SyncService {
 
 
   /**
-   * Create missing product/lot/stock so an offline POS invoice can land.
-   * Initial on-hand is set so the subsequent sale/return delta does not go negative.
+   * Ensure a facility stock row exists for an already-known lot.
+   * Does NOT invent products/lots — missing catalog rows reject so POS outbox stays visible.
    */
   private async ensureStockRowForInvoiceItem(
     manager: EntityManager,
@@ -622,65 +813,38 @@ export class SyncService {
     const lotRepo = manager.getRepository(ProductLot);
     const stockRepo = manager.getRepository(LotInventoryStock);
 
-    let product = await productRepo.findOne({ where: { id: item.productId } });
+    const product = await productRepo.findOne({ where: { id: item.productId, tenantId: invoice.tenantId } });
     if (!product) {
-      const sku = `POS-${item.productId.replace(/-/g, '').slice(0, 12)}`;
-      const barcode = (item.barcode && item.barcode.trim()) || sku.slice(0, 32);
-      product = productRepo.create({
-        id: item.productId,
-        tenantId: invoice.tenantId,
-        sku,
-        baseBarcode: barcode.slice(0, 32),
-        name: item.barcode ? `Item ${item.barcode}` : `POS product ${item.productId.slice(0, 8)}`,
-        mrp: item.mrp ?? item.unitPrice,
-        saleRate: item.unitPrice,
-        purchaseRate: 0,
-        isActive: true,
-      });
-      await productRepo.save(product);
-      logWarn('SyncService.ensureStockRowForInvoiceItem', 'Created missing product from invoice line', {
-        productId: product.id,
-        invoiceId: invoice.id,
-      });
+      throw createAppError(
+        `Unknown product ${item.productId} on offline invoice — sync catalog/purchases first`,
+        409,
+        'PRODUCT_NOT_FOUND',
+        { productId: item.productId, invoiceId: invoice.id },
+      );
     }
 
-    let lot = await lotRepo.findOne({ where: { id: item.lotId } });
+    const lot = await lotRepo.findOne({ where: { id: item.lotId, productId: product.id } });
     if (!lot) {
-      const now = new Date();
-      const expiry = new Date(now);
-      expiry.setFullYear(expiry.getFullYear() + 2);
-      const batch = (item.batchNumber && item.batchNumber.trim()) || `POS-${item.lotId.slice(0, 8)}`;
-      lot = lotRepo.create({
-        id: item.lotId,
-        productId: product.id,
-        batchNumber: batch,
-        costPrice: 0,
-        mrp: item.mrp ?? item.unitPrice,
-        manufactureDate: now,
-        expiryDate: expiry,
-        lotBarcode: `LOT-${item.lotId.replace(/-/g, '').slice(0, 20)}`,
-        isActive: true,
-      });
-      await lotRepo.save(lot);
-      logWarn('SyncService.ensureStockRowForInvoiceItem', 'Created missing lot from invoice line', {
-        lotId: lot.id,
-        invoiceId: invoice.id,
-      });
+      throw createAppError(
+        `Unknown lot ${item.lotId} on offline invoice — sync purchases/stock first`,
+        409,
+        'LOT_NOT_FOUND',
+        { lotId: item.lotId, invoiceId: invoice.id },
+      );
     }
 
-    // Sale needs enough qty to cover delta; return starts at 0 then adds back.
-    const initialQty = isReturn ? 0 : Math.max(0, Number(item.quantity) || 0);
+    // Missing facility stock row only: start at 0 (sale may clamp; return can add).
+    void isReturn;
     const created = stockRepo.create({
       lotId: item.lotId,
       facilityId: invoice.facilityId,
-      quantityOnHand: initialQty,
+      quantityOnHand: 0,
       aisleShelfLocation: null,
     });
     await stockRepo.save(created);
-    logWarn('SyncService.ensureStockRowForInvoiceItem', 'Created missing facility stock from invoice line', {
+    logWarn('SyncService.ensureStockRowForInvoiceItem', 'Created missing facility stock row (qty 0)', {
       lotId: item.lotId,
       facilityId: invoice.facilityId,
-      initialQty,
       invoiceId: invoice.id,
     });
 

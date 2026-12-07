@@ -45,6 +45,7 @@
     "prod:down": "docker compose -f docker-compose.prod.yml --env-file .env.production down",
     "prod:logs": "docker compose -f docker-compose.prod.yml --env-file .env.production logs -f",
     "prod:ps": "docker compose -f docker-compose.prod.yml --env-file .env.production ps",
-    "test": "npm run test --prefix central-backend && npm run test --prefix desktop-app"
+    "test": "npm run test --prefix central-backend && npm run test --prefix desktop-app",
+    "smoke:api": "bash scripts/smoke-api.sh"
   }
 }

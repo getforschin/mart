@@ -7,6 +7,7 @@ interface SyncWorkerConfig {
   tenantId: string;
   facilityId: string;
   deviceId: string;
+  deviceKey?: string;
   pushIntervalMs: number;
   pullIntervalMs: number;
 }
@@ -15,9 +16,11 @@ interface UnsyncedPayload {
   invoices: Array<Record<string, unknown>>;
   attendanceRecords: Array<Record<string, unknown>>;
   customers: Array<Record<string, unknown>>;
+  suppliers: Array<Record<string, unknown>>;
   purchases: Array<Record<string, unknown>>;
   supplierPayments: Array<Record<string, unknown>>;
   expenses: Array<Record<string, unknown>>;
+  expenseSchedules: Array<Record<string, unknown>>;
   stockEvents: Array<Record<string, unknown>>;
 }
 
@@ -49,6 +52,7 @@ function requestJson(
           headers: {
             'Content-Type': 'application/json',
             'X-Tenant-Id': tenantId,
+            ...(config.deviceKey ? { 'X-Device-Key': config.deviceKey } : {}),
             ...(body ? { 'Content-Length': Buffer.byteLength(bodyString) } : {}),
           },
         },
@@ -103,11 +107,15 @@ function buildPushPayload(unsyncedData: UnsyncedPayload): Record<string, unknown
     payload.attendanceRecords = unsyncedData.attendanceRecords;
   }
   if (unsyncedData.customers.length > 0) payload.customers = unsyncedData.customers;
+  if (unsyncedData.suppliers.length > 0) payload.suppliers = unsyncedData.suppliers;
   if (unsyncedData.purchases.length > 0) payload.purchases = unsyncedData.purchases;
   if (unsyncedData.supplierPayments.length > 0) {
     payload.supplierPayments = unsyncedData.supplierPayments;
   }
   if (unsyncedData.expenses.length > 0) payload.expenses = unsyncedData.expenses;
+  if (unsyncedData.expenseSchedules.length > 0) {
+    payload.expenseSchedules = unsyncedData.expenseSchedules;
+  }
   if (unsyncedData.stockEvents.length > 0) payload.stockEvents = unsyncedData.stockEvents;
   return payload;
 }
@@ -273,16 +281,12 @@ async function executeSyncCycle(
               errors.push(`Sync rejected ${label}: ${detail}`);
             }
           }
-        } catch {
-          acceptedIds.push(
-            ...unsyncedData.invoices.map((i) => String(i.id)),
-            ...unsyncedData.attendanceRecords.map((i) => String(i.id)),
-            ...unsyncedData.customers.map((i) => String(i.id)),
-            ...unsyncedData.purchases.map((i) => String(i.id)),
-            ...unsyncedData.supplierPayments.map((i) => String(i.id)),
-            ...unsyncedData.expenses.map((i) => String(i.id)),
-            ...unsyncedData.stockEvents.map((i) => String(i.id)),
-          );
+        } catch (parseError) {
+          // Never mark the outbox synced on an unparseable body — that permanently
+          // drops invoices/stock/expenses that may never have reached the server.
+          const detail =
+            parseError instanceof Error ? parseError.message : 'invalid JSON body';
+          errors.push(`Sync push response unreadable (${detail}); outbox left pending`);
         }
       } catch (error) {
         errors.push(error instanceof Error ? error.message : 'Unknown sync push error');

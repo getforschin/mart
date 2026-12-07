@@ -68,6 +68,26 @@ export function ReportsPage(): JSX.Element {
           <strong>{money(summary.stockValue)}</strong>
         </div>
       </div>
+
+      <h3>Day close snapshot</h3>
+      <div className="mart-cards">
+        <div className="mart-card">
+          <span>Today bill count</span>
+          <strong>{Number(summary.todaySaleCount ?? summary.saleCount ?? 0)}</strong>
+        </div>
+        <div className="mart-card">
+          <span>Today net sales</span>
+          <strong>{money(summary.todaySaleTotal ?? summary.saleTotal)}</strong>
+        </div>
+        <div className="mart-card">
+          <span>Tax (tax-off cycle)</span>
+          <strong>{money(summary.todayTaxTotal ?? 0)}</strong>
+        </div>
+      </div>
+      <p className="lead">
+        GST breakup is deferred while tax-off pricing is active. Item-wise exports remain available via
+        <code> npm run import:sales </code> / Railway import scripts.
+      </p>
     </div>
   );
 }

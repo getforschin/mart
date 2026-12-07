@@ -374,6 +374,7 @@ export function BillingPage(): JSX.Element {
       const sale = await port.createSale({
         customerName: customer?.name ?? 'Walk-in',
         customerMobile: customer?.mobile,
+        customerId: customer?.id,
         paymentChannel: saleType === 'CREDIT_SALE' ? 'CREDIT' : paymentChannel,
         saleType,
         discountTotal: totals.discountAmount,

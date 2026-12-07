@@ -342,6 +342,17 @@ export function usePosBilling(session: PosSession) {
         return null;
       }
 
+      if (
+        status === InvoiceStatus.COMPLETED &&
+        saleType === SaleType.CREDIT_SALE &&
+        (!customer ||
+          customer.id.startsWith('walkin-') ||
+          customer.id.startsWith('draft-cust-'))
+      ) {
+        setScanError('Credit sale requires a saved customer (lookup by mobile first)');
+        return null;
+      }
+
       setProcessing(true);
       try {
         const customerPayload: PosCustomer | null =

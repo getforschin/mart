@@ -161,6 +161,33 @@ export interface SyncCustomerDto {
   updatedAt: string;
 }
 
+export interface SyncSupplierDto {
+  id: string;
+  tenantId: string;
+  name: string;
+  mobile?: string | null;
+  email?: string | null;
+  gstin?: string | null;
+  outstandingDue?: number;
+  updatedAt: string;
+}
+
+export interface SyncExpenseScheduleDto {
+  id: string;
+  tenantId: string;
+  facilityId?: string;
+  purpose: string;
+  amount: number;
+  dayOfMonth: number;
+  category?: string;
+  paymentMode?: string;
+  payee?: string;
+  notes?: string;
+  isActive?: boolean;
+  startMonth?: string | null;
+  endMonth?: string | null;
+}
+
 export interface SyncPurchaseItemDto {
   productId?: string;
   productName: string;
@@ -240,9 +267,11 @@ export interface SyncPushRequestDto {
   invoices?: SyncOrderInvoiceDto[];
   attendanceRecords?: SyncAttendanceDto[];
   customers?: SyncCustomerDto[];
+  suppliers?: SyncSupplierDto[];
   purchases?: SyncPurchaseDto[];
   supplierPayments?: SyncSupplierPaymentDto[];
   expenses?: SyncExpenseDto[];
+  expenseSchedules?: SyncExpenseScheduleDto[];
   stockEvents?: SyncStockEventDto[];
 }
 
@@ -252,10 +281,12 @@ export interface SyncEventResultDto {
     | 'ORDER_INVOICE'
     | 'WORKFORCE_ATTENDANCE'
     | 'CUSTOMER'
+    | 'SUPPLIER'
     | 'PURCHASE'
     | 'STOCK_EVENT'
     | 'SUPPLIER_PAYMENT'
-    | 'EXPENSE';
+    | 'EXPENSE'
+    | 'EXPENSE_SCHEDULE';
   status: SyncResultStatus;
   message: string;
 }

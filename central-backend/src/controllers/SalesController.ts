@@ -7,9 +7,12 @@ interface SaleBody {
   cashierId: string;
   customerMobile?: string;
   customerName?: string;
+  customerId?: string;
   paymentChannel: PaymentChannel;
   originSource: OrderOriginSource;
   discountTotal?: number;
+  saleType?: string;
+  returnOfInvoiceId?: string;
   items: Array<{ productId: string; lotId: string; quantity: number; unitPrice: number }>;
 }
 

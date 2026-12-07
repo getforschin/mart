@@ -441,10 +441,23 @@ export class PosDatabaseService {
       ).run({ id: payload.returnOfInvoiceId });
     }
 
-    if (payload.saleType === SaleType.CREDIT_SALE && payload.customer) {
-      db.prepare(
-        'UPDATE pos_customers SET previous_due = previous_due + @amount WHERE id = @id',
-      ).run({ amount: finalPayable, id: payload.customer.id });
+    if (
+      payload.saleType === SaleType.CREDIT_SALE &&
+      payload.customer &&
+      payload.customer.id &&
+      !payload.customer.id.startsWith('walkin-') &&
+      !payload.customer.id.startsWith('draft-cust-')
+    ) {
+      const dueResult = db
+        .prepare(
+          'UPDATE pos_customers SET previous_due = previous_due + @amount WHERE id = @id',
+        )
+        .run({ amount: finalPayable, id: payload.customer.id });
+      if (dueResult.changes === 0) {
+        throw new Error('Credit sale requires a saved customer on this device');
+      }
+    } else if (payload.saleType === SaleType.CREDIT_SALE) {
+      throw new Error('Credit sale requires a saved customer (lookup by mobile first)');
     }
 
     if (
@@ -552,6 +565,43 @@ export class PosDatabaseService {
       .run(...ids);
   }
 
+  markSuppliersSynced(ids: string[]): void {
+    if (ids.length === 0) return;
+    const placeholders = ids.map(() => '?').join(',');
+    getDatabase()
+      .prepare(`UPDATE pos_suppliers SET is_synced = 1 WHERE id IN (${placeholders})`)
+      .run(...ids);
+  }
+
+  markExpenseSchedulesSynced(ids: string[]): void {
+    if (ids.length === 0) return;
+    const placeholders = ids.map(() => '?').join(',');
+    getDatabase()
+      .prepare(`UPDATE expense_schedules_local SET is_synced = 1 WHERE id IN (${placeholders})`)
+      .run(...ids);
+  }
+
+  /** Permanently drop rejected outbox rows after operator acknowledges them. */
+  abandonSyncIds(kind: 'invoices' | 'purchases' | 'expenses' | 'stock' | 'customers' | 'suppliers', ids: string[]): void {
+    if (ids.length === 0) return;
+    const placeholders = ids.map(() => '?').join(',');
+    const table =
+      kind === 'invoices'
+        ? 'order_invoices_local'
+        : kind === 'purchases'
+          ? 'purchases_local'
+          : kind === 'expenses'
+            ? 'expenses_local'
+            : kind === 'stock'
+              ? 'stock_events_local'
+              : kind === 'customers'
+                ? 'pos_customers'
+                : 'pos_suppliers';
+    getDatabase()
+      .prepare(`UPDATE ${table} SET is_synced = 1 WHERE id IN (${placeholders})`)
+      .run(...ids);
+  }
+
   setConfigValue(key: string, value: string): void {
     getDatabase()
       .prepare(
@@ -585,10 +635,32 @@ export class PosDatabaseService {
       customers: count(
         `SELECT COUNT(*) AS c FROM pos_customers WHERE is_synced = 0 AND length(id) = 36 AND id LIKE '________-____-____-____-____________'`,
       ),
-      purchases: count(`SELECT COUNT(*) AS c FROM purchases_local WHERE is_synced = 0`),
-      stock: count(`SELECT COUNT(*) AS c FROM stock_events_local WHERE is_synced = 0`),
+      purchases:
+        count(`SELECT COUNT(*) AS c FROM purchases_local WHERE is_synced = 0`) +
+        count(`SELECT COUNT(*) AS c FROM supplier_payments_local WHERE is_synced = 0`) +
+        count(
+          `SELECT COUNT(*) AS c FROM pos_suppliers WHERE is_synced = 0 AND length(id) = 36 AND id LIKE '________-____-____-____-____________'`,
+        ),
+      stock:
+        count(`SELECT COUNT(*) AS c FROM stock_events_local WHERE is_synced = 0`) +
+        count(`SELECT COUNT(*) AS c FROM expenses_local WHERE is_synced = 0`) +
+        count(`SELECT COUNT(*) AS c FROM expense_schedules_local WHERE is_synced = 0`),
       attendance: count(`SELECT COUNT(*) AS c FROM workforce_attendance_local WHERE is_synced = 0`),
     };
+  }
+
+  getUnsyncedSuppliers(): Array<Record<string, unknown>> {
+    return getDatabase()
+      .prepare(
+        `SELECT * FROM pos_suppliers WHERE is_synced = 0 AND length(id) = 36 AND id LIKE '________-____-____-____-____________' ORDER BY updated_at ASC`,
+      )
+      .all() as Array<Record<string, unknown>>;
+  }
+
+  getUnsyncedExpenseSchedules(): Array<Record<string, unknown>> {
+    return getDatabase()
+      .prepare(`SELECT * FROM expense_schedules_local WHERE is_synced = 0 ORDER BY updated_at ASC`)
+      .all() as Array<Record<string, unknown>>;
   }
 
   getUnsyncedCustomers(): Array<Record<string, unknown>> {
@@ -1260,6 +1332,22 @@ export class PosDatabaseService {
     }>;
   }): void {
     const db = getDatabase();
+    // If local outbox still has stock-affecting events, never clobber quantity_on_hand
+    // with a stale central snapshot (push may have failed or be mid-flight).
+    const pendingStockAffecting = Number(
+      (
+        db
+          .prepare(
+            `SELECT
+               (SELECT COUNT(*) FROM order_invoices_local WHERE is_synced = 0 AND status = 'COMPLETED')
+             + (SELECT COUNT(*) FROM stock_events_local WHERE is_synced = 0)
+             AS c`,
+          )
+          .get() as { c: number }
+      ).c ?? 0,
+    );
+    const preserveLocalStockQty = pendingStockAffecting > 0;
+
     const upsertCustomer = db.prepare(
       `INSERT INTO pos_customers (id, name, mobile, email, previous_due, membership_card, loyalty_points, is_synced, updated_at, created_at)
        VALUES (@id, @name, @mobile, @email, @previous_due, @membership_card, @loyalty_points, 1, datetime('now'), datetime('now'))
@@ -1267,13 +1355,38 @@ export class PosDatabaseService {
          name = excluded.name,
          mobile = excluded.mobile,
          email = excluded.email,
-         previous_due = excluded.previous_due,
+         previous_due = CASE
+           WHEN pos_customers.is_synced = 0 THEN pos_customers.previous_due
+           ELSE excluded.previous_due
+         END,
          membership_card = excluded.membership_card,
          loyalty_points = excluded.loyalty_points,
-         is_synced = 1,
+         is_synced = CASE
+           WHEN pos_customers.is_synced = 0 THEN 0
+           ELSE 1
+         END,
          updated_at = datetime('now')`,
     );
-    const upsertLot = db.prepare(
+    const upsertLotPreserveQty = db.prepare(
+      `INSERT INTO product_lots_local (
+        id, product_id, product_name, product_sku, base_barcode, company, size, color, hsn_code,
+        batch_number, cost_price, mrp, sale_rate, manufacture_date, expiry_date, lot_barcode,
+        quantity_on_hand, aisle_shelf_location, facility_id, updated_at
+      ) VALUES (
+        @id, @product_id, @product_name, @product_sku, @base_barcode, @company, @size, @color, @hsn_code,
+        @batch_number, @cost_price, @mrp, @sale_rate, @manufacture_date, @expiry_date, @lot_barcode,
+        @quantity_on_hand, @aisle_shelf_location, @facility_id, datetime('now')
+      )
+      ON CONFLICT(id) DO UPDATE SET
+        product_name = excluded.product_name,
+        mrp = excluded.mrp,
+        sale_rate = excluded.sale_rate,
+        cost_price = excluded.cost_price,
+        expiry_date = excluded.expiry_date,
+        aisle_shelf_location = excluded.aisle_shelf_location,
+        updated_at = datetime('now')`,
+    );
+    const upsertLotReplaceQty = db.prepare(
       `INSERT INTO product_lots_local (
         id, product_id, product_name, product_sku, base_barcode, company, size, color, hsn_code,
         batch_number, cost_price, mrp, sale_rate, manufacture_date, expiry_date, lot_barcode,
@@ -1298,6 +1411,9 @@ export class PosDatabaseService {
       `SELECT id FROM pos_customers WHERE mobile = @mobile AND id != @id`,
     );
     const deleteById = db.prepare(`DELETE FROM pos_customers WHERE id = @id`);
+    const localCustomerSynced = db.prepare(
+      `SELECT is_synced FROM pos_customers WHERE id = @id`,
+    );
 
     const tx = db.transaction(() => {
       for (const c of payload.customers) {
@@ -1305,10 +1421,17 @@ export class PosDatabaseService {
         if (!mobile) continue;
 
         // Prefer central id when a local seed/demo row already owns this mobile.
+        // Do not delete a conflict row that still has unsynced local edits.
         const conflict = findMobileConflict.get({ mobile, id: c.id }) as
           | { id: string }
           | undefined;
         if (conflict) {
+          const conflictSynced = localCustomerSynced.get({ id: conflict.id }) as
+            | { is_synced: number }
+            | undefined;
+          if (conflictSynced && Number(conflictSynced.is_synced) === 0) {
+            continue;
+          }
           deleteById.run({ id: conflict.id });
         }
 
@@ -1322,6 +1445,7 @@ export class PosDatabaseService {
           loyalty_points: c.loyaltyPoints,
         });
       }
+      const upsertLot = preserveLocalStockQty ? upsertLotPreserveQty : upsertLotReplaceQty;
       for (const lot of payload.lots) {
         upsertLot.run({
           id: lot.id,

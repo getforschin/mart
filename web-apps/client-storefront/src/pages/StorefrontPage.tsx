@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import { useCart } from '../hooks/useCart';
+import { checkoutCart } from '../services/storefront';
 
 export function StorefrontPage(): JSX.Element {
   const {
@@ -15,9 +16,14 @@ export function StorefrontPage(): JSX.Element {
   } = useCart();
 
   const [barcodeInput, setBarcodeInput] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [customerMobile, setCustomerMobile] = useState('');
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
+  const [checkingOut, setCheckingOut] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const handleScanSubmit = (event: React.FormEvent): void => {
+  const handleScanSubmit = (event: FormEvent): void => {
     event.preventDefault();
     if (barcodeInput.trim().length === 0) return;
     void scanBarcode(barcodeInput.trim());
@@ -25,11 +31,31 @@ export function StorefrontPage(): JSX.Element {
     inputRef.current?.focus();
   };
 
+  const handleCheckout = async (): Promise<void> => {
+    setCheckoutError(null);
+    setCheckoutMessage(null);
+    setCheckingOut(true);
+    try {
+      const result = await checkoutCart(items, {
+        name: customerName.trim() || 'Web customer',
+        mobile: customerMobile.trim(),
+      });
+      clearCart();
+      setCheckoutMessage(
+        `Order placed ${result.invoiceNumber ?? result.id.slice(0, 8)} · ₹${result.finalPayable.toFixed(2)}`,
+      );
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : 'Checkout failed');
+    } finally {
+      setCheckingOut(false);
+    }
+  };
+
   return (
     <div className="storefront">
       <header className="storefront__header">
         <h1>Mart Storefront</h1>
-        <p>White-labeled B2C e-commerce platform</p>
+        <p>Scan products and checkout to the central store</p>
       </header>
 
       <section className="scan-section">
@@ -102,25 +128,48 @@ export function StorefrontPage(): JSX.Element {
                 <span>Subtotal</span>
                 <span>₹{totals.subtotal.toFixed(2)}</span>
               </div>
-              <div>
-                <span>Tax</span>
-                <span>₹{totals.taxTotal.toFixed(2)}</span>
-              </div>
+              {totals.taxTotal > 0 ? (
+                <div>
+                  <span>Tax</span>
+                  <span>₹{totals.taxTotal.toFixed(2)}</span>
+                </div>
+              ) : null}
               <div className="total-row">
                 <span>Total</span>
                 <span>₹{totals.finalPayable.toFixed(2)}</span>
               </div>
             </div>
+            <div className="checkout-fields">
+              <input
+                type="text"
+                placeholder="Your name"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+              />
+              <input
+                type="tel"
+                placeholder="Mobile (optional)"
+                value={customerMobile}
+                onChange={(e) => setCustomerMobile(e.target.value)}
+              />
+            </div>
             <div className="cart-actions">
               <button type="button" onClick={clearCart}>
                 Clear Cart
               </button>
-              <button type="button" className="checkout-btn">
-                Proceed to Checkout
+              <button
+                type="button"
+                className="checkout-btn"
+                disabled={checkingOut}
+                onClick={() => void handleCheckout()}
+              >
+                {checkingOut ? 'Placing order…' : 'Proceed to Checkout'}
               </button>
             </div>
           </>
         )}
+        {checkoutError ? <p className="error">{checkoutError}</p> : null}
+        {checkoutMessage ? <p className="success">{checkoutMessage}</p> : null}
       </section>
     </div>
   );

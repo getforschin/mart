@@ -438,9 +438,12 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
           cashierId,
           customerName: input.customerName ?? 'Walk-in',
           customerMobile: input.customerMobile,
+          customerId: input.customerId,
           paymentChannel,
           originSource: 'WEB_STOREFRONT',
           discountTotal: input.discountTotal ?? 0,
+          saleType: input.saleType ?? 'CASH_SALE',
+          returnOfInvoiceId: input.returnOfInvoiceId,
           items: input.items.map((i) => ({
             productId: i.productId,
             lotId: i.lotId,

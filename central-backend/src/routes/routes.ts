@@ -58,7 +58,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "clientEventId": {"dataType":"string","required":true},
-            "eventType": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["ORDER_INVOICE"]},{"dataType":"enum","enums":["WORKFORCE_ATTENDANCE"]},{"dataType":"enum","enums":["CUSTOMER"]},{"dataType":"enum","enums":["PURCHASE"]},{"dataType":"enum","enums":["STOCK_EVENT"]},{"dataType":"enum","enums":["SUPPLIER_PAYMENT"]},{"dataType":"enum","enums":["EXPENSE"]}],"required":true},
+            "eventType": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["ORDER_INVOICE"]},{"dataType":"enum","enums":["WORKFORCE_ATTENDANCE"]},{"dataType":"enum","enums":["CUSTOMER"]},{"dataType":"enum","enums":["SUPPLIER"]},{"dataType":"enum","enums":["PURCHASE"]},{"dataType":"enum","enums":["STOCK_EVENT"]},{"dataType":"enum","enums":["SUPPLIER_PAYMENT"]},{"dataType":"enum","enums":["EXPENSE"]},{"dataType":"enum","enums":["EXPENSE_SCHEDULE"]}],"required":true},
             "status": {"ref":"SyncResultStatus","required":true},
             "message": {"dataType":"string","required":true},
         },
@@ -198,6 +198,21 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SyncSupplierDto": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "tenantId": {"dataType":"string","required":true},
+            "name": {"dataType":"string","required":true},
+            "mobile": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "email": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "gstin": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "outstandingDue": {"dataType":"double"},
+            "updatedAt": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "SyncPurchaseItemDto": {
         "dataType": "refObject",
         "properties": {
@@ -272,6 +287,26 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SyncExpenseScheduleDto": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "tenantId": {"dataType":"string","required":true},
+            "facilityId": {"dataType":"string"},
+            "purpose": {"dataType":"string","required":true},
+            "amount": {"dataType":"double","required":true},
+            "dayOfMonth": {"dataType":"double","required":true},
+            "category": {"dataType":"string"},
+            "paymentMode": {"dataType":"string"},
+            "payee": {"dataType":"string"},
+            "notes": {"dataType":"string"},
+            "isActive": {"dataType":"boolean"},
+            "startMonth": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "endMonth": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "SyncStockEventDto": {
         "dataType": "refObject",
         "properties": {
@@ -299,9 +334,11 @@ const models: TsoaRoute.Models = {
             "invoices": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncOrderInvoiceDto"}},
             "attendanceRecords": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncAttendanceDto"}},
             "customers": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncCustomerDto"}},
+            "suppliers": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncSupplierDto"}},
             "purchases": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncPurchaseDto"}},
             "supplierPayments": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncSupplierPaymentDto"}},
             "expenses": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncExpenseDto"}},
+            "expenseSchedules": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncExpenseScheduleDto"}},
             "stockEvents": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncStockEventDto"}},
         },
         "additionalProperties": false,
@@ -821,9 +858,12 @@ const models: TsoaRoute.Models = {
             "cashierId": {"dataType":"string","required":true},
             "customerMobile": {"dataType":"string"},
             "customerName": {"dataType":"string"},
+            "customerId": {"dataType":"string"},
             "paymentChannel": {"ref":"PaymentChannel","required":true},
             "originSource": {"ref":"OrderOriginSource","required":true},
             "discountTotal": {"dataType":"double"},
+            "saleType": {"dataType":"string"},
+            "returnOfInvoiceId": {"dataType":"string"},
             "items": {"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"unitPrice":{"dataType":"double","required":true},"quantity":{"dataType":"double","required":true},"lotId":{"dataType":"string","required":true},"productId":{"dataType":"string","required":true}}},"required":true},
         },
         "additionalProperties": false,

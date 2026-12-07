@@ -10,6 +10,7 @@ import { initializeDatabase } from './core/database/data-source';
 import { connectRedis, disconnectRedis } from './core/redis/redis-client';
 import { globalErrorHandler, notFoundHandler } from './core/interceptors/error-handler.middleware';
 import { tenantContextMiddleware } from './core/interceptors/tenant-context.middleware';
+import { rateLimitMiddleware } from './core/interceptors/rate-limit.middleware';
 import { logInfo, logError } from './core/logging/logger';
 
 dotenv.config();
@@ -44,6 +45,7 @@ async function bootstrap(): Promise<void> {
   );
   app.use(express.json({ limit: '25mb' }));
   app.use(express.urlencoded({ extended: true }));
+  app.use(rateLimitMiddleware);
 
   app.use((req: Request, res: Response, next: NextFunction) => {
     const start = Date.now();
@@ -74,6 +76,7 @@ async function bootstrap(): Promise<void> {
   app.use('/api/v1/schemes', tenantContextMiddleware);
   app.use('/api/v1/sales', tenantContextMiddleware);
   app.use('/api/v1/accounts', tenantContextMiddleware);
+  app.use('/api/v1/expenses', tenantContextMiddleware);
   app.use('/api/v1/sms', tenantContextMiddleware);
   app.use('/api/v1/ecommerce', tenantContextMiddleware);
   app.use('/api/v1/reports', tenantContextMiddleware);

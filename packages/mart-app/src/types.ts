@@ -268,9 +268,11 @@ export interface StockCorrectInput {
 export interface CreateSaleInput {
   customerName?: string;
   customerMobile?: string;
+  customerId?: string;
   paymentChannel: string;
   discountTotal?: number;
   saleType?: 'CASH_SALE' | 'CREDIT_SALE' | 'RETURN';
+  returnOfInvoiceId?: string;
   items: Array<{
     productId: string;
     lotId: string;

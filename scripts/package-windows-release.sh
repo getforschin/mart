@@ -103,6 +103,20 @@ On the login screen you MUST see:
   CNP Mart POS v${VERSION} · ${BUILD_DATE}
 
 If you see a different version, you are running an old file — delete it and use this one.
+
+SUPPORT LOGS (when something breaks on that PC)
+-----------------------------------------------
+Ask the store to click "Export support logs" on the login screen
+(or after login: status bar "Export logs", or Printers → Support diagnostics).
+
+They choose a folder (Desktop is fine). The app creates:
+  CNP-Mart-POS-logs-YYYYMMDD-HHMMSS
+
+Zip that folder and send it to CNP Mart IT / support.
+It includes pos.log (verbose, rotates over time), pos-errors.log,
+and system-info.json (OS / RAM / sync / printer settings — no passwords).
+
+Live logs also stay under: %APPDATA%\\mart-pos-terminal\\logs
 EOF
 
 echo "✓ Release folder ready: $OUT_DIR"

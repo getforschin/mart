@@ -200,7 +200,103 @@ def main() -> int:
         )
     )
 
-    story.append(Paragraph("6. Common problems", h2))
+    story.append(Paragraph("6. Support logs (send to CNP Mart when something breaks)", h2))
+    story.append(
+        Paragraph(
+            "From this version the POS keeps detailed logs on the PC (errors + normal activity). "
+            "When print, sync, login, or billing fails on one store machine, ask the client to "
+            "<b>export support logs</b> and send that folder only — no need for screenshots of everything.",
+            body,
+        )
+    )
+    story.append(
+        ListFlowable(
+            [
+                ListItem(
+                    Paragraph(
+                        "<b>Login screen</b> — click <b>Export support logs</b> (works even before login).",
+                        body,
+                    )
+                ),
+                ListItem(
+                    Paragraph(
+                        "<b>After login</b> — status bar → <b>Export logs</b>, or open "
+                        "<b>Printers → Support diagnostics → Export support logs</b>.",
+                        body,
+                    )
+                ),
+                ListItem(
+                    Paragraph(
+                        "Choose a folder (Desktop is fine). The app creates "
+                        "<b>CNP-Mart-POS-logs-YYYYMMDD-HHMMSS</b> and opens it.",
+                        body,
+                    )
+                ),
+                ListItem(
+                    Paragraph(
+                        "Zip that folder and send it to CNP Mart support / IT. "
+                        "Do <b>not</b> send passwords or the SQLite database unless asked.",
+                        body,
+                    )
+                ),
+            ],
+            bulletType="1",
+            start="1",
+        )
+    )
+    story.append(Spacer(1, 4))
+    story.append(
+        Paragraph(
+            "What is inside the export (safe for AI / support analysis):",
+            body,
+        )
+    )
+    story.append(
+        ListFlowable(
+            [
+                ListItem(
+                    Paragraph(
+                        "<b>pos.log</b> (+ pos.log.1, pos.log.2, …) — full verbose history. "
+                        "Grows over time; rotates at about 8 MB per file (older files kept).",
+                        body,
+                    )
+                ),
+                ListItem(
+                    Paragraph(
+                        "<b>pos-errors.log</b> — errors only (start here when diagnosing).",
+                        body,
+                    )
+                ),
+                ListItem(
+                    Paragraph(
+                        "<b>system-info.json</b> — Windows version, CPU, RAM, Electron/Node, "
+                        "display, network adapters, DB size, sync pending counts, printer settings "
+                        "(passwords and device keys are never written).",
+                        body,
+                    )
+                ),
+                ListItem(
+                    Paragraph(
+                        "<b>app-meta.json</b> / <b>INDEX.json</b> / <b>README.txt</b> — build identity "
+                        "and a short note for support.",
+                        body,
+                    )
+                ),
+            ],
+            bulletType="bullet",
+        )
+    )
+    story.append(Spacer(1, 4))
+    story.append(
+        Paragraph(
+            "Live logs on the PC also stay under: "
+            f"<b>%APPDATA%\\mart-pos-terminal\\logs</b> "
+            "(Open logs folder from Printers → Support diagnostics).",
+            muted,
+        )
+    )
+
+    story.append(Paragraph("7. Common problems", h2))
     issues = Table(
         [
             ["Problem", "Fix"],
@@ -209,6 +305,10 @@ def main() -> int:
             ["Wrong / old version shown", "Close app; replace .exe with this package"],
             ["No products", "Close app; delete %APPDATA%\\mart-pos-terminal; reopen"],
             ["Antivirus quarantine", "Allow / restore CNP Mart POS"],
+            [
+                "Print / sync / crash on one PC",
+                "Export support logs → zip folder → send to CNP Mart IT",
+            ],
         ],
         colWidths=[55 * mm, 105 * mm],
     )
@@ -227,10 +327,11 @@ def main() -> int:
     )
     story.append(issues)
 
-    story.append(Paragraph("7. Reset local data (Windows)", h2))
+    story.append(Paragraph("8. Reset local data (Windows)", h2))
     story.append(
         Paragraph(
-            "Close CNP Mart POS → Win+R → paste <b>%APPDATA%\\mart-pos-terminal</b> → delete that folder → start the app again.",
+            "Close CNP Mart POS → Win+R → paste <b>%APPDATA%\\mart-pos-terminal</b> → delete that folder → start the app again. "
+            "This also clears local logs; export support logs <b>before</b> reset if you still need them.",
             body,
         )
     )

@@ -4,6 +4,7 @@ import '@mart/app/styles.css';
 import { PosSession } from '../../shared/types';
 import { LoginPage } from './pages/LoginPage';
 import { PosBillingPage } from './pages/PosBillingPage';
+import { PrinterSettingsPage } from './pages/PrinterSettingsPage';
 import { createOfflinePort } from './ports/offlinePort';
 import './styles/global.css';
 
@@ -42,6 +43,7 @@ export default function App(): JSX.Element {
         onLogout={handleLogout}
         initialModule="billing"
         billingSlot={<PosBillingPage session={session} embedded />}
+        printersSlot={<PrinterSettingsPage />}
       />
     </MartAppProvider>
   );

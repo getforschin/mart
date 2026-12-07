@@ -3,6 +3,7 @@ import path from 'path';
 import { app } from 'electron';
 import fs from 'fs';
 import { seedAuthData } from './auth.service';
+import { logger } from '../diagnostics';
 
 let databaseInstance: Database.Database | null = null;
 
@@ -201,6 +202,22 @@ const SCHEMA_DDL = `
   CREATE INDEX IF NOT EXISTS idx_lots_expiry_date ON product_lots_local(expiry_date);
   CREATE INDEX IF NOT EXISTS idx_lots_facility_id ON product_lots_local(facility_id);
 
+  CREATE TABLE IF NOT EXISTS product_discard_local (
+    product_id TEXT PRIMARY KEY NOT NULL,
+    product_name TEXT NOT NULL DEFAULT '',
+    product_sku TEXT NOT NULL DEFAULT '',
+    base_barcode TEXT NOT NULL DEFAULT '',
+    is_discarded INTEGER NOT NULL DEFAULT 0,
+    discarded_at TEXT,
+    discard_reason TEXT,
+    last_sold_at TEXT,
+    quantity_on_hand REAL NOT NULL DEFAULT 0,
+    sync_id TEXT,
+    is_synced INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_product_discard_flag ON product_discard_local(is_discarded);
+
   CREATE TABLE IF NOT EXISTS order_invoices_local (
     id TEXT PRIMARY KEY NOT NULL,
     invoice_number TEXT NOT NULL,
@@ -347,14 +364,45 @@ function runMigrations(db: Database.Database): void {
     },
   ];
 
+  // Ensure discard hygiene table exists on upgraded DBs
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS product_discard_local (
+      product_id TEXT PRIMARY KEY NOT NULL,
+      product_name TEXT NOT NULL DEFAULT '',
+      product_sku TEXT NOT NULL DEFAULT '',
+      base_barcode TEXT NOT NULL DEFAULT '',
+      is_discarded INTEGER NOT NULL DEFAULT 0,
+      discarded_at TEXT,
+      discard_reason TEXT,
+      last_sold_at TEXT,
+      quantity_on_hand REAL NOT NULL DEFAULT 0,
+      sync_id TEXT,
+      is_synced INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_product_discard_flag ON product_discard_local(is_discarded);
+  `);
+  if (!columnExists(db, 'product_discard_local', 'sync_id')) {
+    try {
+      db.exec('ALTER TABLE product_discard_local ADD COLUMN sync_id TEXT');
+    } catch {
+      /* already present */
+    }
+  }
+
   for (const migration of migrations) {
     if (!columnExists(db, migration.table, migration.column)) {
       try {
         db.exec(migration.ddl);
-        console.log(`[Main] Migrated ${migration.table}.${migration.column}`);
+        logger.info('db', 'Migration applied', {
+          table: migration.table,
+          column: migration.column,
+        });
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        console.error(`[Main] Migration failed ${migration.table}.${migration.column}:`, message);
+        logger.exception('db', 'Migration failed', error, {
+          table: migration.table,
+          column: migration.column,
+        });
         throw error;
       }
     }
@@ -419,7 +467,7 @@ function seedBundledDemoDatabase(dbPath: string): void {
   if (!fs.existsSync(bundled)) return;
 
   fs.copyFileSync(bundled, dbPath);
-  console.log('[Main] Seeded local POS database from bundled demo data');
+  logger.info('db', 'Seeded local POS database from bundled demo data', { dbPath, bundled });
 }
 
 export function initializeDatabase(): Database.Database {
@@ -428,6 +476,7 @@ export function initializeDatabase(): Database.Database {
   }
 
   const dbPath = getDatabasePath();
+  logger.info('db', 'Initializing SQLite database', { dbPath });
   seedBundledDemoDatabase(dbPath);
   const db = new Database(dbPath);
 
@@ -444,6 +493,13 @@ export function initializeDatabase(): Database.Database {
   seedSampleCustomers(db);
 
   databaseInstance = db;
+  let sizeBytes: number | null = null;
+  try {
+    sizeBytes = fs.statSync(dbPath).size;
+  } catch {
+    sizeBytes = null;
+  }
+  logger.info('db', 'SQLite database ready', { dbPath, sizeBytes });
   return db;
 }
 

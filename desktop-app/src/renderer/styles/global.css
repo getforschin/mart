@@ -119,11 +119,86 @@ body {
   letter-spacing: 0.02em;
 }
 
+.login-support {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.login-support__hint,
+.login-support__note {
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.35;
+}
+
+.login-support__note {
+  color: var(--text);
+}
+
+.sync-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8125rem;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.sync-bar--online .sync-bar__indicator {
+  background: #22c55e;
+}
+
+.sync-bar--offline .sync-bar__indicator {
+  background: #f59e0b;
+}
+
+.sync-bar__indicator {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.sync-bar__detail {
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+.sync-bar__error {
+  color: #fecaca;
+}
+
 .sync-bar__version {
   margin-left: auto;
   opacity: 0.9;
   font-size: 0.75rem;
   white-space: nowrap;
+}
+
+.sync-bar__logs-btn {
+  border: 1px solid rgba(226, 232, 240, 0.35);
+  background: transparent;
+  color: inherit;
+  border-radius: 6px;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.sync-bar__logs-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sync-bar__logs-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .billing-app {
@@ -529,6 +604,36 @@ body {
   width: 100%;
 }
 
+.pay-actions {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 0.5rem;
+}
+
+.pay-actions .btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 3rem;
+  width: 100%;
+  padding: 0.55rem 0.5rem;
+  line-height: 1.15;
+}
+
+.pay-actions .btn small {
+  font-size: 0.7rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.last-invoice-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
 .btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
@@ -766,5 +871,288 @@ body {
 @media (max-width: 1100px) {
   .report-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* —— Printer settings (Phase 1+2 thermal receipts & labels) —— */
+.printers-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.printers-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.printers-tab {
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+  font: inherit;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.printers-tab.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.printers-print {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.printers-copies {
+  width: 4.5rem;
+  min-width: 4.5rem;
+}
+
+.printers-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.printers-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.print-preview-pane {
+  position: sticky;
+  top: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.85rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-height: 280px;
+}
+
+.print-preview-pane__bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.print-preview-pane__bar strong {
+  display: block;
+}
+
+.print-preview-pane__bar .muted,
+.print-preview-pane__hint {
+  display: block;
+  font-size: 0.78rem;
+  margin-top: 0.15rem;
+}
+
+.print-preview-pane__actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.print-preview-pane__stage {
+  background:
+    radial-gradient(circle at 1px 1px, #cbd5e1 1px, transparent 0) 0 0 / 12px 12px,
+    #e2e8f0;
+  border-radius: 10px;
+  padding: 1rem;
+  min-height: 220px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: auto;
+}
+
+.print-preview-paper {
+  background: #fff;
+  border: 1px solid #94a3b8;
+  box-shadow:
+    0 10px 24px rgba(15, 23, 42, 0.18),
+    0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  padding: 0;
+  line-height: 0;
+  max-width: 100%;
+}
+
+.print-preview-paper__img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+}
+
+@media (max-width: 1100px) {
+  .printers-split {
+    grid-template-columns: 1fr;
+  }
+
+  .print-preview-pane {
+    position: static;
+  }
+}
+
+.printers-status {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.printers-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.printers-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.printers-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.printers-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+}
+
+.printers-field span {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.printers-field input,
+.printers-field select,
+.printers-field textarea {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  background: #fff;
+}
+
+.printers-field.is-invalid input,
+.printers-field.is-invalid select,
+.printers-field.is-invalid textarea {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.12);
+}
+
+.printers-field small,
+.printers-field .field-error {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.printers-field .field-error {
+  color: var(--danger);
+}
+
+.printers-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.875rem;
+}
+
+.printers-checks label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.printers-templates {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.printers-template {
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem 0.85rem;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.printers-template.is-active {
+  border-color: var(--primary);
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.printers-template span,
+.printers-template em {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-style: normal;
+}
+
+.printers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.printers-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.printers-preview {
+  grid-column: 1 / -1;
+}
+
+.printers-preview__bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.printers-preview__frame {
+  width: 100%;
+  min-height: 420px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+@media (max-width: 960px) {
+  .printers-layout,
+  .printers-grid {
+    grid-template-columns: 1fr;
   }
 }

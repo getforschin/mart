@@ -304,6 +304,89 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       };
     },
 
+    async listDeadStock(idleDays = 90) {
+      const qs = new URLSearchParams();
+      qs.set('idleDays', String(idleDays));
+      if (facilityId) qs.set('facilityId', facilityId);
+      const data = await api<Record<string, unknown>>(
+        opts,
+        `/api/v1/catalog/dead-stock?${qs.toString()}`,
+      );
+      const mapRow = (r: Record<string, unknown>) => ({
+        productId: String(r.productId),
+        productName: String(r.productName ?? ''),
+        sku: String(r.sku ?? ''),
+        baseBarcode: String(r.baseBarcode ?? ''),
+        brand: (r.brand as string | null) ?? null,
+        category: (r.category as string | null) ?? null,
+        quantityOnHand: Number(r.quantityOnHand ?? 0),
+        lastSoldAt: (r.lastSoldAt as string | null) ?? null,
+        idleDays: Number(r.idleDays ?? 0),
+        discardedAt: (r.discardedAt as string | null) ?? null,
+        discardReason: (r.discardReason as string | null) ?? null,
+        label: String(r.label ?? 'ACTIVE') as
+          | 'DISCARD_CANDIDATE'
+          | 'DEAD_WITH_STOCK'
+          | 'DISCARDED'
+          | 'ACTIVE',
+      });
+      const summary = (data.summary as Record<string, number> | undefined) ?? {};
+      return {
+        idleDays: Number(data.idleDays ?? idleDays),
+        candidates: ((data.candidates as Array<Record<string, unknown>>) ?? []).map(mapRow),
+        deadWithStock: ((data.deadWithStock as Array<Record<string, unknown>>) ?? []).map(mapRow),
+        discarded: ((data.discarded as Array<Record<string, unknown>>) ?? []).map(mapRow),
+        summary: {
+          candidates: Number(summary.candidates ?? 0),
+          deadWithStock: Number(summary.deadWithStock ?? 0),
+          discarded: Number(summary.discarded ?? 0),
+        },
+      };
+    },
+
+    async discardProduct(productId, reason) {
+      const row = await api<Record<string, unknown>>(
+        opts,
+        `/api/v1/catalog/products/${encodeURIComponent(productId)}/discard`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ reason }),
+        },
+      );
+      return {
+        id: String(row.id),
+        name: String(row.name),
+        sku: String(row.sku),
+        baseBarcode: String(row.baseBarcode),
+        brand: (row.brand as string | null) ?? null,
+        category: (row.category as string | null) ?? null,
+        hsnCode: (row.hsnCode as string | null) ?? null,
+        isActive: Boolean(row.isActive),
+        discardedAt: row.discardedAt ? String(row.discardedAt) : null,
+        discardReason: (row.discardReason as string | null) ?? null,
+      };
+    },
+
+    async restoreProduct(productId) {
+      const row = await api<Record<string, unknown>>(
+        opts,
+        `/api/v1/catalog/products/${encodeURIComponent(productId)}/restore`,
+        { method: 'POST', body: JSON.stringify({}) },
+      );
+      return {
+        id: String(row.id),
+        name: String(row.name),
+        sku: String(row.sku),
+        baseBarcode: String(row.baseBarcode),
+        brand: (row.brand as string | null) ?? null,
+        category: (row.category as string | null) ?? null,
+        hsnCode: (row.hsnCode as string | null) ?? null,
+        isActive: Boolean(row.isActive),
+        discardedAt: null,
+        discardReason: null,
+      };
+    },
+
     async listStock(query?: string) {
       const rows = await api<Array<Record<string, unknown>>>(
         opts,

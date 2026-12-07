@@ -201,6 +201,67 @@ export function createOfflinePort(): DataPort {
       throw new Error('Create products on Admin (online) or via purchase inbound lots on POS');
     },
 
+    async listDeadStock(idleDays = 90) {
+      const data = await api().listDeadStock(idleDays);
+      const mapRow = (r: Record<string, unknown>) => ({
+        productId: String(r.productId),
+        productName: String(r.productName ?? ''),
+        sku: String(r.sku ?? ''),
+        baseBarcode: String(r.baseBarcode ?? ''),
+        brand: (r.brand as string | null) ?? null,
+        category: (r.category as string | null) ?? null,
+        quantityOnHand: Number(r.quantityOnHand ?? 0),
+        lastSoldAt: (r.lastSoldAt as string | null) ?? null,
+        idleDays: Number(r.idleDays ?? 0),
+        discardedAt: (r.discardedAt as string | null) ?? null,
+        discardReason: (r.discardReason as string | null) ?? null,
+        label: String(r.label ?? 'ACTIVE') as
+          | 'DISCARD_CANDIDATE'
+          | 'DEAD_WITH_STOCK'
+          | 'DISCARDED'
+          | 'ACTIVE',
+      });
+      return {
+        idleDays: data.idleDays,
+        candidates: data.candidates.map(mapRow),
+        deadWithStock: data.deadWithStock.map(mapRow),
+        discarded: data.discarded.map(mapRow),
+        summary: data.summary,
+      };
+    },
+
+    async discardProduct(productId, reason) {
+      const row = await api().discardProduct(productId, reason);
+      return {
+        id: String(row.id),
+        name: String(row.name ?? ''),
+        sku: String(row.sku ?? ''),
+        baseBarcode: String(row.baseBarcode ?? ''),
+        brand: null,
+        category: null,
+        hsnCode: null,
+        isActive: false,
+        discardedAt: row.discardedAt ? String(row.discardedAt) : null,
+        discardReason: (row.discardReason as string | null) ?? null,
+      };
+    },
+
+    async restoreProduct(productId) {
+      const row = await api().restoreProduct(productId);
+      return {
+        id: String(row.id),
+        name: String(row.name ?? ''),
+        sku: String(row.sku ?? ''),
+        baseBarcode: String(row.baseBarcode ?? ''),
+        brand: null,
+        category: null,
+        hsnCode: null,
+        isActive: true,
+        discardedAt: null,
+        discardReason: null,
+      };
+    },
+
     async listStock(query) {
       const rows = await api().listInventory(query ?? '', { inStockOnly: false });
       return rows.map((r) => ({

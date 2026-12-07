@@ -118,11 +118,33 @@ const posApi: PosApi = {
     ipcRenderer.invoke('pos:cancelStocktake', sessionId),
   getDashboardSnapshot: (): Promise<Record<string, unknown>> =>
     ipcRenderer.invoke('pos:getDashboardSnapshot'),
-  printReceipt: (invoiceId: string): Promise<{ printed: boolean }> =>
-    ipcRenderer.invoke('pos:printReceipt', invoiceId),
+  listDeadStock: (idleDays?: number) => ipcRenderer.invoke('pos:listDeadStock', idleDays),
+  discardProduct: (productId: string, reason?: string) =>
+    ipcRenderer.invoke('pos:discardProduct', productId, reason),
+  restoreProduct: (productId: string) => ipcRenderer.invoke('pos:restoreProduct', productId),
+  printReceipt: (invoiceId: string) => ipcRenderer.invoke('pos:printReceipt', invoiceId),
+  getReceiptPrintSettings: () => ipcRenderer.invoke('pos:getReceiptPrintSettings'),
+  saveReceiptPrintSettings: (input) => ipcRenderer.invoke('pos:saveReceiptPrintSettings', input),
+  listReceiptTemplates: () => ipcRenderer.invoke('pos:listReceiptTemplates'),
+  listSystemPrinters: () => ipcRenderer.invoke('pos:listSystemPrinters'),
+  previewReceipt: (invoiceId: string) => ipcRenderer.invoke('pos:previewReceipt', invoiceId),
+  previewReceiptSample: (settings) => ipcRenderer.invoke('pos:previewReceiptSample', settings),
+  printTestReceipt: () => ipcRenderer.invoke('pos:printTestReceipt'),
+  getLabelPrintSettings: () => ipcRenderer.invoke('pos:getLabelPrintSettings'),
+  saveLabelPrintSettings: (input) => ipcRenderer.invoke('pos:saveLabelPrintSettings', input),
+  listLabelTemplates: () => ipcRenderer.invoke('pos:listLabelTemplates'),
+  previewLabel: (lotId: string) => ipcRenderer.invoke('pos:previewLabel', lotId),
+  previewLabelSample: (settings) => ipcRenderer.invoke('pos:previewLabelSample', settings),
+  printLabels: (items) => ipcRenderer.invoke('pos:printLabels', items),
+  printTestLabel: () => ipcRenderer.invoke('pos:printTestLabel'),
+  generateProductBarcode: (input) => ipcRenderer.invoke('pos:generateProductBarcode', input),
   checkConnectivity: (): Promise<boolean> => ipcRenderer.invoke('pos:checkConnectivity'),
   requestManualSync: (): Promise<{ started: boolean; reason?: string }> =>
     ipcRenderer.invoke('pos:requestManualSync'),
+  getDiagnosticsStatus: () => ipcRenderer.invoke('pos:getDiagnosticsStatus'),
+  exportDiagnosticsBundle: () => ipcRenderer.invoke('pos:exportDiagnosticsBundle'),
+  openLogsFolder: () => ipcRenderer.invoke('pos:openLogsFolder'),
+  logClientEvent: (input) => ipcRenderer.invoke('pos:logClientEvent', input),
   onSyncStatus: (callback: (event: SyncStatusEvent) => void): (() => void) => {
     const listener = (_ipcEvent: IpcRendererEvent, syncEvent: SyncStatusEvent): void => {
       callback(syncEvent);

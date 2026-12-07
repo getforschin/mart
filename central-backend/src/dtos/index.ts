@@ -260,6 +260,15 @@ export interface SyncStockEventDto {
   createdAt: string;
 }
 
+export interface SyncProductDiscardDto {
+  id: string;
+  tenantId: string;
+  productId: string;
+  action: 'DISCARD' | 'RESTORE';
+  reason?: string;
+  createdAt: string;
+}
+
 export interface SyncPushRequestDto {
   tenantId: string;
   facilityId: string;
@@ -273,6 +282,7 @@ export interface SyncPushRequestDto {
   expenses?: SyncExpenseDto[];
   expenseSchedules?: SyncExpenseScheduleDto[];
   stockEvents?: SyncStockEventDto[];
+  productDiscards?: SyncProductDiscardDto[];
 }
 
 export interface SyncEventResultDto {
@@ -286,7 +296,8 @@ export interface SyncEventResultDto {
     | 'STOCK_EVENT'
     | 'SUPPLIER_PAYMENT'
     | 'EXPENSE'
-    | 'EXPENSE_SCHEDULE';
+    | 'EXPENSE_SCHEDULE'
+    | 'PRODUCT_DISCARD';
   status: SyncResultStatus;
   message: string;
 }
@@ -340,10 +351,22 @@ export interface SyncPullCustomerDto {
   updatedAt: string;
 }
 
+export interface SyncPullProductDiscardDto {
+  productId: string;
+  productName: string;
+  productSku: string;
+  baseBarcode: string;
+  isDiscarded: boolean;
+  discardedAt: string | null;
+  discardReason: string | null;
+  updatedAt: string;
+}
+
 export interface SyncPullResponseDto {
   pulledAt: string;
   customers: SyncPullCustomerDto[];
   lots: SyncPullLotDto[];
+  productDiscards?: SyncPullProductDiscardDto[];
 }
 
 export interface CreateOrderRequestDto {

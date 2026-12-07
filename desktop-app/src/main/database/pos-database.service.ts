@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDatabase } from './sqlite-manager';
 import { AuthService } from './auth.service';
 import { computeChangeDue, computeInvoiceTotals as computeTotals } from '../../shared/billing-math';
+import { generateInternalEan13 } from '../../shared/barcode-utils';
 import {
   BarcodeResolutionResult,
   CartLineItem,
@@ -565,6 +566,26 @@ export class PosDatabaseService {
       .run(...ids);
   }
 
+  markProductDiscardsSynced(ids: string[]): void {
+    if (ids.length === 0) return;
+    const placeholders = ids.map(() => '?').join(',');
+    getDatabase()
+      .prepare(
+        `UPDATE product_discard_local SET is_synced = 1 WHERE sync_id IN (${placeholders})`,
+      )
+      .run(...ids);
+  }
+
+  getUnsyncedProductDiscards(): Array<Record<string, unknown>> {
+    return getDatabase()
+      .prepare(
+        `SELECT * FROM product_discard_local
+         WHERE is_synced = 0 AND sync_id IS NOT NULL
+         ORDER BY updated_at ASC`,
+      )
+      .all() as Array<Record<string, unknown>>;
+  }
+
   markSuppliersSynced(ids: string[]): void {
     if (ids.length === 0) return;
     const placeholders = ids.map(() => '?').join(',');
@@ -643,6 +664,9 @@ export class PosDatabaseService {
         ),
       stock:
         count(`SELECT COUNT(*) AS c FROM stock_events_local WHERE is_synced = 0`) +
+        count(
+          `SELECT COUNT(*) AS c FROM product_discard_local WHERE is_synced = 0 AND sync_id IS NOT NULL`,
+        ) +
         count(`SELECT COUNT(*) AS c FROM expenses_local WHERE is_synced = 0`) +
         count(`SELECT COUNT(*) AS c FROM expense_schedules_local WHERE is_synced = 0`),
       attendance: count(`SELECT COUNT(*) AS c FROM workforce_attendance_local WHERE is_synced = 0`),
@@ -876,6 +900,7 @@ export class PosDatabaseService {
         if (!existingLot) {
           const sku = (item.sku || item.barcode || item.productName).slice(0, 24);
           const barcode = (item.barcode || sku).slice(0, 32);
+          const lotBarcode = this.allocateUniqueLotBarcode(`LOT-${useLotId.replace(/-/g, '')}`);
           getDatabase()
             .prepare(
               `INSERT INTO product_lots_local (
@@ -898,7 +923,7 @@ export class PosDatabaseService {
               cost: item.purchaseRate,
               mrp: item.mrp,
               sale: item.saleRate,
-              lot_barcode: `LOT-${useLotId.slice(0, 8)}`,
+              lot_barcode: lotBarcode,
               qty: item.quantity,
               facility_id: config.facilityId,
             });
@@ -1330,6 +1355,15 @@ export class PosDatabaseService {
       aisleShelfLocation: string | null;
       facilityId: string;
     }>;
+    productDiscards?: Array<{
+      productId: string;
+      productName: string;
+      productSku: string;
+      baseBarcode: string;
+      isDiscarded: boolean;
+      discardedAt: string | null;
+      discardReason: string | null;
+    }>;
   }): void {
     const db = getDatabase();
     // If local outbox still has stock-affecting events, never clobber quantity_on_hand
@@ -1446,7 +1480,29 @@ export class PosDatabaseService {
         });
       }
       const upsertLot = preserveLocalStockQty ? upsertLotPreserveQty : upsertLotReplaceQty;
+      const findLotBarcodeOwner = db.prepare(
+        `SELECT id FROM product_lots_local WHERE lot_barcode = @lot_barcode LIMIT 1`,
+      );
+      const releaseLotBarcode = db.prepare(
+        `UPDATE product_lots_local
+         SET lot_barcode = @new_barcode, updated_at = datetime('now')
+         WHERE id = @id`,
+      );
+
       for (const lot of payload.lots) {
+        const desiredBarcode = String(lot.lotBarcode || `LOT-${lot.id}`).trim();
+        const owner = findLotBarcodeOwner.get({ lot_barcode: desiredBarcode }) as
+          | { id: string }
+          | undefined;
+        // Central lot id must own the barcode. If a different local row holds it
+        // (demo seed / truncated LOT-xxxxxxxx collision), free it first.
+        if (owner && owner.id !== lot.id) {
+          releaseLotBarcode.run({
+            id: owner.id,
+            new_barcode: this.allocateUniqueLotBarcode(`${desiredBarcode}~${owner.id.slice(0, 8)}`),
+          });
+        }
+
         upsertLot.run({
           id: lot.id,
           product_id: lot.productId,
@@ -1463,14 +1519,308 @@ export class PosDatabaseService {
           sale_rate: lot.saleRate,
           manufacture_date: lot.manufactureDate,
           expiry_date: lot.expiryDate,
-          lot_barcode: lot.lotBarcode,
+          lot_barcode: desiredBarcode,
           quantity_on_hand: lot.quantityOnHand,
           aisle_shelf_location: lot.aisleShelfLocation,
           facility_id: lot.facilityId,
         });
       }
+
+      const upsertDiscard = db.prepare(
+        `INSERT INTO product_discard_local (
+           product_id, product_name, product_sku, base_barcode, is_discarded,
+           discarded_at, discard_reason, last_sold_at, quantity_on_hand,
+           sync_id, is_synced, updated_at
+         ) VALUES (
+           @product_id, @product_name, @product_sku, @base_barcode, @is_discarded,
+           @discarded_at, @discard_reason, NULL, 0,
+           NULL, 1, datetime('now')
+         )
+         ON CONFLICT(product_id) DO UPDATE SET
+           product_name = excluded.product_name,
+           product_sku = excluded.product_sku,
+           base_barcode = excluded.base_barcode,
+           is_discarded = CASE
+             WHEN product_discard_local.is_synced = 0 THEN product_discard_local.is_discarded
+             ELSE excluded.is_discarded
+           END,
+           discarded_at = CASE
+             WHEN product_discard_local.is_synced = 0 THEN product_discard_local.discarded_at
+             ELSE excluded.discarded_at
+           END,
+           discard_reason = CASE
+             WHEN product_discard_local.is_synced = 0 THEN product_discard_local.discard_reason
+             ELSE excluded.discard_reason
+           END,
+           is_synced = CASE
+             WHEN product_discard_local.is_synced = 0 THEN 0
+             ELSE 1
+           END,
+           updated_at = datetime('now')`,
+      );
+      for (const row of payload.productDiscards ?? []) {
+        upsertDiscard.run({
+          product_id: row.productId,
+          product_name: row.productName,
+          product_sku: row.productSku,
+          base_barcode: row.baseBarcode,
+          is_discarded: row.isDiscarded ? 1 : 0,
+          discarded_at: row.discardedAt,
+          discard_reason: row.discardReason,
+        });
+      }
     });
     tx();
+  }
+
+  listDeadStockLocal(idleDays = 90): {
+    idleDays: number;
+    candidates: Array<Record<string, unknown>>;
+    deadWithStock: Array<Record<string, unknown>>;
+    discarded: Array<Record<string, unknown>>;
+    summary: { candidates: number; deadWithStock: number; discarded: number };
+  } {
+    const days = Math.max(30, Math.min(365, idleDays));
+    const config = this.getConfig();
+    const db = getDatabase();
+    const now = Date.now();
+
+    const products = db
+      .prepare(
+        `SELECT product_id AS productId,
+                MAX(product_name) AS productName,
+                MAX(product_sku) AS sku,
+                MAX(base_barcode) AS baseBarcode,
+                MAX(company) AS brand,
+                SUM(quantity_on_hand) AS quantityOnHand,
+                MIN(updated_at) AS firstSeenAt
+         FROM product_lots_local
+         WHERE facility_id = @facility_id
+         GROUP BY product_id`,
+      )
+      .all({ facility_id: config.facilityId }) as Array<Record<string, unknown>>;
+
+    const lastSoldRows = db
+      .prepare(
+        `SELECT i.product_id AS productId, MAX(o.created_at) AS lastSoldAt
+         FROM order_items_local i
+         INNER JOIN order_invoices_local o ON o.id = i.order_id
+         WHERE o.status = 'COMPLETED'
+         GROUP BY i.product_id`,
+      )
+      .all() as Array<{ productId: string; lastSoldAt: string }>;
+    const lastSold = new Map(lastSoldRows.map((r) => [String(r.productId), String(r.lastSoldAt)]));
+
+    const discardRows = db
+      .prepare(`SELECT * FROM product_discard_local`)
+      .all() as Array<Record<string, unknown>>;
+    const discardByProduct = new Map(discardRows.map((r) => [String(r.product_id), r]));
+
+    const candidates: Array<Record<string, unknown>> = [];
+    const deadWithStock: Array<Record<string, unknown>> = [];
+    const discarded: Array<Record<string, unknown>> = [];
+    const seen = new Set<string>();
+
+    const buildRow = (
+      productId: string,
+      productName: string,
+      sku: string,
+      baseBarcode: string,
+      brand: string | null,
+      qty: number,
+      firstSeenAt: string | null,
+      discard: Record<string, unknown> | undefined,
+    ): Record<string, unknown> => {
+      const soldAt = lastSold.get(productId) ?? null;
+      const anchor = soldAt
+        ? new Date(soldAt).getTime()
+        : firstSeenAt
+          ? new Date(firstSeenAt).getTime()
+          : now;
+      const idle = Math.max(0, Math.floor((now - anchor) / (24 * 3600 * 1000)));
+      const isDiscarded = discard ? Number(discard.is_discarded) === 1 : false;
+      return {
+        productId,
+        productName,
+        sku,
+        baseBarcode,
+        brand,
+        category: null,
+        quantityOnHand: qty,
+        lastSoldAt: soldAt,
+        idleDays: idle,
+        discardedAt: discard?.discarded_at ? String(discard.discarded_at) : null,
+        discardReason: discard?.discard_reason ? String(discard.discard_reason) : null,
+        label: isDiscarded
+          ? 'DISCARDED'
+          : qty <= 0 && idle >= days
+            ? 'DISCARD_CANDIDATE'
+            : qty > 0 && idle >= days
+              ? 'DEAD_WITH_STOCK'
+              : 'ACTIVE',
+      };
+    };
+
+    for (const p of products) {
+      const productId = String(p.productId);
+      seen.add(productId);
+      const discard = discardByProduct.get(productId);
+      const qty = Number(p.quantityOnHand ?? 0);
+      const row = buildRow(
+        productId,
+        String(p.productName ?? ''),
+        String(p.sku ?? ''),
+        String(p.baseBarcode ?? ''),
+        p.brand ? String(p.brand) : null,
+        qty,
+        p.firstSeenAt ? String(p.firstSeenAt) : null,
+        discard,
+      );
+      if (row.label === 'DISCARDED') discarded.push(row);
+      else if (row.label === 'DISCARD_CANDIDATE') candidates.push(row);
+      else if (row.label === 'DEAD_WITH_STOCK') deadWithStock.push(row);
+    }
+
+    for (const [productId, discard] of discardByProduct) {
+      if (seen.has(productId) || Number(discard.is_discarded) !== 1) continue;
+      discarded.push(
+        buildRow(
+          productId,
+          String(discard.product_name ?? ''),
+          String(discard.product_sku ?? ''),
+          String(discard.base_barcode ?? ''),
+          null,
+          Number(discard.quantity_on_hand ?? 0),
+          null,
+          discard,
+        ),
+      );
+    }
+
+    const byIdle = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+      Number(b.idleDays ?? 0) - Number(a.idleDays ?? 0);
+    candidates.sort(byIdle);
+    deadWithStock.sort(byIdle);
+    discarded.sort((a, b) =>
+      String(b.discardedAt ?? '').localeCompare(String(a.discardedAt ?? '')),
+    );
+
+    return {
+      idleDays: days,
+      candidates,
+      deadWithStock,
+      discarded,
+      summary: {
+        candidates: candidates.length,
+        deadWithStock: deadWithStock.length,
+        discarded: discarded.length,
+      },
+    };
+  }
+
+  discardProductLocal(productId: string, reason?: string): Record<string, unknown> {
+    const config = this.getConfig();
+    const db = getDatabase();
+    const stock = db
+      .prepare(
+        `SELECT COALESCE(SUM(quantity_on_hand), 0) AS qty,
+                MAX(product_name) AS productName,
+                MAX(product_sku) AS sku,
+                MAX(base_barcode) AS baseBarcode
+         FROM product_lots_local
+         WHERE facility_id = @facility_id AND product_id = @product_id`,
+      )
+      .get({ facility_id: config.facilityId, product_id: productId }) as
+      | { qty: number; productName: string; sku: string; baseBarcode: string }
+      | undefined;
+    const qty = Number(stock?.qty ?? 0);
+    if (qty > 0) {
+      throw new Error(
+        `Cannot discard while ${qty} units remain. Dump/write-off stock to zero first.`,
+      );
+    }
+
+    const existing = db
+      .prepare(`SELECT * FROM product_discard_local WHERE product_id = @product_id`)
+      .get({ product_id: productId }) as Record<string, unknown> | undefined;
+    const syncId = uuidv4();
+    const discardedAt = new Date().toISOString();
+    const discardReason = (reason ?? 'No sales / zero stock discard').slice(0, 256);
+    const productName = String(stock?.productName ?? existing?.product_name ?? '');
+    const sku = String(stock?.sku ?? existing?.product_sku ?? '');
+    const baseBarcode = String(stock?.baseBarcode ?? existing?.base_barcode ?? '');
+
+    db.prepare(
+      `INSERT INTO product_discard_local (
+         product_id, product_name, product_sku, base_barcode, is_discarded,
+         discarded_at, discard_reason, last_sold_at, quantity_on_hand,
+         sync_id, is_synced, updated_at
+       ) VALUES (
+         @product_id, @product_name, @product_sku, @base_barcode, 1,
+         @discarded_at, @discard_reason, NULL, 0,
+         @sync_id, 0, datetime('now')
+       )
+       ON CONFLICT(product_id) DO UPDATE SET
+         product_name = excluded.product_name,
+         product_sku = excluded.product_sku,
+         base_barcode = excluded.base_barcode,
+         is_discarded = 1,
+         discarded_at = excluded.discarded_at,
+         discard_reason = excluded.discard_reason,
+         quantity_on_hand = 0,
+         sync_id = excluded.sync_id,
+         is_synced = 0,
+         updated_at = datetime('now')`,
+    ).run({
+      product_id: productId,
+      product_name: productName,
+      product_sku: sku,
+      base_barcode: baseBarcode,
+      discarded_at: discardedAt,
+      discard_reason: discardReason,
+      sync_id: syncId,
+    });
+
+    return {
+      id: productId,
+      name: productName,
+      sku,
+      baseBarcode,
+      isActive: false,
+      discardedAt,
+      discardReason,
+    };
+  }
+
+  restoreProductLocal(productId: string): Record<string, unknown> {
+    const db = getDatabase();
+    const existing = db
+      .prepare(`SELECT * FROM product_discard_local WHERE product_id = @product_id`)
+      .get({ product_id: productId }) as Record<string, unknown> | undefined;
+    if (!existing) {
+      throw new Error('Product discard record not found');
+    }
+    const syncId = uuidv4();
+    db.prepare(
+      `UPDATE product_discard_local
+       SET is_discarded = 0,
+           discarded_at = NULL,
+           discard_reason = NULL,
+           sync_id = @sync_id,
+           is_synced = 0,
+           updated_at = datetime('now')
+       WHERE product_id = @product_id`,
+    ).run({ product_id: productId, sync_id: syncId });
+
+    return {
+      id: productId,
+      name: String(existing.product_name ?? ''),
+      sku: String(existing.product_sku ?? ''),
+      baseBarcode: String(existing.base_barcode ?? ''),
+      isActive: true,
+      discardedAt: null,
+      discardReason: null,
+    };
   }
 
   clockIn(biometricHash: string): LocalAttendanceRecord {
@@ -1602,6 +1952,7 @@ export class PosDatabaseService {
          FROM product_lots_local
          WHERE facility_id = @facility_id
            AND quantity_on_hand > 0
+           AND product_id NOT IN (SELECT product_id FROM product_discard_local WHERE is_discarded = 1)
            AND (
              product_name LIKE @like COLLATE NOCASE
              OR product_sku LIKE @like COLLATE NOCASE
@@ -2102,24 +2453,59 @@ export class PosDatabaseService {
         .get({ monthStart }) as { c: number }).c,
     );
 
+    const idleCutoff = new Date();
+    idleCutoff.setDate(idleCutoff.getDate() - 90);
+    const recentSoldIds = new Set(
+      (
+        db
+          .prepare(
+            `SELECT DISTINCT i.product_id AS productId
+             FROM order_items_local i
+             INNER JOIN order_invoices_local o ON o.id = i.order_id
+             WHERE o.status = 'COMPLETED' AND o.created_at >= @cutoff`,
+          )
+          .all({ cutoff: idleCutoff.toISOString() }) as Array<{ productId: string }>
+      ).map((r) => String(r.productId)),
+    );
+    const discardedIds = new Set(
+      (
+        db
+          .prepare(`SELECT product_id AS id FROM product_discard_local WHERE is_discarded = 1`)
+          .all() as Array<{ id: string }>
+      ).map((r) => String(r.id)),
+    );
     const lowStockItems = (
       db
         .prepare(
-          `SELECT product_id AS productId, product_name AS productName, product_sku AS sku,
-                  quantity_on_hand AS quantityOnHand, 5 AS minStock
+          `SELECT product_id AS productId,
+                  MAX(product_name) AS productName,
+                  MAX(product_sku) AS sku,
+                  SUM(quantity_on_hand) AS quantityOnHand,
+                  5 AS minStock
            FROM product_lots_local
-           WHERE facility_id = @f AND quantity_on_hand <= 5
-           ORDER BY quantity_on_hand ASC
-           LIMIT 8`,
+           WHERE facility_id = @f
+           GROUP BY product_id
+           HAVING SUM(quantity_on_hand) <= 5
+           ORDER BY SUM(quantity_on_hand) ASC
+           LIMIT 40`,
         )
         .all({ f: config.facilityId }) as Array<Record<string, unknown>>
-    ).map((r) => ({
-      productId: String(r.productId),
-      productName: String(r.productName),
-      sku: String(r.sku ?? ''),
-      quantityOnHand: Number(r.quantityOnHand ?? 0),
-      minStock: Number(r.minStock ?? 5),
-    }));
+    )
+      .filter((r) => {
+        const productId = String(r.productId);
+        if (discardedIds.has(productId)) return false;
+        const qty = Number(r.quantityOnHand ?? 0);
+        if (qty <= 0) return recentSoldIds.has(productId);
+        return true;
+      })
+      .slice(0, 8)
+      .map((r) => ({
+        productId: String(r.productId),
+        productName: String(r.productName),
+        sku: String(r.sku ?? ''),
+        quantityOnHand: Number(r.quantityOnHand ?? 0),
+        minStock: Number(r.minStock ?? 5),
+      }));
 
     const outOfStock = Number(
       (db
@@ -2189,7 +2575,8 @@ export class PosDatabaseService {
     const row = getDatabase()
       .prepare(
         `SELECT * FROM product_lots_local
-         WHERE lot_barcode = @lot_barcode AND facility_id = @facility_id AND quantity_on_hand > 0`,
+         WHERE lot_barcode = @lot_barcode AND facility_id = @facility_id AND quantity_on_hand > 0
+           AND product_id NOT IN (SELECT product_id FROM product_discard_local WHERE is_discarded = 1)`,
       )
       .get({ lot_barcode: lotBarcode, facility_id: config.facilityId }) as LotRow | undefined;
 
@@ -2213,6 +2600,7 @@ export class PosDatabaseService {
       .prepare(
         `SELECT * FROM product_lots_local
          WHERE base_barcode = @barcode AND facility_id = @facility_id AND quantity_on_hand > 0
+           AND product_id NOT IN (SELECT product_id FROM product_discard_local WHERE is_discarded = 1)
          ORDER BY expiry_date ASC`,
       )
       .all({ barcode: ean13, facility_id: config.facilityId }) as LotRow[];
@@ -2232,6 +2620,104 @@ export class PosDatabaseService {
       candidateLots: lots,
       fifoRecommendation,
     };
+  }
+
+  barcodeExists(barcode: string): boolean {
+    const normalized = barcode.trim();
+    if (!normalized) return false;
+    const row = getDatabase()
+      .prepare(
+        `SELECT 1 AS ok FROM product_lots_local
+         WHERE base_barcode = @barcode OR lot_barcode = @barcode
+         LIMIT 1`,
+      )
+      .get({ barcode: normalized }) as { ok: number } | undefined;
+    return Boolean(row);
+  }
+
+  lotBarcodeExists(lotBarcode: string, excludeLotId?: string): boolean {
+    const normalized = lotBarcode.trim();
+    if (!normalized) return false;
+    const row = getDatabase()
+      .prepare(
+        excludeLotId
+          ? `SELECT 1 AS ok FROM product_lots_local
+             WHERE lot_barcode = @lot_barcode AND id != @exclude_id LIMIT 1`
+          : `SELECT 1 AS ok FROM product_lots_local WHERE lot_barcode = @lot_barcode LIMIT 1`,
+      )
+      .get(
+        excludeLotId
+          ? { lot_barcode: normalized, exclude_id: excludeLotId }
+          : { lot_barcode: normalized },
+      ) as { ok: number } | undefined;
+    return Boolean(row);
+  }
+
+  /** Always returns a lot_barcode that satisfies product_lots_local.lot_barcode UNIQUE. */
+  allocateUniqueLotBarcode(preferred: string, excludeLotId?: string): string {
+    const base = (preferred.trim() || `LOT-${uuidv4()}`).slice(0, 48);
+    if (!this.lotBarcodeExists(base, excludeLotId)) return base;
+    for (let i = 1; i <= 99; i += 1) {
+      const candidate = `${base.slice(0, 40)}-${i}`;
+      if (!this.lotBarcodeExists(candidate, excludeLotId)) return candidate;
+    }
+    return `LOT-${uuidv4()}`;
+  }
+
+  getLotById(lotId: string): LocalProductLot | null {
+    const row = getDatabase()
+      .prepare(`SELECT * FROM product_lots_local WHERE id = @id LIMIT 1`)
+      .get({ id: lotId }) as LotRow | undefined;
+    return row ? this.mapLotRow(row) : null;
+  }
+
+  /**
+   * Allocate next internal EAN-13 and optionally assign to all lots of a product.
+   * Sequence stored in pos_config.barcode_seq_product.
+   */
+  allocateProductBarcode(input: {
+    productId?: string;
+    lotId?: string;
+    prefix5?: string;
+    assign?: boolean;
+  }): { barcode: string; productId: string | null; assignedLots: number } {
+    const prefix = (input.prefix5 ?? this.getConfigValue('barcode_prefix') ?? '00001').replace(/\D/g, '');
+    let seq = parseInt(this.getConfigValue('barcode_seq_product') ?? '1', 10);
+    if (!Number.isFinite(seq) || seq < 1) seq = 1;
+
+    let barcode = '';
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const candidate = generateInternalEan13(prefix, seq);
+      seq += 1;
+      if (!this.barcodeExists(candidate)) {
+        barcode = candidate;
+        break;
+      }
+    }
+    if (!barcode) throw new Error('Could not allocate a unique barcode');
+
+    this.setConfigValue('barcode_seq_product', String(seq));
+    this.setConfigValue('barcode_prefix', prefix.replace(/\D/g, '').padStart(5, '0').slice(-5));
+
+    let productId = input.productId?.trim() || null;
+    if (!productId && input.lotId) {
+      const lot = this.getLotById(input.lotId);
+      productId = lot?.productId ?? null;
+    }
+
+    let assignedLots = 0;
+    if (input.assign !== false && productId) {
+      const result = getDatabase()
+        .prepare(
+          `UPDATE product_lots_local
+           SET base_barcode = @barcode
+           WHERE product_id = @product_id`,
+        )
+        .run({ barcode, product_id: productId });
+      assignedLots = Number(result.changes ?? 0);
+    }
+
+    return { barcode, productId, assignedLots };
   }
 
   private mapLotRow(row: LotRow): LocalProductLot {

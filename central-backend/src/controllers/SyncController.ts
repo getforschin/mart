@@ -41,15 +41,25 @@ export class SyncController extends Controller {
     const invoices = body.invoices ?? [];
     const attendance = body.attendanceRecords ?? [];
     const customers = body.customers ?? [];
+    const suppliers = body.suppliers ?? [];
     const purchases = body.purchases ?? [];
+    const supplierPayments = body.supplierPayments ?? [];
+    const expenses = body.expenses ?? [];
+    const expenseSchedules = body.expenseSchedules ?? [];
     const stockEvents = body.stockEvents ?? [];
+    const productDiscards = body.productDiscards ?? [];
 
     if (
       invoices.length === 0 &&
       attendance.length === 0 &&
       customers.length === 0 &&
+      suppliers.length === 0 &&
       purchases.length === 0 &&
-      stockEvents.length === 0
+      supplierPayments.length === 0 &&
+      expenses.length === 0 &&
+      expenseSchedules.length === 0 &&
+      stockEvents.length === 0 &&
+      productDiscards.length === 0
     ) {
       this.setStatus(400);
       throw new Error('Sync payload must contain at least one event');

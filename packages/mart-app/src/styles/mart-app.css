@@ -571,6 +571,157 @@
   background: #f7e3c4;
 }
 
+/* —— Dead / discard stock —— */
+.dead-page .dead-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 1rem 1.1rem;
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(155, 59, 46, 0.12), transparent 55%),
+    linear-gradient(135deg, #f7f3ee 0%, #eef4f0 55%, #e8efe9 100%);
+  border: 1px solid rgba(31, 42, 36, 0.08);
+}
+
+.dead-kicker {
+  margin: 0 0 0.25rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #7a5a4a;
+}
+
+.dead-hero h2 {
+  margin: 0 0 0.35rem;
+}
+
+.dead-hero__controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.55rem;
+}
+
+.dead-idle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  color: #55665c;
+}
+
+.dead-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+.dead-summary__card {
+  text-align: left;
+  border: 1px solid rgba(31, 42, 36, 0.1);
+  border-radius: 12px;
+  padding: 0.85rem 0.95rem;
+  background: rgba(255, 255, 255, 0.88);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dead-summary__card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(28, 36, 32, 0.06);
+}
+
+.dead-summary__card.is-active {
+  border-color: #2f6b4f;
+  box-shadow: inset 0 0 0 1px rgba(47, 107, 79, 0.25);
+}
+
+.dead-summary__card span {
+  display: block;
+  font-size: 0.78rem;
+  color: #55665c;
+}
+
+.dead-summary__card strong {
+  display: block;
+  margin: 0.2rem 0;
+  font-size: 1.55rem;
+  line-height: 1.1;
+  color: #1c2420;
+}
+
+.dead-summary__card em {
+  font-style: normal;
+  font-size: 0.72rem;
+  color: #7a8790;
+}
+
+.dead-summary__card--warn.is-active {
+  border-color: #b7791f;
+}
+
+.dead-summary__card--muted.is-active {
+  border-color: #6b7280;
+}
+
+.dead-toolbar {
+  align-items: stretch;
+}
+
+.dead-reason {
+  flex: 1;
+  min-width: 220px;
+}
+
+.dead-table-wrap {
+  margin-top: 0.25rem;
+}
+
+.dead-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.dead-name span {
+  font-size: 0.75rem;
+  color: #7a8790;
+}
+
+.dead-pill {
+  display: inline-block;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: #e7efe9;
+  color: #1c2420;
+}
+
+.dead-pill--discard_candidate {
+  background: #f3d9d4;
+  color: #7a2e24;
+}
+
+.dead-pill--dead_with_stock {
+  background: #f7e3c4;
+  color: #7a4f12;
+}
+
+.dead-pill--discarded {
+  background: #e5e7eb;
+  color: #4b5563;
+}
+
+@media (max-width: 860px) {
+  .dead-summary {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* —— POS-parity billing: mobile cards + desktop register —— */
 .pos-reg {
   --pos-primary: #2563eb;

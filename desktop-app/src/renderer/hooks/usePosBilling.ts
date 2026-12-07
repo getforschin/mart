@@ -336,7 +336,9 @@ export function usePosBilling(session: PosSession) {
   }, []);
 
   const saveInvoice = useCallback(
-    async (status: InvoiceStatus) => {
+    async (status: InvoiceStatus, options?: { print?: boolean }) => {
+      const shouldPrint = Boolean(options?.print) && status === InvoiceStatus.COMPLETED;
+
       if (status === InvoiceStatus.COMPLETED && cartItems.length === 0) {
         setScanError('Add at least one item before saving invoice');
         return null;
@@ -394,10 +396,12 @@ export function usePosBilling(session: PosSession) {
         refreshInvoicePreview();
         refreshDrafts();
         if (status === InvoiceStatus.COMPLETED) {
-          try {
-            await window.posApi!.printReceipt(invoice.id);
-          } catch {
-            // Print is best-effort; sale already saved.
+          if (shouldPrint) {
+            try {
+              await window.posApi!.printReceipt(invoice.id);
+            } catch {
+              // Print is best-effort; sale already saved.
+            }
           }
           resetBill();
         } else {

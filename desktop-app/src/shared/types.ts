@@ -43,6 +43,25 @@ export interface PosConfig {
   shopName: string;
 }
 
+export type {
+  ReceiptPaperWidthMm,
+  ReceiptPrintConnection,
+  ReceiptTemplateId,
+  EscposProfileId,
+  ReceiptShopProfile,
+  ReceiptPrintSettings,
+  ReceiptTemplateMeta,
+  SystemPrinterInfo,
+  PrintJobResult,
+  ReceiptPreviewResult,
+  LabelPrintSettings,
+  LabelTemplateMeta,
+  LabelTemplateId,
+  LabelPrintRequestItem,
+  LabelJobResult,
+  LabelPreviewResult,
+} from './print-types';
+
 export interface PosFacility {
   id: string;
   name: string;
@@ -286,6 +305,28 @@ export interface AppMetaInfo {
   label: string;
 }
 
+export interface DiagnosticsStatus {
+  logsDir: string;
+  activeLogPath: string;
+  errorLogPath: string;
+  systemInfoPath: string;
+  logFiles: Array<{ name: string; sizeBytes: number; mtime: string }>;
+  sessionId: string;
+}
+
+export interface DiagnosticsBundleResult {
+  ok: boolean;
+  bundlePath: string;
+  message: string;
+}
+
+export interface ClientLogEvent {
+  level?: 'error' | 'warn' | 'info' | 'verbose';
+  scope?: string;
+  message: string;
+  meta?: Record<string, unknown>;
+}
+
 export interface PosApi {
   getAppMeta: () => Promise<AppMetaInfo>;
   getConfig: () => Promise<PosConfig>;
@@ -417,12 +458,58 @@ export interface PosApi {
   commitStocktake: (sessionId: string) => Promise<LocalStocktakeSession>;
   cancelStocktake: (sessionId: string) => Promise<LocalStocktakeSession>;
   getDashboardSnapshot: () => Promise<Record<string, unknown>>;
-  printReceipt: (invoiceId: string) => Promise<{ printed: boolean }>;
+  listDeadStock: (idleDays?: number) => Promise<{
+    idleDays: number;
+    candidates: Array<Record<string, unknown>>;
+    deadWithStock: Array<Record<string, unknown>>;
+    discarded: Array<Record<string, unknown>>;
+    summary: { candidates: number; deadWithStock: number; discarded: number };
+  }>;
+  discardProduct: (productId: string, reason?: string) => Promise<Record<string, unknown>>;
+  restoreProduct: (productId: string) => Promise<Record<string, unknown>>;
+  printReceipt: (invoiceId: string) => Promise<import('./print-types').PrintJobResult>;
+  getReceiptPrintSettings: () => Promise<import('./print-types').ReceiptPrintSettings>;
+  saveReceiptPrintSettings: (
+    input: Partial<import('./print-types').ReceiptPrintSettings>,
+  ) => Promise<import('./print-types').ReceiptPrintSettings>;
+  listReceiptTemplates: () => Promise<import('./print-types').ReceiptTemplateMeta[]>;
+  listSystemPrinters: () => Promise<import('./print-types').SystemPrinterInfo[]>;
+  previewReceipt: (invoiceId: string) => Promise<import('./print-types').ReceiptPreviewResult>;
+  previewReceiptSample: (
+    settings?: Partial<import('./print-types').ReceiptPrintSettings>,
+  ) => Promise<import('./print-types').ReceiptPreviewResult>;
+  printTestReceipt: () => Promise<import('./print-types').PrintJobResult>;
+  getLabelPrintSettings: () => Promise<import('./print-types').LabelPrintSettings>;
+  saveLabelPrintSettings: (
+    input: Partial<import('./print-types').LabelPrintSettings>,
+  ) => Promise<import('./print-types').LabelPrintSettings>;
+  listLabelTemplates: () => Promise<import('./print-types').LabelTemplateMeta[]>;
+  previewLabel: (lotId: string) => Promise<import('./print-types').LabelPreviewResult>;
+  previewLabelSample: (
+    settings?: Partial<import('./print-types').LabelPrintSettings>,
+  ) => Promise<import('./print-types').LabelPreviewResult>;
+  printLabels: (
+    items: import('./print-types').LabelPrintRequestItem[],
+  ) => Promise<import('./print-types').LabelJobResult>;
+  printTestLabel: () => Promise<import('./print-types').LabelJobResult>;
+  generateProductBarcode: (input: {
+    productId?: string;
+    lotId?: string;
+    assign?: boolean;
+  }) => Promise<{ barcode: string; productId: string | null; assignedLots: number }>;
   onSyncStatus: (callback: (event: SyncStatusEvent) => void) => () => void;
   /** Optional health probe — do not call on billing hot path */
   checkConnectivity: () => Promise<boolean>;
   /** Push local outbox + pull central changes now (background; does not block billing) */
   requestManualSync: () => Promise<{ started: boolean; reason?: string }>;
+  /** Support diagnostics — log paths / sizes for this PC */
+  getDiagnosticsStatus: () => Promise<DiagnosticsStatus>;
+  /** Export rotating logs + system-info.json into a folder the client can send */
+  exportDiagnosticsBundle: () => Promise<DiagnosticsBundleResult>;
+  /** Open the live logs folder in the OS file manager */
+  openLogsFolder: () => Promise<{ ok: boolean; path: string; message: string }>;
+  /** Renderer → main file logger (for UI errors/verbose) */
+  logClientEvent: (input: ClientLogEvent) => Promise<void>;
 }
 
 declare global {

@@ -21,9 +21,33 @@ function formatRelative(iso: string | null | undefined): string {
 
 export function SyncStatusBar({ isOnline, syncStatus }: SyncStatusBarProps): JSX.Element {
   const [appMeta, setAppMeta] = useState<AppMetaInfo | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportMsg, setExportMsg] = useState<string | null>(null);
+
   useEffect(() => {
     void window.posApi?.getAppMeta().then(setAppMeta).catch(() => undefined);
   }, []);
+
+  const handleExportLogs = (): void => {
+    if (!window.posApi?.exportDiagnosticsBundle) return;
+    setExporting(true);
+    setExportMsg(null);
+    void window.posApi
+      .exportDiagnosticsBundle()
+      .then((result) => {
+        setExportMsg(result.message);
+        void window.posApi?.logClientEvent({
+          level: result.ok ? 'info' : 'warn',
+          scope: 'support',
+          message: result.ok ? 'Exported diagnostics bundle' : 'Diagnostics export cancelled/failed',
+          meta: { bundlePath: result.bundlePath },
+        });
+      })
+      .catch((err: unknown) => {
+        setExportMsg(err instanceof Error ? err.message : 'Export failed');
+      })
+      .finally(() => setExporting(false));
+  };
 
   const pending = syncStatus?.pending;
   const parts: string[] = [];
@@ -44,6 +68,16 @@ export function SyncStatusBar({ isOnline, syncStatus }: SyncStatusBarProps): JSX
         {parts.length > 0 ? `${parts.join(' · ')} pending to sync` : 'All synced'}
       </span>
       {appMeta ? <span className="sync-bar__version">{appMeta.label}</span> : null}
+      <button
+        type="button"
+        className="sync-bar__logs-btn"
+        onClick={handleExportLogs}
+        disabled={exporting}
+        title="Export support logs for this PC (send the folder to support)"
+      >
+        {exporting ? 'Exporting…' : 'Export logs'}
+      </button>
+      {exportMsg ? <span className="sync-bar__detail" title={exportMsg}>Logs ready</span> : null}
       {syncStatus !== null && syncStatus.errors.length > 0 && (
         <span className="sync-bar__error">{syncStatus.errors[0]}</span>
       )}

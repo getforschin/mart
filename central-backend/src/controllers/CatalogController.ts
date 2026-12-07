@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, Route, Security, SuccessResponse, Tags } from 'tsoa';
+import { Body, Controller, Get, Path, Post, Query, Route, Security, SuccessResponse, Tags } from 'tsoa';
 import { erpService } from '../core/services/erp.service';
 import { Product, UserRole } from '../models';
 
@@ -54,6 +54,35 @@ export class CatalogController extends Controller {
   public async upsertProduct(@Query() tenantId: string, @Body() body: ProductBody): Promise<Product> {
     this.setStatus(201);
     return erpService.upsertProduct(tenantId, body);
+  }
+
+  @Get('dead-stock')
+  @Security('tenantHeader')
+  public async listDeadStock(
+    @Query() tenantId: string,
+    @Query() facilityId?: string,
+    @Query() idleDays?: number,
+  ) {
+    return erpService.listDeadStock(tenantId, { facilityId, idleDays });
+  }
+
+  @Post('products/{productId}/discard')
+  @Security('tenantHeader')
+  public async discardProduct(
+    @Query() tenantId: string,
+    @Path() productId: string,
+    @Body() body?: { reason?: string },
+  ): Promise<Product> {
+    return erpService.discardProduct(tenantId, productId, body?.reason);
+  }
+
+  @Post('products/{productId}/restore')
+  @Security('tenantHeader')
+  public async restoreProduct(
+    @Query() tenantId: string,
+    @Path() productId: string,
+  ): Promise<Product> {
+    return erpService.restoreProduct(tenantId, productId);
   }
 
   @Get('operators')

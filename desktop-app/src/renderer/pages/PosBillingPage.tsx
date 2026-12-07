@@ -11,6 +11,7 @@ import {
 import { usePosBilling } from '../hooks/usePosBilling';
 import { LotSelectionModal } from '../components/LotSelectionModal';
 import { CustomerEntryModal } from '../components/CustomerEntryModal';
+import { SyncStatusBar } from '../components/SyncStatusBar';
 
 interface PosBillingPageProps {
   session: PosSession;
@@ -94,9 +95,14 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
         void billing.saveInvoice(InvoiceStatus.DRAFT);
         return;
       }
-      if (event.key === 'F8' || event.key === 'F12') {
+      if (event.key === 'F8') {
         event.preventDefault();
-        void billing.saveInvoice(InvoiceStatus.COMPLETED);
+        void billing.saveInvoice(InvoiceStatus.COMPLETED, { print: false });
+        return;
+      }
+      if (event.key === 'F12') {
+        event.preventDefault();
+        void billing.saveInvoice(InvoiceStatus.COMPLETED, { print: true });
         return;
       }
       if (event.key === '?' && !typing) {
@@ -107,7 +113,8 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
             'F3 Customer',
             'F4 Line discount %',
             'F6 Hold draft',
-            'F8 / F12 Pay & print',
+            'F8 Pay (no print)',
+            'F12 Pay & print',
             '+ / − Quantity',
             'Delete Remove line',
             'Esc Clear / close',
@@ -327,12 +334,15 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
         </header>
       )}
 
+      <SyncStatusBar isOnline={billing.isOnline} syncStatus={billing.syncStatus} />
+
       <div className="shortcut-bar">
         <span>F2 Search</span>
         <span>F3 Customer</span>
         <span>F4 Disc%</span>
         <span>F6 Hold</span>
-        <span>F8/F12 Pay</span>
+        <span>F8 Pay</span>
+        <span>F12 Pay &amp; Print</span>
         <span>+/− Qty</span>
         <span>? Help</span>
         <span className={`status-pill ${billing.isOnline ? 'online' : 'offline'}`}>
@@ -695,14 +705,26 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
               <p className="last-invoice">Change due: ₹{billing.totals.changeDue.toFixed(2)}</p>
             ) : null}
 
-            <button
-              type="button"
-              className="btn btn--success btn--block"
-              disabled={billing.processing}
-              onClick={() => void billing.saveInvoice(InvoiceStatus.COMPLETED)}
-            >
-              Save &amp; Print Invoice
-            </button>
+            <div className="pay-actions">
+              <button
+                type="button"
+                className="btn btn--success"
+                disabled={billing.processing}
+                onClick={() => void billing.saveInvoice(InvoiceStatus.COMPLETED, { print: true })}
+              >
+                Pay &amp; Print
+                <small>F12</small>
+              </button>
+              <button
+                type="button"
+                className="btn btn--secondary"
+                disabled={billing.processing}
+                onClick={() => void billing.saveInvoice(InvoiceStatus.COMPLETED, { print: false })}
+              >
+                Pay only
+                <small>F8</small>
+              </button>
+            </div>
             <button
               type="button"
               className="btn btn--secondary btn--block"
@@ -720,11 +742,27 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
             )}
 
             {billing.lastInvoice !== null && (
-              <p className="last-invoice">
-                Saved: {billing.lastInvoice.invoiceNumber} — ₹
-                {billing.lastInvoice.finalPayable.toFixed(2)} (
-                {billing.lastInvoice.status})
-              </p>
+              <div className="last-invoice-row">
+                <p className="last-invoice">
+                  Saved: {billing.lastInvoice.invoiceNumber} — ₹
+                  {billing.lastInvoice.finalPayable.toFixed(2)} (
+                  {billing.lastInvoice.status})
+                </p>
+                {billing.lastInvoice.status === InvoiceStatus.COMPLETED ? (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--block"
+                    disabled={billing.processing}
+                    onClick={() =>
+                      void window.posApi!.printReceipt(billing.lastInvoice!.id).catch((err: unknown) => {
+                        window.alert(err instanceof Error ? err.message : 'Reprint failed');
+                      })
+                    }
+                  >
+                    Reprint last bill
+                  </button>
+                ) : null}
+              </div>
             )}
           </div>
         </aside>

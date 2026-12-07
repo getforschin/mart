@@ -17,6 +17,7 @@ import {
   SyncExpenseDto,
   SyncExpenseScheduleDto,
   SyncStockEventDto,
+  SyncProductDiscardDto,
   SyncPullRequestDto,
   SyncPullResponseDto,
 } from '../../dtos';
@@ -92,6 +93,7 @@ export class SyncService {
     const expenses = request.expenses ?? [];
     const expenseSchedules = request.expenseSchedules ?? [];
     const stockEvents = request.stockEvents ?? [];
+    const productDiscards = request.productDiscards ?? [];
 
     logInfo('SyncService.pushOfflineEvents', 'Processing offline sync batch', {
       tenantId: request.tenantId,
@@ -106,6 +108,7 @@ export class SyncService {
       expenseCount: expenses.length,
       expenseScheduleCount: expenseSchedules.length,
       stockEventCount: stockEvents.length,
+      productDiscardCount: productDiscards.length,
     });
 
     for (const customer of customers) {
@@ -128,6 +131,9 @@ export class SyncService {
     }
     for (const stockEvent of stockEvents) {
       results.push(await this.processStockEvent(stockEvent, request.tenantId));
+    }
+    for (const discard of productDiscards) {
+      results.push(await this.processProductDiscardEvent(discard, request.tenantId));
     }
     for (const invoice of invoices) {
       results.push(await this.processInvoiceEvent(invoice, request.tenantId));
@@ -179,7 +185,31 @@ export class SyncService {
     if (since) stockQb.andWhere('s.updatedAt > :since', { since });
     const stocks = await stockQb.getMany();
 
+    const discardQb = ds
+      .getRepository(Product)
+      .createQueryBuilder('p')
+      .where('p.tenantId = :tenantId', { tenantId: request.tenantId })
+      .andWhere('(p.isActive = false OR p.discardedAt IS NOT NULL)');
+    if (since) discardQb.andWhere('p.updatedAt > :since', { since });
+    const discardedProducts = await discardQb.orderBy('p.updatedAt', 'ASC').getMany();
+
+    // Also push restores: active products that were previously discarded (updated recently).
+    const restoreQb = ds
+      .getRepository(Product)
+      .createQueryBuilder('p')
+      .where('p.tenantId = :tenantId', { tenantId: request.tenantId })
+      .andWhere('p.isActive = true')
+      .andWhere('p.discardedAt IS NULL');
+    if (since) restoreQb.andWhere('p.updatedAt > :since', { since });
+    const restoredProducts = since ? await restoreQb.orderBy('p.updatedAt', 'ASC').getMany() : [];
+
     const pulledAt = new Date().toISOString();
+    const productDiscardMap = new Map<string, Product>();
+    for (const p of discardedProducts) productDiscardMap.set(p.id, p);
+    for (const p of restoredProducts) {
+      if (!productDiscardMap.has(p.id)) productDiscardMap.set(p.id, p);
+    }
+
     return {
       pulledAt,
       customers: customers.map((c) => ({
@@ -218,6 +248,16 @@ export class SyncService {
           updatedAt: s.updatedAt instanceof Date ? s.updatedAt.toISOString() : pulledAt,
         };
       }),
+      productDiscards: Array.from(productDiscardMap.values()).map((p) => ({
+        productId: p.id,
+        productName: p.name,
+        productSku: p.sku,
+        baseBarcode: p.baseBarcode,
+        isDiscarded: !p.isActive || Boolean(p.discardedAt),
+        discardedAt: p.discardedAt ? p.discardedAt.toISOString() : null,
+        discardReason: p.discardReason,
+        updatedAt: p.updatedAt instanceof Date ? p.updatedAt.toISOString() : pulledAt,
+      })),
     };
   }
 
@@ -709,6 +749,62 @@ export class SyncService {
     }
   }
 
+  private async processProductDiscardEvent(
+    event: SyncProductDiscardDto,
+    expectedTenantId: string,
+  ): Promise<SyncEventResultDto> {
+    if (event.tenantId !== expectedTenantId) {
+      return {
+        clientEventId: event.id,
+        eventType: 'PRODUCT_DISCARD',
+        status: SyncResultStatus.REJECTED,
+        message: 'Product discard tenantId does not match sync request tenant context',
+      };
+    }
+
+    try {
+      const claim = await this.claimSyncEvent(
+        event.id,
+        event.tenantId,
+        SyncEventType.PRODUCT_DISCARD,
+        event,
+      );
+      if (claim === 'duplicate') {
+        return {
+          clientEventId: event.id,
+          eventType: 'PRODUCT_DISCARD',
+          status: SyncResultStatus.DUPLICATE,
+          message: 'Product discard already processed (idempotent duplicate)',
+        };
+      }
+
+      try {
+        if (event.action === 'DISCARD') {
+          await erpService.discardProduct(expectedTenantId, event.productId, event.reason);
+        } else {
+          await erpService.restoreProduct(expectedTenantId, event.productId);
+        }
+        return {
+          clientEventId: event.id,
+          eventType: 'PRODUCT_DISCARD',
+          status: SyncResultStatus.ACCEPTED,
+          message: `Product ${event.action.toLowerCase()} applied`,
+        };
+      } catch (error) {
+        await this.releaseSyncEventClaim(event.id);
+        throw error;
+      }
+    } catch (error) {
+      logError('SyncService.processProductDiscardEvent', error, { clientEventId: event.id });
+      return {
+        clientEventId: event.id,
+        eventType: 'PRODUCT_DISCARD',
+        status: SyncResultStatus.REJECTED,
+        message:
+          error instanceof Error ? error.message : 'Unknown error during product discard processing',
+      };
+    }
+  }
 
   private async resolveCashierIdForSync(
     manager: EntityManager,

@@ -180,7 +180,9 @@ export function DashboardPage(): JSX.Element {
         <article className={`dash-kpi ${lowStock > 0 ? 'dash-kpi--alert' : ''}`}>
           <span className="dash-kpi__label">Low stock</span>
           <strong className="dash-kpi__value">{lowStock}</strong>
-          <span className="dash-kpi__hint">{outOfStock > 0 ? `${outOfStock} out of stock` : 'Needs reorder'}</span>
+          <span className="dash-kpi__hint">
+            {outOfStock > 0 ? `${outOfStock} lot(s) at zero · dead stock excluded` : 'Active assortment only'}
+          </span>
         </article>
       </div>
 

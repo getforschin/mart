@@ -7,9 +7,36 @@ export type MartModule =
   | 'expenses'
   | 'stock'
   | 'products'
+  | 'deadStock'
   | 'sales'
   | 'reports'
-  | 'expiry';
+  | 'expiry'
+  | 'printers';
+
+export type DeadStockLabel = 'DISCARD_CANDIDATE' | 'DEAD_WITH_STOCK' | 'DISCARDED' | 'ACTIVE';
+
+export interface MartDeadStockRow {
+  productId: string;
+  productName: string;
+  sku: string;
+  baseBarcode: string;
+  brand: string | null;
+  category: string | null;
+  quantityOnHand: number;
+  lastSoldAt: string | null;
+  idleDays: number;
+  discardedAt: string | null;
+  discardReason: string | null;
+  label: DeadStockLabel;
+}
+
+export interface MartDeadStockReport {
+  idleDays: number;
+  candidates: MartDeadStockRow[];
+  deadWithStock: MartDeadStockRow[];
+  discarded: MartDeadStockRow[];
+  summary: { candidates: number; deadWithStock: number; discarded: number };
+}
 
 export interface SyncPendingCounts {
   bills: number;
@@ -337,7 +364,9 @@ export const MODULE_LABELS: Record<MartModule, string> = {
   expenses: 'Expenses',
   stock: 'Stock',
   products: 'Products',
+  deadStock: 'Dead / Discard',
   sales: 'Sales',
   reports: 'Reports',
   expiry: 'Expiry',
+  printers: 'Printers',
 };

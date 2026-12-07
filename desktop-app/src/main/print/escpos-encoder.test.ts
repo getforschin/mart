@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { EscPosEncoder } from './escpos-encoder';
+
+describe('EscPosEncoder', () => {
+  it('starts with ESC @ init', () => {
+    const buf = new EscPosEncoder(80).build();
+    expect(buf[0]).toBe(0x1b);
+    expect(buf[1]).toBe(0x40);
+  });
+
+  it('uses 32 columns for 58mm and 48 for 80mm', () => {
+    expect(new EscPosEncoder(58).columnCount).toBe(32);
+    expect(new EscPosEncoder(80).columnCount).toBe(48);
+  });
+
+  it('encodes text lines and cut command', () => {
+    const buf = new EscPosEncoder(80).textLine('HELLO').cut().build();
+    expect(buf.includes(Buffer.from('HELLO', 'ascii'))).toBe(true);
+    // GS V 0
+    expect(buf.includes(Buffer.from([0x1d, 0x56, 0x00]))).toBe(true);
+  });
+
+  it('encodes QR store + print sequence', () => {
+    const payload = 'upi://pay?pa=a@b&am=1.00';
+    const buf = new EscPosEncoder(80).qrcode(payload, 5).build();
+    expect(buf.includes(Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]))).toBe(
+      true,
+    );
+    expect(buf.includes(Buffer.from(payload, 'utf8'))).toBe(true);
+  });
+
+  it('replaces rupee symbol for ASCII printers', () => {
+    const buf = new EscPosEncoder(80).textLine('₹10.00').build();
+    expect(buf.includes(Buffer.from('Rs 10.00', 'ascii'))).toBe(true);
+  });
+
+  it('opens cash drawer with ESC p', () => {
+    const buf = new EscPosEncoder(80).openDrawer().build();
+    expect(buf.includes(Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa]))).toBe(true);
+  });
+});

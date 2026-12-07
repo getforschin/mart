@@ -5,6 +5,7 @@ import type {
   MartBarcodeResolution,
   MartCustomer,
   MartDashboard,
+  MartDeadStockReport,
   MartExpiryDashboard,
   MartProduct,
   MartProductSearchHit,
@@ -48,6 +49,18 @@ export interface DataPort {
     category?: string;
     hsnCode?: string;
   }): Promise<MartProduct>;
+
+  listDeadStock?(idleDays?: number): Promise<MartDeadStockReport>;
+  discardProduct?(productId: string, reason?: string): Promise<MartProduct & {
+    isActive?: boolean;
+    discardedAt?: string | null;
+    discardReason?: string | null;
+  }>;
+  restoreProduct?(productId: string): Promise<MartProduct & {
+    isActive?: boolean;
+    discardedAt?: string | null;
+    discardReason?: string | null;
+  }>;
 
   listStock(query?: string): Promise<MartStockRow[]>;
   dumpStock(input: StockDumpInput): Promise<void>;

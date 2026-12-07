@@ -2,6 +2,7 @@ import { Worker } from 'worker_threads';
 import path from 'path';
 import { BrowserWindow } from 'electron';
 import { posDatabaseService } from '../database/pos-database.service';
+import { logger } from '../diagnostics';
 import { SyncPendingCounts, SyncStatusEvent } from '../../shared/types';
 
 /** Push local outbox often; pull admin/web changes every 5 minutes. */
@@ -38,17 +39,28 @@ export class SyncDaemon {
   private pendingExpenseScheduleIds: string[] = [];
   private pendingSupplierIds: string[] = [];
   private pendingStockEventIds: string[] = [];
+  private pendingProductDiscardIds: string[] = [];
   private syncInFlight = false;
 
   start(mainWindow: BrowserWindow): void {
     this.mainWindow = mainWindow;
     // Avoid duplicate workers when macOS re-activates after all windows closed.
     if (this.worker) {
+      logger.verbose('sync', 'Sync daemon already running — skip duplicate start');
       return;
     }
     const config = posDatabaseService.getConfig();
 
     const workerPath = path.join(__dirname, 'sync-daemon.worker.js');
+    logger.info('sync', 'Starting sync daemon', {
+      apiBaseUrl: config.apiBaseUrl,
+      tenantId: config.tenantId,
+      facilityId: config.facilityId,
+      deviceId: config.deviceId,
+      pushIntervalMs: PUSH_INTERVAL_MS,
+      pullIntervalMs: PULL_INTERVAL_MS,
+      hasDeviceKey: Boolean(process.env.POS_DEVICE_KEY ?? process.env.SYNC_DEVICE_KEY),
+    });
 
     this.worker = new Worker(workerPath, {
       workerData: {
@@ -68,6 +80,7 @@ export class SyncDaemon {
 
     this.worker.on('error', (error: Error) => {
       this.syncInFlight = false;
+      logger.exception('sync', 'Sync worker error', error);
       this.broadcastSyncStatus({
         timestamp: new Date().toISOString(),
         online: false,
@@ -87,6 +100,7 @@ export class SyncDaemon {
 
   stop(): void {
     if (this.worker !== null) {
+      logger.info('sync', 'Stopping sync daemon');
       this.worker.postMessage({ type: 'STOP' });
       void this.worker.terminate();
       this.worker = null;
@@ -96,11 +110,14 @@ export class SyncDaemon {
   /** Manual Sync Now — push local outbox + pull central changes. Non-blocking for POS UI. */
   requestManualSync(): { started: boolean; reason?: string } {
     if (this.worker === null) {
+      logger.warn('sync', 'Manual sync requested but daemon not running');
       return { started: false, reason: 'Sync daemon not running' };
     }
     if (this.syncInFlight) {
+      logger.verbose('sync', 'Manual sync skipped — already in progress');
       return { started: false, reason: 'Sync already in progress' };
     }
+    logger.info('sync', 'Manual sync started');
     this.broadcastSyncStatus({
       timestamp: new Date().toISOString(),
       online: posDatabaseService.getConfigValue('lastOnline') === '1',
@@ -137,6 +154,7 @@ export class SyncDaemon {
     if (message.type === 'CONNECTIVITY_CHANGE') {
       const online = Boolean(message.online);
       const timestamp = String(message.timestamp);
+      logger.info('sync', online ? 'Connectivity online' : 'Connectivity offline', { timestamp });
       posDatabaseService.setConfigValue('lastOnline', online ? '1' : '0');
       if (online) {
         posDatabaseService.setConfigValue('lastApiContactAt', timestamp);
@@ -179,6 +197,7 @@ export class SyncDaemon {
       const expenseScheduleIds = this.pendingExpenseScheduleIds.filter((id) => acceptedSet.has(id));
       const supplierIds = this.pendingSupplierIds.filter((id) => acceptedSet.has(id));
       const stockIds = this.pendingStockEventIds.filter((id) => acceptedSet.has(id));
+      const productDiscardIds = this.pendingProductDiscardIds.filter((id) => acceptedSet.has(id));
 
       if (
         invoiceIds.length +
@@ -189,7 +208,8 @@ export class SyncDaemon {
           expenseIds.length +
           expenseScheduleIds.length +
           supplierIds.length +
-          stockIds.length >
+          stockIds.length +
+          productDiscardIds.length >
         0
       ) {
         // Short DB writes only — POS billing continues on its own transactions
@@ -202,16 +222,33 @@ export class SyncDaemon {
         posDatabaseService.markExpenseSchedulesSynced(expenseScheduleIds);
         posDatabaseService.markSuppliersSynced(supplierIds);
         posDatabaseService.markStockEventsSynced(stockIds);
+        posDatabaseService.markProductDiscardsSynced(productDiscardIds);
         posDatabaseService.setConfigValue('lastSyncAt', timestamp);
       }
 
       const errors = Array.isArray(message.errors) ? (message.errors as string[]) : [];
       if (errors.length > 0) {
+        logger.error('sync', 'Sync completed with errors', {
+          errors: errors.slice(0, 20),
+          online,
+          acceptedCount: acceptedIds.length,
+        });
         posDatabaseService.setConfigValue('lastSyncRejects', JSON.stringify(errors.slice(0, 20)));
+      } else {
+        logger.info('sync', 'Sync cycle complete', {
+          online,
+          acceptedCount: acceptedIds.length,
+          pulled: Boolean(message.pulled),
+        });
       }
 
       const pull = message.pull as
-        | { customers: unknown[]; lots: unknown[]; pulledAt: string }
+        | {
+            customers: unknown[];
+            lots: unknown[];
+            productDiscards?: unknown[];
+            pulledAt: string;
+          }
         | undefined;
       if (pull && online && message.pulled) {
         // Defer apply so this tick doesn't stall renderer IPC
@@ -222,6 +259,9 @@ export class SyncDaemon {
                 typeof posDatabaseService.applyPulledState
               >[0]['customers'],
               lots: pull.lots as Parameters<typeof posDatabaseService.applyPulledState>[0]['lots'],
+              productDiscards: (pull.productDiscards ?? []) as NonNullable<
+                Parameters<typeof posDatabaseService.applyPulledState>[0]['productDiscards']
+              >,
             });
             posDatabaseService.setConfigValue('lastPullAt', pull.pulledAt);
             this.broadcastSyncStatus({
@@ -237,6 +277,7 @@ export class SyncDaemon {
               syncing: false,
             });
           } catch (error) {
+            logger.exception('sync', 'Pull apply failed', error);
             this.broadcastSyncStatus({
               timestamp: new Date().toISOString(),
               online: true,
@@ -321,6 +362,9 @@ export class SyncDaemon {
       ? posDatabaseService.getUnsyncedExpenseSchedules()
       : [];
     const unsyncedStockEvents = options.push ? posDatabaseService.getUnsyncedStockEvents() : [];
+    const unsyncedProductDiscards = options.push
+      ? posDatabaseService.getUnsyncedProductDiscards()
+      : [];
     const config = posDatabaseService.getConfig();
 
     this.pendingInvoiceIds = unsyncedInvoices.map((inv) => inv.id);
@@ -332,6 +376,7 @@ export class SyncDaemon {
     this.pendingExpenseIds = unsyncedExpenses.map((e) => String(e.id));
     this.pendingExpenseScheduleIds = unsyncedExpenseSchedules.map((e) => String(e.id));
     this.pendingStockEventIds = unsyncedStockEvents.map((e) => String(e.id));
+    this.pendingProductDiscardIds = unsyncedProductDiscards.map((e) => String(e.sync_id));
 
     // If push requested but nothing pending and no pull, finish quickly
     const hasPending =
@@ -343,7 +388,8 @@ export class SyncDaemon {
         unsyncedSupplierPayments.length +
         unsyncedExpenses.length +
         unsyncedExpenseSchedules.length +
-        unsyncedStockEvents.length >
+        unsyncedStockEvents.length +
+        unsyncedProductDiscards.length >
       0;
     if (options.push && !options.pull && !hasPending) {
       this.syncInFlight = false;
@@ -515,6 +561,15 @@ export class SyncDaemon {
       createdAt: String(e.created_at),
     }));
 
+    const productDiscardPayloads = unsyncedProductDiscards.map((e) => ({
+      id: String(e.sync_id),
+      tenantId: config.tenantId,
+      productId: String(e.product_id),
+      action: Number(e.is_discarded) === 1 ? ('DISCARD' as const) : ('RESTORE' as const),
+      reason: e.discard_reason ? String(e.discard_reason) : undefined,
+      createdAt: String(e.updated_at ?? new Date().toISOString()),
+    }));
+
     this.worker.postMessage({
       type: 'TRIGGER_SYNC',
       push: options.push,
@@ -529,6 +584,7 @@ export class SyncDaemon {
         expenses: expensePayloads,
         expenseSchedules: expenseSchedulePayloads,
         stockEvents: stockEventPayloads,
+        productDiscards: productDiscardPayloads,
       },
       since: posDatabaseService.getConfigValue('lastPullAt') || null,
     });

@@ -58,7 +58,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "clientEventId": {"dataType":"string","required":true},
-            "eventType": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["ORDER_INVOICE"]},{"dataType":"enum","enums":["WORKFORCE_ATTENDANCE"]},{"dataType":"enum","enums":["CUSTOMER"]},{"dataType":"enum","enums":["SUPPLIER"]},{"dataType":"enum","enums":["PURCHASE"]},{"dataType":"enum","enums":["STOCK_EVENT"]},{"dataType":"enum","enums":["SUPPLIER_PAYMENT"]},{"dataType":"enum","enums":["EXPENSE"]},{"dataType":"enum","enums":["EXPENSE_SCHEDULE"]}],"required":true},
+            "eventType": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["ORDER_INVOICE"]},{"dataType":"enum","enums":["WORKFORCE_ATTENDANCE"]},{"dataType":"enum","enums":["CUSTOMER"]},{"dataType":"enum","enums":["SUPPLIER"]},{"dataType":"enum","enums":["PURCHASE"]},{"dataType":"enum","enums":["STOCK_EVENT"]},{"dataType":"enum","enums":["SUPPLIER_PAYMENT"]},{"dataType":"enum","enums":["EXPENSE"]},{"dataType":"enum","enums":["EXPENSE_SCHEDULE"]},{"dataType":"enum","enums":["PRODUCT_DISCARD"]}],"required":true},
             "status": {"ref":"SyncResultStatus","required":true},
             "message": {"dataType":"string","required":true},
         },
@@ -325,6 +325,19 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SyncProductDiscardDto": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "tenantId": {"dataType":"string","required":true},
+            "productId": {"dataType":"string","required":true},
+            "action": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["DISCARD"]},{"dataType":"enum","enums":["RESTORE"]}],"required":true},
+            "reason": {"dataType":"string"},
+            "createdAt": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "SyncPushRequestDto": {
         "dataType": "refObject",
         "properties": {
@@ -340,6 +353,7 @@ const models: TsoaRoute.Models = {
             "expenses": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncExpenseDto"}},
             "expenseSchedules": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncExpenseScheduleDto"}},
             "stockEvents": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncStockEventDto"}},
+            "productDiscards": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncProductDiscardDto"}},
         },
         "additionalProperties": false,
     },
@@ -386,12 +400,28 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SyncPullProductDiscardDto": {
+        "dataType": "refObject",
+        "properties": {
+            "productId": {"dataType":"string","required":true},
+            "productName": {"dataType":"string","required":true},
+            "productSku": {"dataType":"string","required":true},
+            "baseBarcode": {"dataType":"string","required":true},
+            "isDiscarded": {"dataType":"boolean","required":true},
+            "discardedAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "discardReason": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "updatedAt": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "SyncPullResponseDto": {
         "dataType": "refObject",
         "properties": {
             "pulledAt": {"dataType":"string","required":true},
             "customers": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncPullCustomerDto"},"required":true},
             "lots": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncPullLotDto"},"required":true},
+            "productDiscards": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncPullProductDiscardDto"}},
         },
         "additionalProperties": false,
     },
@@ -758,6 +788,8 @@ const models: TsoaRoute.Models = {
             "imageUrl": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "showOnEcommerce": {"dataType":"boolean","required":true},
             "isActive": {"dataType":"boolean","required":true},
+            "discardedAt": {"dataType":"union","subSchemas":[{"dataType":"datetime"},{"dataType":"enum","enums":[null]}],"required":true},
+            "discardReason": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "createdAt": {"dataType":"datetime","required":true},
             "updatedAt": {"dataType":"datetime","required":true},
             "tenant": {"ref":"Tenant","required":true},
@@ -2816,6 +2848,104 @@ export function RegisterRoutes(app: Router) {
                 next,
                 validatedArgs,
                 successStatus: 201,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_listDeadStock: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                facilityId: {"in":"query","name":"facilityId","dataType":"string"},
+                idleDays: {"in":"query","name":"idleDays","dataType":"double"},
+        };
+        app.get('/api/v1/catalog/dead-stock',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.listDeadStock)),
+
+            async function CatalogController_listDeadStock(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_listDeadStock, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'listDeadStock',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_discardProduct: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                productId: {"in":"path","name":"productId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","dataType":"nestedObjectLiteral","nestedProperties":{"reason":{"dataType":"string"}}},
+        };
+        app.post('/api/v1/catalog/products/:productId/discard',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.discardProduct)),
+
+            async function CatalogController_discardProduct(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_discardProduct, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'discardProduct',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_restoreProduct: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                productId: {"in":"path","name":"productId","required":true,"dataType":"string"},
+        };
+        app.post('/api/v1/catalog/products/:productId/restore',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.restoreProduct)),
+
+            async function CatalogController_restoreProduct(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_restoreProduct, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'restoreProduct',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
               });
             } catch (err) {
                 return next(err);

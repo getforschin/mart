@@ -88,6 +88,13 @@ export class Product {
   @Column({ type: 'boolean', default: true })
   isActive!: boolean;
 
+  /** Set when product is discarded from active catalog (soft-retire; keeps bill history). */
+  @Column({ type: 'timestamptz', nullable: true })
+  discardedAt!: Date | null;
+
+  @Column({ type: 'varchar', length: 256, nullable: true })
+  discardReason!: string | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;
 

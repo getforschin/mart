@@ -44,6 +44,7 @@ import {
 import bcrypt from 'bcryptjs';
 import { createAccessToken } from '../security/jwt';
 import { v4 as uuidv4 } from 'uuid';
+import { createAppError } from '../interceptors/error-handler.middleware';
 import {
   applySupplierPayment,
   computeProfitLoss,
@@ -210,8 +211,36 @@ export class ErpService {
       prev.qty += num(row.quantityOnHand);
       qtyByProduct.set(product.id, prev);
     }
+    // Low stock = active products still in assortment with low (but usually >0) qty.
+    // Zero-qty items with no recent sales belong in Dead Stock / Discard, not low stock.
+    const idleCutoff = new Date();
+    idleCutoff.setDate(idleCutoff.getDate() - 90);
+    const recentSoldIds = new Set(
+      (
+        await ds
+          .getRepository(OrderItem)
+          .createQueryBuilder('oi')
+          .innerJoin('oi.order', 'ord')
+          .innerJoin('oi.product', 'p')
+          .where('p.tenantId = :tenantId', { tenantId })
+          .andWhere('ord.status = :status', { status: 'COMPLETED' })
+          .andWhere('ord.createdAt >= :cutoff', { cutoff: idleCutoff })
+          .select('DISTINCT oi.productId', 'productId')
+          .getRawMany()
+      ).map((r: { productId: string }) => String(r.productId)),
+    );
+
     const lowStockItems = Array.from(qtyByProduct.values())
-      .filter((p) => p.qty <= 0 || (p.minStock > 0 && p.qty <= p.minStock) || (p.minStock <= 0 && p.qty > 0 && p.qty <= 5))
+      .filter((p) => {
+        const product = tenantStock.find((s) => s.lot?.product?.id === p.productId)?.lot?.product;
+        if (product && product.isActive === false) return false;
+        if (p.qty <= 0) {
+          // Only treat as low stock if it still sells (recent bills) — else dead/discard.
+          return recentSoldIds.has(p.productId);
+        }
+        if (p.minStock > 0) return p.qty <= p.minStock;
+        return p.qty <= 5;
+      })
       .sort((a, b) => a.qty - b.qty)
       .slice(0, 8)
       .map((p) => ({
@@ -298,7 +327,172 @@ export class ErpService {
       imageUrl: payload.imageUrl ?? product.imageUrl ?? null,
       showOnEcommerce: payload.showOnEcommerce ?? product.showOnEcommerce ?? false,
       isActive: payload.isActive ?? true,
+      discardedAt: payload.isActive === false ? product.discardedAt ?? new Date() : null,
+      discardReason:
+        payload.isActive === false ? product.discardReason ?? payload.discardReason ?? null : null,
     });
+    return repo.save(product);
+  }
+
+  /**
+   * Dead / discard hygiene for Indian retail:
+   * - DISCARD_CANDIDATE: active, qty 0, no bill in idleDays (default 90)
+   * - DEAD_WITH_STOCK: active, qty > 0, no bill in idleDays (clear/write-off first)
+   * - DISCARDED: soft-retired from catalog
+   */
+  async listDeadStock(
+    tenantId: string,
+    options: { facilityId?: string; idleDays?: number } = {},
+  ): Promise<{
+    idleDays: number;
+    candidates: Array<Record<string, unknown>>;
+    deadWithStock: Array<Record<string, unknown>>;
+    discarded: Array<Record<string, unknown>>;
+    summary: { candidates: number; deadWithStock: number; discarded: number };
+  }> {
+    const idleDays = Math.max(30, Math.min(365, options.idleDays ?? 90));
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - idleDays);
+    const ds = getDataSource();
+
+    const products = await ds.getRepository(Product).find({ where: { tenantId } });
+    const stockQb = ds
+      .getRepository(LotInventoryStock)
+      .createQueryBuilder('s')
+      .innerJoinAndSelect('s.lot', 'lot')
+      .innerJoinAndSelect('lot.product', 'product')
+      .where('product.tenantId = :tenantId', { tenantId });
+    if (options.facilityId) {
+      stockQb.andWhere('s.facilityId = :facilityId', { facilityId: options.facilityId });
+    }
+    const stockRows = await stockQb.getMany();
+
+    const qtyByProduct = new Map<string, number>();
+    for (const row of stockRows) {
+      const id = row.lot.productId;
+      qtyByProduct.set(id, (qtyByProduct.get(id) ?? 0) + num(row.quantityOnHand));
+    }
+
+    const lastSoldRows = await ds
+      .getRepository(OrderItem)
+      .createQueryBuilder('oi')
+      .innerJoin('oi.order', 'ord')
+      .innerJoin('oi.product', 'p')
+      .where('p.tenantId = :tenantId', { tenantId })
+      .andWhere('ord.status = :status', { status: 'COMPLETED' })
+      .select('oi.productId', 'productId')
+      .addSelect('MAX(ord.createdAt)', 'lastSoldAt')
+      .groupBy('oi.productId')
+      .getRawMany();
+    const lastSold = new Map<string, Date>();
+    for (const row of lastSoldRows) {
+      lastSold.set(String(row.productId), new Date(row.lastSoldAt));
+    }
+
+    const now = Date.now();
+    const candidates: Array<Record<string, unknown>> = [];
+    const deadWithStock: Array<Record<string, unknown>> = [];
+    const discarded: Array<Record<string, unknown>> = [];
+
+    for (const product of products) {
+      const qty = qtyByProduct.get(product.id) ?? 0;
+      const soldAt = lastSold.get(product.id) ?? null;
+      const idle =
+        soldAt == null
+          ? Math.floor((now - new Date(product.createdAt).getTime()) / (24 * 3600 * 1000))
+          : Math.floor((now - soldAt.getTime()) / (24 * 3600 * 1000));
+      const row = {
+        productId: product.id,
+        productName: product.name,
+        sku: product.sku,
+        baseBarcode: product.baseBarcode,
+        brand: product.brand,
+        category: product.category,
+        quantityOnHand: qty,
+        lastSoldAt: soldAt ? soldAt.toISOString() : null,
+        idleDays: idle,
+        discardedAt: product.discardedAt ? product.discardedAt.toISOString() : null,
+        discardReason: product.discardReason,
+        label:
+          !product.isActive || product.discardedAt
+            ? 'DISCARDED'
+            : qty <= 0 && idle >= idleDays
+              ? 'DISCARD_CANDIDATE'
+              : qty > 0 && idle >= idleDays
+                ? 'DEAD_WITH_STOCK'
+                : 'ACTIVE',
+      };
+
+      if (!product.isActive || product.discardedAt) {
+        discarded.push(row);
+      } else if (qty <= 0 && idle >= idleDays) {
+        candidates.push(row);
+      } else if (qty > 0 && idle >= idleDays) {
+        deadWithStock.push(row);
+      }
+    }
+
+    const byIdle = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+      Number(b.idleDays ?? 0) - Number(a.idleDays ?? 0);
+    candidates.sort(byIdle);
+    deadWithStock.sort(byIdle);
+    discarded.sort(
+      (a, b) => String(b.discardedAt ?? '').localeCompare(String(a.discardedAt ?? '')),
+    );
+
+    return {
+      idleDays,
+      candidates,
+      deadWithStock,
+      discarded,
+      summary: {
+        candidates: candidates.length,
+        deadWithStock: deadWithStock.length,
+        discarded: discarded.length,
+      },
+    };
+  }
+
+  async discardProduct(
+    tenantId: string,
+    productId: string,
+    reason?: string,
+  ): Promise<Product> {
+    const repo = getDataSource().getRepository(Product);
+    const product = await repo.findOne({ where: { id: productId, tenantId } });
+    if (!product) throw createAppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
+
+    const stock = await getDataSource()
+      .getRepository(LotInventoryStock)
+      .createQueryBuilder('s')
+      .innerJoin('s.lot', 'lot')
+      .where('lot.productId = :productId', { productId })
+      .select('COALESCE(SUM(s.quantityOnHand), 0)', 'qty')
+      .getRawOne();
+    const qty = num(stock?.qty ?? 0);
+    if (qty > 0) {
+      throw createAppError(
+        `Cannot discard while ${qty} units remain. Dump/write-off stock to zero first.`,
+        400,
+        'STOCK_REMAINING',
+        { quantityOnHand: qty },
+      );
+    }
+
+    product.isActive = false;
+    product.discardedAt = new Date();
+    product.discardReason = (reason ?? 'No sales / zero stock discard').slice(0, 256);
+    product.showOnEcommerce = false;
+    return repo.save(product);
+  }
+
+  async restoreProduct(tenantId: string, productId: string): Promise<Product> {
+    const repo = getDataSource().getRepository(Product);
+    const product = await repo.findOne({ where: { id: productId, tenantId } });
+    if (!product) throw createAppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
+    product.isActive = true;
+    product.discardedAt = null;
+    product.discardReason = null;
     return repo.save(product);
   }
 

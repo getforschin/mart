@@ -44,6 +44,7 @@ export enum SyncEventType {
   SUPPLIER_PAYMENT = 'SUPPLIER_PAYMENT',
   EXPENSE = 'EXPENSE',
   EXPENSE_SCHEDULE = 'EXPENSE_SCHEDULE',
+  PRODUCT_DISCARD = 'PRODUCT_DISCARD',
 }
 
 export enum SyncResultStatus {

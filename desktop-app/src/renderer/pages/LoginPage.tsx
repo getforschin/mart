@@ -14,6 +14,8 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [exportingLogs, setExportingLogs] = useState(false);
+  const [exportNote, setExportNote] = useState<string | null>(null);
 
   useEffect(() => {
     void Promise.all([
@@ -103,6 +105,33 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
           </p>
           <p>
             <strong>Manager:</strong> manager / manager123
+          </p>
+        </div>
+
+        <div className="login-support">
+          <button
+            type="button"
+            className="btn btn--ghost btn--block"
+            disabled={exportingLogs}
+            onClick={() => {
+              if (!window.posApi?.exportDiagnosticsBundle) return;
+              setExportingLogs(true);
+              setExportNote(null);
+              void window.posApi
+                .exportDiagnosticsBundle()
+                .then((result) => setExportNote(result.message))
+                .catch((err: unknown) =>
+                  setExportNote(err instanceof Error ? err.message : 'Export failed'),
+                )
+                .finally(() => setExportingLogs(false));
+            }}
+          >
+            {exportingLogs ? 'Preparing logs…' : 'Export support logs'}
+          </button>
+          {exportNote ? <p className="login-support__note">{exportNote}</p> : null}
+          <p className="login-support__hint">
+            If something breaks on this PC, export logs and send the folder to support — no password
+            needed.
           </p>
         </div>
 

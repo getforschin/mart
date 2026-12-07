@@ -13,6 +13,7 @@ import { SalesPage } from '../pages/SalesPage';
 import { ReportsPage } from '../pages/ReportsPage';
 import { ExpiryPage } from '../pages/ExpiryPage';
 import { BillingPage } from '../pages/BillingPage';
+import { DeadStockPage } from '../pages/DeadStockPage';
 
 const NAV_ORDER: MartModule[] = [
   'dashboard',
@@ -23,9 +24,11 @@ const NAV_ORDER: MartModule[] = [
   'expenses',
   'stock',
   'products',
+  'deadStock',
   'sales',
   'reports',
   'expiry',
+  'printers',
 ];
 
 /** Primary tabs for mobile bottom bar (Admin). */
@@ -36,6 +39,8 @@ export interface AppShellProps {
   onLogout?: () => void;
   /** Optional override for billing (e.g. rich Electron POS billing). */
   billingSlot?: ReactNode;
+  /** Optional POS printer settings (thermal receipts). Hidden from nav when omitted. */
+  printersSlot?: ReactNode;
   initialModule?: MartModule;
 }
 
@@ -43,6 +48,7 @@ export function AppShell({
   brand = 'Mart',
   onLogout,
   billingSlot,
+  printersSlot,
   initialModule = 'dashboard',
 }: AppShellProps): JSX.Element {
   const port = useDataPort();
@@ -58,6 +64,8 @@ export function AppShell({
     setModule(id);
     setMenuOpen(false);
   };
+
+  const navItems = NAV_ORDER.filter((id) => id !== 'printers' || printersSlot != null);
 
   const renderModule = (): ReactNode => {
     switch (module) {
@@ -77,12 +85,23 @@ export function AppShell({
         return <StockPage />;
       case 'products':
         return <ProductsPage />;
+      case 'deadStock':
+        return <DeadStockPage />;
       case 'sales':
         return <SalesPage />;
       case 'reports':
         return <ReportsPage />;
       case 'expiry':
         return <ExpiryPage />;
+      case 'printers':
+        return (
+          printersSlot ?? (
+            <div className="mart-page">
+              <h2>Printers</h2>
+              <p className="lead">Thermal printer settings are available on the POS terminal.</p>
+            </div>
+          )
+        );
       default:
         return <DashboardPage />;
     }
@@ -102,7 +121,7 @@ export function AppShell({
           <span>{port.mode === 'offline' ? 'POS · Offline-first' : 'Admin · Online'}</span>
         </div>
         <nav className="mart-nav">
-          {NAV_ORDER.map((id) => (
+          {navItems.map((id) => (
             <button
               key={id}
               type="button"

@@ -22,6 +22,7 @@ interface UnsyncedPayload {
   expenses: Array<Record<string, unknown>>;
   expenseSchedules: Array<Record<string, unknown>>;
   stockEvents: Array<Record<string, unknown>>;
+  productDiscards: Array<Record<string, unknown>>;
 }
 
 const config = workerData as SyncWorkerConfig;
@@ -117,6 +118,9 @@ function buildPushPayload(unsyncedData: UnsyncedPayload): Record<string, unknown
     payload.expenseSchedules = unsyncedData.expenseSchedules;
   }
   if (unsyncedData.stockEvents.length > 0) payload.stockEvents = unsyncedData.stockEvents;
+  if (unsyncedData.productDiscards?.length > 0) {
+    payload.productDiscards = unsyncedData.productDiscards;
+  }
   return payload;
 }
 
@@ -224,10 +228,13 @@ async function executeSyncCycle(
       unsyncedData.invoices.length > 0 ||
       unsyncedData.attendanceRecords.length > 0 ||
       unsyncedData.customers.length > 0 ||
+      unsyncedData.suppliers.length > 0 ||
       unsyncedData.purchases.length > 0 ||
       unsyncedData.supplierPayments.length > 0 ||
       unsyncedData.expenses.length > 0 ||
-      unsyncedData.stockEvents.length > 0;
+      unsyncedData.expenseSchedules.length > 0 ||
+      unsyncedData.stockEvents.length > 0 ||
+      (unsyncedData.productDiscards?.length ?? 0) > 0;
 
     if (hasPush) {
       try {

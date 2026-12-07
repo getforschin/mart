@@ -18,6 +18,7 @@ import {
 } from '../shared/types';
 
 const posApi: PosApi = {
+  getAppMeta: () => ipcRenderer.invoke('pos:getAppMeta'),
   getConfig: (): Promise<PosConfig> => ipcRenderer.invoke('pos:getConfig'),
   getFacilities: (): Promise<PosFacility[]> => ipcRenderer.invoke('pos:getFacilities'),
   login: (credentials: LoginRequest): Promise<PosSession> =>

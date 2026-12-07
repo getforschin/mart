@@ -279,7 +279,15 @@ export interface SalesReportSummary {
   lastHourSalesTotal: number;
 }
 
+export interface AppMetaInfo {
+  version: string;
+  buildDate: string;
+  productName: string;
+  label: string;
+}
+
 export interface PosApi {
+  getAppMeta: () => Promise<AppMetaInfo>;
   getConfig: () => Promise<PosConfig>;
   getFacilities: () => Promise<PosFacility[]>;
   login: (credentials: LoginRequest) => Promise<PosSession>;

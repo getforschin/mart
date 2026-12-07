@@ -1,4 +1,5 @@
-import { SyncStatusEvent } from '../../../shared/types';
+import { useEffect, useState } from 'react';
+import { AppMetaInfo, SyncStatusEvent } from '../../../shared/types';
 
 interface SyncStatusBarProps {
   isOnline: boolean;
@@ -19,6 +20,11 @@ function formatRelative(iso: string | null | undefined): string {
 }
 
 export function SyncStatusBar({ isOnline, syncStatus }: SyncStatusBarProps): JSX.Element {
+  const [appMeta, setAppMeta] = useState<AppMetaInfo | null>(null);
+  useEffect(() => {
+    void window.posApi?.getAppMeta().then(setAppMeta).catch(() => undefined);
+  }, []);
+
   const pending = syncStatus?.pending;
   const parts: string[] = [];
   if (pending) {
@@ -37,6 +43,7 @@ export function SyncStatusBar({ isOnline, syncStatus }: SyncStatusBarProps): JSX
       <span className="sync-bar__detail">
         {parts.length > 0 ? `${parts.join(' · ')} pending to sync` : 'All synced'}
       </span>
+      {appMeta ? <span className="sync-bar__version">{appMeta.label}</span> : null}
       {syncStatus !== null && syncStatus.errors.length > 0 && (
         <span className="sync-bar__error">{syncStatus.errors[0]}</span>
       )}

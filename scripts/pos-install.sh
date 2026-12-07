@@ -39,6 +39,12 @@ fi
 # Skip native compile during npm install — rebuild for Electron ABI next
 npm install --ignore-scripts
 
+# --ignore-scripts skips Electron's binary download; fetch it explicitly
+if [ -f node_modules/electron/install.js ]; then
+  echo "▶ Downloading Electron binary..."
+  node node_modules/electron/install.js
+fi
+
 echo "▶ Rebuilding better-sqlite3 for Electron..."
 npm run rebuild
 

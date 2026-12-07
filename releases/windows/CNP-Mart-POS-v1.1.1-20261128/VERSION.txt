@@ -1,0 +1,7 @@
+Product: CNP Mart POS
+Version: 1.1.1
+Build date: 2026-11-28
+Platform: Windows x64
+Server: https://mart-production-cdeb28ec.up.railway.app
+Packaged: 2026-11-28T04:36:37Z
+File: CNP-Mart-POS-v1.1.1-Windows-x64.exe

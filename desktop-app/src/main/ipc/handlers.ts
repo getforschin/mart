@@ -1,7 +1,9 @@
 import { ipcMain, IpcMainInvokeEvent } from 'electron';
 import { posDatabaseService } from '../database/pos-database.service';
 import { syncDaemon } from '../sync/sync-daemon';
+import { getAppMeta } from '../../shared/app-meta';
 import {
+  AppMetaInfo,
   BarcodeResolutionResult,
   CreateInvoicePayload,
   InventoryRow,
@@ -30,6 +32,8 @@ function wrapHandler<TArgs extends unknown[], TResult>(
 }
 
 export function registerIpcHandlers(): void {
+  ipcMain.handle('pos:getAppMeta', wrapHandler((): AppMetaInfo => getAppMeta()));
+
   ipcMain.handle('pos:getConfig', wrapHandler((): PosConfig => posDatabaseService.getConfig()));
 
   ipcMain.handle(

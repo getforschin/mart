@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PosConfig, PosFacility, PosSession } from '../../shared/types';
+import { AppMetaInfo, PosConfig, PosFacility, PosSession } from '../../shared/types';
 
 interface LoginPageProps {
   onLoggedIn: (session: PosSession) => void;
@@ -7,6 +7,7 @@ interface LoginPageProps {
 
 export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
   const [config, setConfig] = useState<PosConfig | null>(null);
+  const [appMeta, setAppMeta] = useState<AppMetaInfo | null>(null);
   const [facilities, setFacilities] = useState<PosFacility[]>([]);
   const [facilityId, setFacilityId] = useState('');
   const [username, setUsername] = useState('cashier');
@@ -15,15 +16,18 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    void Promise.all([window.posApi!.getConfig(), window.posApi!.getFacilities()]).then(
-      ([cfg, facs]) => {
-        setConfig(cfg);
-        setFacilities(facs);
-        if (facs.length > 0) {
-          setFacilityId(facs[0].id);
-        }
-      },
-    );
+    void Promise.all([
+      window.posApi!.getConfig(),
+      window.posApi!.getFacilities(),
+      window.posApi!.getAppMeta(),
+    ]).then(([cfg, facs, meta]) => {
+      setConfig(cfg);
+      setFacilities(facs);
+      setAppMeta(meta);
+      if (facs.length > 0) {
+        setFacilityId(facs[0].id);
+      }
+    });
   }, []);
 
   const handleSubmit = async (event: React.FormEvent): Promise<void> => {
@@ -101,6 +105,12 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
             <strong>Manager:</strong> manager / manager123
           </p>
         </div>
+
+        {appMeta ? (
+          <p className="login-version" title="Installed POS build">
+            {appMeta.productName} {appMeta.label}
+          </p>
+        ) : null}
       </div>
     </div>
   );

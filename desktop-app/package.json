@@ -1,12 +1,12 @@
 {
   "name": "mart-pos-terminal",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "description": "Offline-First Native POS Terminal",
   "main": "dist/main/index.js",
   "author": "CNP Mart <it@cnpmart.local>",
   "homepage": "https://mart-production-cdeb28ec.up.railway.app",
   "scripts": {
-    "dev": "npm run free:vite && concurrently -k \"npm run dev:renderer\" \"npm run dev:main\"",
+    "dev": "npm run free:vite && npx --no-install concurrently -k \"npm run dev:renderer\" \"npm run dev:main\"",
     "free:vite": "fuser -k 5175/tcp 2>/dev/null || true",
     "dev:renderer": "vite",
     "dev:main": "tsc -p tsconfig.main.json && tsc -p tsconfig.preload.json && electron . --no-sandbox",
@@ -16,12 +16,12 @@
     "test:watch": "vitest",
     "rebuild": "electron-rebuild -f -w better-sqlite3",
     "pack:linux": "npm run build && electron-builder --linux AppImage deb --x64",
-    "pack:win": "npm run build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --win portable --x64 -c.win.signAndEditExecutable=false",
+    "pack:win": "npm run build && bash ../scripts/pack-win-native.sh",
     "release": "npm run rebuild && npm run pack:linux",
-    "release:win": "npm run rebuild && npm run pack:win"
+    "release:win": "npm run pack:win",
+    "release:win:pack": "bash ../scripts/package-windows-release.sh"
   },
   "dependencies": {
-    "@mart/app": "file:../packages/mart-app",
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "^11.8.1",
     "dotenv": "^16.4.5",
@@ -30,6 +30,7 @@
     "uuid": "^11.0.3"
   },
   "devDependencies": {
+    "@mart/app": "file:../packages/mart-app",
     "@electron/rebuild": "^3.7.1",
     "@types/bcryptjs": "^2.4.6",
     "@types/better-sqlite3": "^7.6.11",
@@ -58,7 +59,9 @@
     "files": [
       "dist/**/*",
       "package.json",
-      "!**/*.map"
+      "!**/*.map",
+      "!node_modules/@mart/**",
+      "!node_modules/@mart"
     ],
     "extraResources": [
       {
@@ -87,12 +90,16 @@
       "target": [
         "portable"
       ],
-      "artifactName": "CNP-Mart-POS-${version}-Setup.${ext}"
+      "artifactName": "CNP-Mart-POS-v${version}-Windows-x64.${ext}"
+    },
+    "portable": {
+      "artifactName": "CNP-Mart-POS-v${version}-Windows-x64.${ext}"
     },
     "asar": true,
     "asarUnpack": [
-      "**/*.node"
+      "**/better-sqlite3/**/*.node",
+      "**/node_modules/better-sqlite3/**"
     ],
-    "npmRebuild": true
+    "npmRebuild": false
   }
 }

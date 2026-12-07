@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import { initializeDatabase, closeDatabase } from './database/sqlite-manager';
 import { registerIpcHandlers } from './ipc/handlers';
 import { syncDaemon } from './sync/sync-daemon';
+import { getAppMeta } from '../shared/app-meta';
 
 function loadPosEnv(): void {
   const candidates = [
@@ -28,12 +29,13 @@ loadPosEnv();
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 
 function createMainWindow(): BrowserWindow {
+  const meta = getAppMeta();
   const mainWindow = new BrowserWindow({
     width: 1100,
     height: 720,
     minWidth: 1024,
     minHeight: 700,
-    title: 'CNP Mart POS',
+    title: `${meta.productName} ${meta.label}`,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,

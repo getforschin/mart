@@ -111,6 +111,21 @@ body {
   color: var(--muted);
 }
 
+.login-version {
+  margin-top: 1rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.sync-bar__version {
+  margin-left: auto;
+  opacity: 0.9;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
 .billing-app {
   min-height: 100vh;
   display: flex;

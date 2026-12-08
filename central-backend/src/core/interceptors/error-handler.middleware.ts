@@ -51,6 +51,25 @@ export function globalErrorHandler(
     return;
   }
 
+  // TSOA / express auth often attaches numeric `status` (e.g. 401) without AppError shape.
+  if (
+    error instanceof Error &&
+    'status' in error &&
+    typeof (error as Error & { status?: unknown }).status === 'number'
+  ) {
+    const status = (error as Error & { status: number }).status;
+    if (status >= 400 && status < 600) {
+      logError('GlobalErrorHandler', error, { status });
+      res.status(status).json({
+        success: false,
+        errorCode: status === 401 ? 'UNAUTHORIZED' : 'REQUEST_ERROR',
+        message: error.message || 'Request failed',
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+  }
+
   logError('GlobalErrorHandler', error);
   res.status(500).json({
     success: false,

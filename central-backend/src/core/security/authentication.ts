@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'crypto';
 import { Request } from 'express';
+import { createAppError } from '../interceptors/error-handler.middleware';
 import { verifyAccessToken } from './jwt';
 
 export interface AuthenticatedRequest extends Request {
@@ -149,8 +150,16 @@ export function expressAuthentication(
         return Promise.resolve({ tenantId });
       }
 
+      const deviceKeyConfigured = Boolean(process.env.SYNC_DEVICE_KEY?.trim());
       return Promise.reject(
-        new Error('Authentication required: Bearer JWT or X-Device-Key'),
+        createAppError(
+          deviceKeyConfigured
+            ? 'Authentication required: Bearer JWT or matching X-Device-Key'
+            : 'Authentication required: Bearer JWT (SYNC_DEVICE_KEY is not set on API)',
+          401,
+          'UNAUTHORIZED',
+          { deviceKeyConfigured },
+        ),
       );
     }
 
@@ -158,17 +167,30 @@ export function expressAuthentication(
       const tenantId = requireTenantId(request);
       const authHeader = headerValue(request, 'authorization');
       if (!authHeader?.toLowerCase().startsWith('bearer ')) {
-        return Promise.reject(new Error('Missing or invalid Authorization header'));
+        return Promise.reject(
+          createAppError('Missing or invalid Authorization header', 401, 'UNAUTHORIZED'),
+        );
       }
       const token = authHeader.slice(7).trim();
       if (!token) {
-        return Promise.reject(new Error('Empty bearer token'));
+        return Promise.reject(createAppError('Empty bearer token', 401, 'UNAUTHORIZED'));
       }
       return Promise.resolve(authenticateBearer(request, tenantId, token));
     }
 
-    return Promise.reject(new Error(`Unsupported security scheme: ${securityName}`));
+    return Promise.reject(
+      createAppError(`Unsupported security scheme: ${securityName}`, 401, 'UNAUTHORIZED'),
+    );
   } catch (error) {
-    return Promise.reject(error instanceof Error ? error : new Error('Authentication failed'));
+    if (error && typeof error === 'object' && 'statusCode' in error) {
+      return Promise.reject(error);
+    }
+    return Promise.reject(
+      createAppError(
+        error instanceof Error ? error.message : 'Authentication failed',
+        401,
+        'UNAUTHORIZED',
+      ),
+    );
   }
 }

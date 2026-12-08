@@ -52,6 +52,8 @@ export class SyncDaemon {
     const config = posDatabaseService.getConfig();
 
     const workerPath = path.join(__dirname, 'sync-daemon.worker.js');
+    const syncUsername = process.env.POS_SYNC_USERNAME ?? process.env.POS_ADMIN_USERNAME ?? 'admin';
+    const syncPassword = process.env.POS_SYNC_PASSWORD ?? process.env.POS_ADMIN_PASSWORD ?? 'admin123';
     logger.info('sync', 'Starting sync daemon', {
       apiBaseUrl: config.apiBaseUrl,
       tenantId: config.tenantId,
@@ -60,6 +62,7 @@ export class SyncDaemon {
       pushIntervalMs: PUSH_INTERVAL_MS,
       pullIntervalMs: PULL_INTERVAL_MS,
       hasDeviceKey: Boolean(process.env.POS_DEVICE_KEY ?? process.env.SYNC_DEVICE_KEY),
+      hasSyncLogin: Boolean(syncUsername && syncPassword),
     });
 
     this.worker = new Worker(workerPath, {
@@ -69,6 +72,8 @@ export class SyncDaemon {
         facilityId: config.facilityId,
         deviceId: config.deviceId,
         deviceKey: process.env.POS_DEVICE_KEY ?? process.env.SYNC_DEVICE_KEY ?? '',
+        syncUsername,
+        syncPassword,
         pushIntervalMs: PUSH_INTERVAL_MS,
         pullIntervalMs: PULL_INTERVAL_MS,
       },

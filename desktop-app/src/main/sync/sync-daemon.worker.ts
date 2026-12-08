@@ -8,6 +8,9 @@ interface SyncWorkerConfig {
   facilityId: string;
   deviceId: string;
   deviceKey?: string;
+  /** Optional login used when SYNC_DEVICE_KEY is missing/mismatched on API. */
+  syncUsername?: string;
+  syncPassword?: string;
   pushIntervalMs: number;
   pullIntervalMs: number;
 }
@@ -31,29 +34,34 @@ let pullTimer: ReturnType<typeof setInterval> | null = null;
 let lastOnlineState = false;
 let isRunning = false;
 let cycleBusy = false;
+let cachedBearerToken: string | null = null;
+let bearerFetchedAt = 0;
 
 function requestJson(
   method: 'GET' | 'POST',
   urlString: string,
   tenantId: string,
   body?: Record<string, unknown>,
+  options?: { bearerToken?: string | null; timeoutMs?: number },
 ): Promise<{ ok: boolean; statusCode: number; body: string }> {
   return new Promise((resolve, reject) => {
     try {
       const parsedUrl = new URL(urlString);
       const bodyString = body ? JSON.stringify(body) : '';
       const transport = parsedUrl.protocol === 'https:' ? https : http;
+      const bearer = options?.bearerToken;
       const request = transport.request(
         {
           hostname: parsedUrl.hostname,
           port: parsedUrl.port || (parsedUrl.protocol === 'https:' ? 443 : 80),
           path: parsedUrl.pathname + parsedUrl.search,
           method,
-          timeout: 20000,
+          timeout: options?.timeoutMs ?? 20000,
           headers: {
             'Content-Type': 'application/json',
             'X-Tenant-Id': tenantId,
             ...(config.deviceKey ? { 'X-Device-Key': config.deviceKey } : {}),
+            ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
             ...(body ? { 'Content-Length': Buffer.byteLength(bodyString) } : {}),
           },
         },
@@ -85,6 +93,60 @@ function requestJson(
       reject(error);
     }
   });
+}
+
+async function ensureBearerToken(force = false): Promise<string | null> {
+  const username = (config.syncUsername || '').trim();
+  const password = (config.syncPassword || '').trim();
+  if (!username || !password) return null;
+
+  const fresh = Date.now() - bearerFetchedAt < 6 * 60 * 60 * 1000;
+  if (!force && cachedBearerToken && fresh) return cachedBearerToken;
+
+  const response = await requestJson(
+    'POST',
+    `${config.apiBaseUrl}/api/v1/auth/login`,
+    config.tenantId,
+    { username, password },
+    { timeoutMs: 20000 },
+  );
+  if (!response.ok) {
+    cachedBearerToken = null;
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(response.body) as { token?: string };
+    cachedBearerToken = parsed.token?.trim() || null;
+    bearerFetchedAt = Date.now();
+    return cachedBearerToken;
+  } catch {
+    cachedBearerToken = null;
+    return null;
+  }
+}
+
+async function requestAuthed(
+  method: 'GET' | 'POST',
+  urlString: string,
+  body?: Record<string, unknown>,
+  timeoutMs = 120000,
+): Promise<{ ok: boolean; statusCode: number; body: string }> {
+  let bearer = await ensureBearerToken(false);
+  let response = await requestJson(method, urlString, config.tenantId, body, {
+    bearerToken: bearer,
+    timeoutMs,
+  });
+  // Device-key mismatch currently surfaces as 401 (after fix) or legacy 500.
+  if (!response.ok && (response.statusCode === 401 || response.statusCode === 500) && config.syncUsername) {
+    bearer = await ensureBearerToken(true);
+    if (bearer) {
+      response = await requestJson(method, urlString, config.tenantId, body, {
+        bearerToken: bearer,
+        timeoutMs,
+      });
+    }
+  }
+  return response;
 }
 
 async function checkConnectivity(): Promise<boolean> {
@@ -240,11 +302,11 @@ async function executeSyncCycle(
       try {
         let pushPayload = buildPushPayload(unsyncedData);
 
-        let response = await requestJson(
+        let response = await requestAuthed(
           'POST',
           `${config.apiBaseUrl}/api/v1/sync/push`,
-          config.tenantId,
           pushPayload,
+          120000,
         );
 
         // Production may lag local schema; strip rejected fields and retry once.
@@ -252,17 +314,17 @@ async function executeSyncCycle(
           const details = parseValidationDetails(response.body);
           if (details) {
             pushPayload = stripExcessProperties(pushPayload, details);
-            response = await requestJson(
+            response = await requestAuthed(
               'POST',
               `${config.apiBaseUrl}/api/v1/sync/push`,
-              config.tenantId,
               pushPayload,
+              120000,
             );
           }
         }
 
         if (!response.ok) {
-          errors.push(`Sync push failed (${response.statusCode}): ${response.body}`);
+          errors.push(`Sync push failed (${response.statusCode}): ${response.body.slice(0, 300)}`);
           return {
             type: 'SYNC_ERROR',
             online: true,
@@ -314,22 +376,24 @@ async function executeSyncCycle(
   let pulled = false;
   if (options.pull) {
     try {
-      const pullResponse = await requestJson(
+      const pullResponse = await requestAuthed(
         'POST',
         `${config.apiBaseUrl}/api/v1/sync/pull`,
-        config.tenantId,
         {
           tenantId: config.tenantId,
           facilityId: config.facilityId,
           deviceId: config.deviceId,
           since,
         },
+        180000,
       );
       if (pullResponse.ok) {
         pull = JSON.parse(pullResponse.body) as Record<string, unknown>;
         pulled = true;
       } else {
-        errors.push(`Sync pull failed (${pullResponse.statusCode})`);
+        errors.push(
+          `Sync pull failed (${pullResponse.statusCode}): ${pullResponse.body.slice(0, 300)}`,
+        );
       }
     } catch (error) {
       errors.push(error instanceof Error ? error.message : 'Pull failed');

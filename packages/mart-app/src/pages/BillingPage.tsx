@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useBillingAmend } from '../billingAmendContext';
 import { useDataPort } from '../context';
 import type {
   MartBarcodeLot,
@@ -73,6 +74,7 @@ function looksLikeMobileQuery(value: string): boolean {
  */
 export function BillingPage(): JSX.Element {
   const port = useDataPort();
+  const { amend, remark, setRemark, clearAmend } = useBillingAmend();
   const [saleType, setSaleType] = useState<SaleType>('CASH_SALE');
   const [paymentChannel, setPaymentChannel] = useState<PayChannel>('CASH');
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -95,6 +97,7 @@ export function BillingPage(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
+  const [loadedAmendId, setLoadedAmendId] = useState<string | null>(null);
 
   const scanRef = useRef<HTMLInputElement>(null);
   const searchTimer = useRef<number | null>(null);
@@ -103,6 +106,81 @@ export function BillingPage(): JSX.Element {
   useEffect(() => {
     scanRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (!amend?.invoiceId || !port.getSale) return;
+    if (loadedAmendId === amend.invoiceId) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const sale = await port.getSale!(amend.invoiceId);
+        if (cancelled) return;
+        if (sale.status && sale.status !== 'COMPLETED') {
+          setError('Only completed sales can be amended');
+          return;
+        }
+        setCart(
+          (sale.items ?? []).map((line) =>
+            recalc({
+              lineId: line.lineId || newId(),
+              productId: line.productId,
+              lotId: line.lotId,
+              barcode: line.barcode || '',
+              productName: line.productName || '',
+              productSku: '',
+              company: '',
+              size: '',
+              batchNumber: line.batchNumber || '',
+              quantity: line.quantity,
+              mrp: line.mrp ?? line.unitPrice,
+              unitPrice: line.unitPrice,
+              discountPercent: line.discountPercent ?? 0,
+              discountAmount: line.discountAmount ?? 0,
+              netAmount: line.netAmount,
+            }),
+          ),
+        );
+        setSaleType((sale.saleType as SaleType) || 'CASH_SALE');
+        setPaymentChannel(
+          sale.saleType === 'CREDIT_SALE'
+            ? 'CREDIT'
+            : ((sale.paymentChannel as PayChannel) || 'CASH'),
+        );
+        if (sale.customerId || sale.customerMobile) {
+          const cust: MartCustomer = {
+            id: sale.customerId || `walkin-${sale.customerMobile}`,
+            name: sale.customerName || 'Walk-in',
+            mobile: sale.customerMobile || '',
+            email: null,
+            address: null,
+            city: null,
+            state: null,
+            pincode: null,
+            previousDue: 0,
+            membershipCard: null,
+            loyaltyPoints: 0,
+            isSynced: 1,
+          };
+          setCustomer(cust);
+          setCustomerQuery(`${cust.name} · ${cust.mobile}`);
+        } else {
+          setCustomer(null);
+          setCustomerQuery('');
+        }
+        setLoadedAmendId(amend.invoiceId);
+        setMessage(null);
+        setError(null);
+        scanRef.current?.focus();
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to load sale for amend');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [amend?.invoiceId, loadedAmendId, port]);
 
   const totals = useMemo(() => {
     const totalMrp = cart.reduce((s, i) => s + i.mrp * i.quantity, 0);
@@ -361,14 +439,12 @@ export function BillingPage(): JSX.Element {
     clearCustomer();
     setSaleType('CASH_SALE');
     setPaymentChannel('CASH');
+    setLoadedAmendId(null);
+    clearAmend();
     scanRef.current?.focus();
   };
 
   const completeSale = async (): Promise<void> => {
-    if (!port.createSale) {
-      setError('createSale is not available');
-      return;
-    }
     if (cart.length === 0) {
       setError('Add at least one item');
       return;
@@ -377,29 +453,82 @@ export function BillingPage(): JSX.Element {
       setError('Credit sale requires a customer');
       return;
     }
+
+    const isAmend = Boolean(amend?.invoiceId);
+    if (isAmend && !port.editSale) {
+      setError('editSale is not available');
+      return;
+    }
+    if (!isAmend && !port.createSale) {
+      setError('createSale is not available');
+      return;
+    }
+    if (isAmend && !remark.trim()) {
+      setError('Enter a reason for this amendment');
+      return;
+    }
+
     setProcessing(true);
     setError(null);
     try {
-      const sale = await port.createSale({
-        customerName: customer?.name ?? 'Walk-in',
-        customerMobile: customer?.mobile,
-        customerId: customer?.id,
-        paymentChannel: saleType === 'CREDIT_SALE' ? 'CREDIT' : paymentChannel,
-        saleType,
-        discountTotal: totals.discountAmount,
-        items: cart.map((line) => ({
-          productId: line.productId,
-          lotId: line.lotId,
-          quantity: line.quantity,
-          unitPrice: line.unitPrice,
-        })),
-      });
-      setMessage(
-        `Saved ${sale.invoiceNumber ?? sale.id.slice(0, 8)} · ₹${Number(sale.finalPayable).toFixed(2)}`,
-      );
-      setCart([]);
-      setRedeemAmount(0);
-      setCouponCode('');
+      if (isAmend && amend) {
+        const sale = await port.editSale!({
+          invoiceId: amend.invoiceId,
+          saleType,
+          paymentChannel: saleType === 'CREDIT_SALE' ? 'CREDIT' : paymentChannel,
+          customerName: customer?.name ?? 'Walk-in',
+          customerMobile: customer?.mobile,
+          customerId: customer?.id,
+          billDiscountPercent: 0,
+          billDiscountAmount: 0,
+          roundOff: totals.roundOff,
+          remark: remark.trim(),
+          items: cart.map((line) => ({
+            lineId: line.lineId,
+            productId: line.productId,
+            lotId: line.lotId,
+            productName: line.productName,
+            batchNumber: line.batchNumber,
+            barcode: line.barcode,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            mrp: line.mrp,
+            discountPercent: line.discountPercent,
+            discountAmount: line.discountAmount,
+            netAmount: line.netAmount,
+          })),
+        });
+        setMessage(
+          `Amended ${sale.invoiceNumber ?? sale.id.slice(0, 8)} · ₹${Number(sale.finalPayable).toFixed(2)}`,
+        );
+        clearAmend();
+        setLoadedAmendId(null);
+        setCart([]);
+        setRedeemAmount(0);
+        setCouponCode('');
+        clearCustomer();
+      } else {
+        const sale = await port.createSale!({
+          customerName: customer?.name ?? 'Walk-in',
+          customerMobile: customer?.mobile,
+          customerId: customer?.id,
+          paymentChannel: saleType === 'CREDIT_SALE' ? 'CREDIT' : paymentChannel,
+          saleType,
+          discountTotal: totals.discountAmount,
+          items: cart.map((line) => ({
+            productId: line.productId,
+            lotId: line.lotId,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+          })),
+        });
+        setMessage(
+          `Saved ${sale.invoiceNumber ?? sale.id.slice(0, 8)} · ₹${Number(sale.finalPayable).toFixed(2)}`,
+        );
+        setCart([]);
+        setRedeemAmount(0);
+        setCouponCode('');
+      }
       scanRef.current?.focus();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sale failed');
@@ -564,10 +693,14 @@ export function BillingPage(): JSX.Element {
         disabled={processing || cart.length === 0}
         onClick={() => void completeSale()}
       >
-        {processing ? 'Saving…' : 'Save & Print Invoice'}
+        {processing
+          ? 'Saving…'
+          : amend
+            ? 'Save amendment'
+            : 'Save & Print Invoice'}
       </button>
       <button type="button" className="pos-reg__btn pos-reg__btn--ghost pos-reg__btn--block" onClick={clearBill}>
-        Clear Bill
+        {amend ? 'Cancel amend' : 'Clear Bill'}
       </button>
       {message ? <p className="pos-reg__saved">{message}</p> : null}
     </div>
@@ -575,10 +708,30 @@ export function BillingPage(): JSX.Element {
 
   return (
     <div className="pos-reg">
-      <div className="pos-reg__shortcuts">
-        <span>Scan barcode or type product name</span>
-        <span>Customer: mobile or name → Enter</span>
-      </div>
+      {amend ? (
+        <div className="billing-amend-banner">
+          <div>
+            <strong>Amending {amend.invoiceNumber ?? amend.invoiceId.slice(0, 8)}</strong>
+            <span>Scan to add lines · change qty/price · stock &amp; dues correct on save</span>
+          </div>
+          <label className="billing-amend-banner__reason">
+            Reason
+            <input
+              value={remark}
+              onChange={(e) => setRemark(e.target.value)}
+              placeholder="Why is this bill changing?"
+            />
+          </label>
+          <button type="button" className="mart-btn mart-btn--ghost mart-btn--sm" onClick={clearBill}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className="pos-reg__shortcuts">
+          <span>Scan barcode or type product name</span>
+          <span>Customer: mobile or name → Enter</span>
+        </div>
+      )}
 
       <section className="pos-reg__toolbar">
         <div className="pos-reg__sale-types">

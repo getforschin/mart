@@ -24,17 +24,15 @@ export function ProductsPage(): JSX.Element {
   }, [port]);
 
   return (
-    <div className="mart-page">
-      <h2>Products</h2>
-      <p className="lead">Catalog products used in billing and purchases.</p>
-      {error ? <p className="mart-error">{error}</p> : null}
-      <div className="mart-form">
+    <div className="mart-page mart-page--fill">
+      <div className="mart-page-head">
+        <h2>Products</h2>
         <input className="mart-input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
         <input className="mart-input" placeholder="SKU" value={sku} onChange={(e) => setSku(e.target.value)} />
         <input className="mart-input" placeholder="Barcode" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
         <button
           type="button"
-          className="mart-btn"
+          className="mart-btn mart-btn--sm"
           onClick={() =>
             void port
               .saveProduct({ name, sku, baseBarcode: barcode })
@@ -47,13 +45,14 @@ export function ProductsPage(): JSX.Element {
               .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Save failed'))
           }
         >
-          Save product
+          Save
+        </button>
+        <input className="mart-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" />
+        <button type="button" className="mart-btn mart-btn--ghost mart-btn--sm" onClick={() => void load()}>
+          Search
         </button>
       </div>
-      <div className="mart-toolbar">
-        <input className="mart-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" />
-        <button type="button" className="mart-btn mart-btn--ghost" onClick={() => void load()}>Search</button>
-      </div>
+      {error ? <p className="mart-error">{error}</p> : null}
       <div className="mart-table-wrap">
         <table className="mart-table">
           <thead>

@@ -174,42 +174,24 @@ export function CustomersPage(): JSX.Element {
   };
 
   return (
-    <div className="mart-page cust-page">
-      <header className="cust-hero">
-        <div>
-          <p className="dash-kicker">Directory</p>
-          <h2>Customers</h2>
-          <p className="lead">Search the full local directory. Edits sync to cloud when online.</p>
-        </div>
+    <div className="mart-page cust-page mart-page--fill">
+      <div className="mart-page-head cust-hero">
+        <h2>Customers</h2>
+        <span className="sales-pill">
+          {loading
+            ? '…'
+            : `${stats.total} · due ${money(stats.dueTotal)}${stats.pending ? ` · ${stats.pending} pending` : ''}`}
+        </span>
         <button
           type="button"
-          className="mart-btn"
+          className="mart-btn mart-btn--sm"
           onClick={() => (showForm && !editing ? closeForm() : openAdd())}
         >
-          {showForm && !editing ? 'Close' : 'Add customer'}
+          {showForm && !editing ? 'Close' : 'Add'}
         </button>
-      </header>
+      </div>
 
       {error ? <p className="mart-error">{error}</p> : null}
-
-      <div className="mart-cards cust-stats">
-        <div className="mart-card">
-          <span className="mart-muted">Total customers</span>
-          <strong>{loading ? '…' : stats.total.toLocaleString('en-IN')}</strong>
-        </div>
-        <div className="mart-card">
-          <span className="mart-muted">With outstanding</span>
-          <strong>{loading ? '…' : stats.withDue.toLocaleString('en-IN')}</strong>
-        </div>
-        <div className="mart-card">
-          <span className="mart-muted">Due amount</span>
-          <strong>{loading ? '…' : money(stats.dueTotal)}</strong>
-        </div>
-        <div className="mart-card">
-          <span className="mart-muted">Pending sync</span>
-          <strong>{loading ? '…' : stats.pending.toLocaleString('en-IN')}</strong>
-        </div>
-      </div>
 
       {showForm ? (
         <section ref={formSectionRef} className="cust-add" aria-label={editing ? 'Edit customer' : 'Add customer'}>

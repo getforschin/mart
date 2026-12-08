@@ -1175,3 +1175,49 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+.billing-amend-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  padding: 0.45rem 0.65rem;
+  background: #fff7e8;
+  border: 1px solid #e8c98a;
+  border-radius: 8px;
+}
+
+.billing-amend-banner > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 12rem;
+  flex: 1 1 12rem;
+}
+
+.billing-amend-banner strong {
+  font-size: 0.9rem;
+}
+
+.billing-amend-banner span {
+  font-size: 0.75rem;
+  color: #6a5a3a;
+}
+
+.billing-amend-banner__reason {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  font-size: 0.7rem;
+  color: #6a5a3a;
+  flex: 1 1 14rem;
+}
+
+.billing-amend-banner__reason input {
+  border: 1px solid #d4b87a;
+  border-radius: 6px;
+  padding: 0.28rem 0.45rem;
+  min-height: 1.9rem;
+  font-size: 0.82rem;
+  background: #fff;
+}

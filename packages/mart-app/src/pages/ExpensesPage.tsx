@@ -43,12 +43,13 @@ export function ExpensesPage(): JSX.Element {
   }, [port]);
 
   return (
-    <div className="mart-page">
-      <h2>Expenses</h2>
-      <p className="lead">One-time costs and monthly recurring schedules for profit/loss.</p>
+    <div className="mart-page mart-page--fill">
+      <div className="mart-page-head">
+        <h2>Expenses</h2>
+      </div>
       {error ? <p className="mart-error">{error}</p> : null}
 
-      <h3>One-time expense</h3>
+      <h3>One-time</h3>
       <div className="mart-form">
         <input className="mart-input" placeholder="Purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
         <input className="mart-input" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
@@ -96,7 +97,7 @@ export function ExpensesPage(): JSX.Element {
         </button>
       </div>
 
-      <h3>Monthly recurring</h3>
+      <h3>Recurring</h3>
       <div className="mart-form">
         <input
           className="mart-input"

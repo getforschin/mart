@@ -605,6 +605,115 @@ export class PosDatabaseService {
     void invoiceId;
   }
 
+  /**
+   * Opening-stock seeds and cloud pulls can leave two rows for the same SKU+batch
+   * (different UUIDs). Prefer the cloud row (lot_barcode without "~" rewrite) and
+   * rewrite local FKs so invoice push uses IDs central already knows.
+   */
+  reconcileDuplicateLots(): { groups: number; orphansRemoved: number; refsRemapped: number } {
+    const db = getDatabase();
+    const groups = db
+      .prepare(
+        `SELECT product_sku AS productSku,
+                batch_number AS batchNumber,
+                facility_id AS facilityId,
+                COUNT(*) AS c
+         FROM product_lots_local
+         WHERE IFNULL(product_sku, '') != ''
+           AND IFNULL(batch_number, '') != ''
+         GROUP BY product_sku, batch_number, facility_id
+         HAVING COUNT(*) > 1`,
+      )
+      .all() as Array<{
+      productSku: string;
+      batchNumber: string;
+      facilityId: string;
+      c: number;
+    }>;
+
+    if (groups.length === 0) {
+      return { groups: 0, orphansRemoved: 0, refsRemapped: 0 };
+    }
+
+    const listLots = db.prepare(
+      `SELECT id, product_id AS productId, lot_barcode AS lotBarcode, updated_at AS updatedAt
+       FROM product_lots_local
+       WHERE product_sku = @productSku
+         AND batch_number = @batchNumber
+         AND facility_id = @facilityId`,
+    );
+    const remapOrderItems = db.prepare(
+      `UPDATE order_items_local
+       SET product_id = @productId, lot_id = @canonicalId
+       WHERE lot_id = @orphanId`,
+    );
+    const remapStockEvents = db.prepare(
+      `UPDATE stock_events_local
+       SET product_id = @productId, lot_id = @canonicalId
+       WHERE lot_id = @orphanId`,
+    );
+    const remapPurchaseItems = db.prepare(
+      `UPDATE purchase_items_local
+       SET product_id = @productId, lot_id = @canonicalId
+       WHERE lot_id = @orphanId`,
+    );
+    const remapStocktakeLines = db.prepare(
+      `UPDATE stocktake_lines_local
+       SET product_id = @productId, lot_id = @canonicalId
+       WHERE lot_id = @orphanId`,
+    );
+    const deleteLot = db.prepare(`DELETE FROM product_lots_local WHERE id = @id`);
+
+    let orphansRemoved = 0;
+    let refsRemapped = 0;
+
+    const tx = db.transaction(() => {
+      for (const group of groups) {
+        const lots = listLots.all({
+          productSku: group.productSku,
+          batchNumber: group.batchNumber,
+          facilityId: group.facilityId,
+        }) as Array<{ id: string; productId: string; lotBarcode: string; updatedAt: string }>;
+        if (lots.length < 2) continue;
+
+        const ranked = [...lots].sort((a, b) => {
+          const aCloud = a.lotBarcode.includes('~') ? 1 : 0;
+          const bCloud = b.lotBarcode.includes('~') ? 1 : 0;
+          if (aCloud !== bCloud) return aCloud - bCloud;
+          return String(b.updatedAt).localeCompare(String(a.updatedAt));
+        });
+        const canonical = ranked[0];
+        for (const orphan of ranked.slice(1)) {
+          refsRemapped += remapOrderItems.run({
+            productId: canonical.productId,
+            canonicalId: canonical.id,
+            orphanId: orphan.id,
+          }).changes;
+          refsRemapped += remapStockEvents.run({
+            productId: canonical.productId,
+            canonicalId: canonical.id,
+            orphanId: orphan.id,
+          }).changes;
+          refsRemapped += remapPurchaseItems.run({
+            productId: canonical.productId,
+            canonicalId: canonical.id,
+            orphanId: orphan.id,
+          }).changes;
+          refsRemapped += remapStocktakeLines.run({
+            productId: canonical.productId,
+            canonicalId: canonical.id,
+            orphanId: orphan.id,
+          }).changes;
+          deleteLot.run({ id: orphan.id });
+          orphansRemoved += 1;
+        }
+      }
+    });
+    tx();
+
+    return { groups: groups.length, orphansRemoved, refsRemapped };
+  }
+
   getUnsyncedInvoices(): LocalOrderInvoice[] {
     const rows = getDatabase()
       .prepare(
@@ -1736,6 +1845,8 @@ export class PosDatabaseService {
       }
     });
     tx();
+    // After cloud lots land, drop seed duplicates so billing/sync use central UUIDs.
+    this.reconcileDuplicateLots();
   }
 
   listDeadStockLocal(idleDays = 90): {

@@ -49,16 +49,14 @@ export function SuppliersPage(): JSX.Element {
   };
 
   return (
-    <div className="mart-page">
-      <h2>Suppliers</h2>
-      <p className="lead">Supplier master, outstanding due, and multi-payment clearance.</p>
-      {error ? <p className="mart-error">{error}</p> : null}
-      <div className="mart-form">
+    <div className="mart-page mart-page--fill">
+      <div className="mart-page-head">
+        <h2>Suppliers</h2>
         <input className="mart-input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
         <input className="mart-input" placeholder="Mobile" value={mobile} onChange={(e) => setMobile(e.target.value)} />
         <button
           type="button"
-          className="mart-btn"
+          className="mart-btn mart-btn--sm"
           onClick={() =>
             void port
               .saveSupplier({ name, mobile })
@@ -70,15 +68,16 @@ export function SuppliersPage(): JSX.Element {
               .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Save failed'))
           }
         >
-          Save supplier
+          Save
         </button>
       </div>
+      {error ? <p className="mart-error">{error}</p> : null}
 
       {port.paySupplier ? (
-        <div className="mart-form">
-          <strong>Pay due</strong>
+        <div className="mart-page-head">
+          <span className="mart-muted">Pay due</span>
           <select className="mart-select" value={paySupplierId} onChange={(e) => setPaySupplierId(e.target.value)}>
-            <option value="">Select supplier</option>
+            <option value="">Supplier</option>
             {rows.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name} · ₹{Number(s.outstandingDue ?? 0).toFixed(2)}
@@ -97,20 +96,20 @@ export function SuppliersPage(): JSX.Element {
             <option value="BANK">BANK</option>
             <option value="CHEQUE">CHEQUE</option>
           </select>
-          <button type="button" className="mart-btn" onClick={() => void pay()}>
-            Record payment
+          <button type="button" className="mart-btn mart-btn--sm" onClick={() => void pay()}>
+            Pay
           </button>
           {port.getSupplierLedger && paySupplierId ? (
             <button
               type="button"
-              className="mart-btn mart-btn--ghost"
+              className="mart-btn mart-btn--ghost mart-btn--sm"
               onClick={() =>
                 void port.getSupplierLedger!(paySupplierId).then(setLedger).catch((err: unknown) =>
                   setError(err instanceof Error ? err.message : 'Ledger failed'),
                 )
               }
             >
-              View ledger
+              Ledger
             </button>
           ) : null}
         </div>

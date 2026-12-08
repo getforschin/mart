@@ -77,21 +77,20 @@ export function StockPage(): JSX.Element {
   };
 
   return (
-    <div className="mart-page">
-      <h2>Stock</h2>
-      <p className="lead">Lot inventory, dump/correction, and physical stocktake.</p>
-      {error ? <p className="mart-error">{error}</p> : null}
-      <div className="mart-toolbar">
+    <div className="mart-page mart-page--fill">
+      <div className="mart-page-head">
+        <h2>Stock</h2>
         <input className="mart-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" />
-        <button type="button" className="mart-btn mart-btn--ghost" onClick={() => void load()}>
+        <button type="button" className="mart-btn mart-btn--ghost mart-btn--sm" onClick={() => void load()}>
           Search
         </button>
         {port.startStocktake ? (
-          <button type="button" className="mart-btn" onClick={() => void startStocktake()}>
+          <button type="button" className="mart-btn mart-btn--sm" onClick={() => void startStocktake()}>
             Start stocktake
           </button>
         ) : null}
       </div>
+      {error ? <p className="mart-error">{error}</p> : null}
 
       {sessions.length > 0 ? (
         <div className="mart-toolbar">

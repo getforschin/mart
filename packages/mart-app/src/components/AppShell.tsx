@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MODULE_LABELS, type MartModule, type MartSessionInfo } from '../types';
 import { useDataPort } from '../context';
+import { BillingAmendProvider } from '../billingAmendContext';
 import { SyncStatusHeader } from './SyncStatusHeader';
 import { DashboardPage } from '../pages/DashboardPage';
 import { CustomersPage } from '../pages/CustomersPage';
@@ -65,6 +66,11 @@ export function AppShell({
     setMenuOpen(false);
   };
 
+  const onStartAmend = useCallback(() => {
+    setModule('billing');
+    setMenuOpen(false);
+  }, []);
+
   const navItems = NAV_ORDER.filter((id) => id !== 'printers' || printersSlot != null);
 
   const renderModule = (): ReactNode => {
@@ -110,90 +116,92 @@ export function AppShell({
   const mobileFirst = port.mode === 'online';
 
   return (
-    <div
-      className={`mart-shell mart-shell--${port.mode} ${mobileFirst ? 'mart-shell--mobile-first' : ''} ${
-        menuOpen ? 'mart-shell--menu-open' : ''
-      }`}
-    >
-      <aside className="mart-sidebar">
-        <div className="mart-brand">
-          <strong>{brand}</strong>
-          <span>{port.mode === 'offline' ? 'POS · Offline-first' : 'Admin · Online'}</span>
-        </div>
-        <nav className="mart-nav">
-          {navItems.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className={module === id ? 'active' : undefined}
-              onClick={() => go(id)}
-            >
-              {MODULE_LABELS[id]}
-            </button>
-          ))}
-        </nav>
-      </aside>
-
-      {menuOpen ? (
-        <button
-          type="button"
-          className="mart-drawer-backdrop"
-          aria-label="Close menu"
-          onClick={() => setMenuOpen(false)}
-        />
-      ) : null}
-
-      <div className="mart-main">
-        <header className="mart-topbar">
-          <div className="mart-topbar__left">
-            {mobileFirst ? (
+    <BillingAmendProvider onStartAmend={onStartAmend}>
+      <div
+        className={`mart-shell mart-shell--${port.mode} ${mobileFirst ? 'mart-shell--mobile-first' : ''} ${
+          menuOpen ? 'mart-shell--menu-open' : ''
+        }`}
+      >
+        <aside className="mart-sidebar">
+          <div className="mart-brand">
+            <strong>{brand}</strong>
+            <span>{port.mode === 'offline' ? 'POS · Offline-first' : 'Admin · Online'}</span>
+          </div>
+          <nav className="mart-nav">
+            {navItems.map((id) => (
               <button
+                key={id}
                 type="button"
-                className="mart-menu-btn"
-                aria-label="Open menu"
-                onClick={() => setMenuOpen((o) => !o)}
+                className={module === id ? 'active' : undefined}
+                onClick={() => go(id)}
               >
-                ☰
+                {MODULE_LABELS[id]}
               </button>
-            ) : null}
-            <div>
-              <strong>{MODULE_LABELS[module]}</strong>
-              {session ? (
-                <span>
-                  {session.facilityName} · {session.displayName}
-                </span>
+            ))}
+          </nav>
+        </aside>
+
+        {menuOpen ? (
+          <button
+            type="button"
+            className="mart-drawer-backdrop"
+            aria-label="Close menu"
+            onClick={() => setMenuOpen(false)}
+          />
+        ) : null}
+
+        <div className="mart-main">
+          <header className="mart-topbar">
+            <div className="mart-topbar__left">
+              {mobileFirst ? (
+                <button
+                  type="button"
+                  className="mart-menu-btn"
+                  aria-label="Open menu"
+                  onClick={() => setMenuOpen((o) => !o)}
+                >
+                  ☰
+                </button>
+              ) : null}
+              <div>
+                <strong>{MODULE_LABELS[module]}</strong>
+                {session ? (
+                  <span>
+                    {session.facilityName} · {session.displayName}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <div className="mart-topbar__right">
+              <SyncStatusHeader compact={mobileFirst} />
+              {onLogout ? (
+                <button type="button" className="mart-btn mart-btn--ghost" onClick={onLogout}>
+                  Logout
+                </button>
               ) : null}
             </div>
-          </div>
-          <div className="mart-topbar__right">
-            <SyncStatusHeader compact={mobileFirst} />
-            {onLogout ? (
-              <button type="button" className="mart-btn mart-btn--ghost" onClick={onLogout}>
-                Logout
-              </button>
-            ) : null}
-          </div>
-        </header>
-        <div className="mart-content">{renderModule()}</div>
-      </div>
+          </header>
+          <div className="mart-content">{renderModule()}</div>
+        </div>
 
-      {mobileFirst ? (
-        <nav className="mart-bottom-nav" aria-label="Primary">
-          {MOBILE_PRIMARY.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className={module === id ? 'active' : undefined}
-              onClick={() => go(id)}
-            >
-              <span className="mart-bottom-nav__label">{MODULE_LABELS[id].split(' ')[0]}</span>
+        {mobileFirst ? (
+          <nav className="mart-bottom-nav" aria-label="Primary">
+            {MOBILE_PRIMARY.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={module === id ? 'active' : undefined}
+                onClick={() => go(id)}
+              >
+                <span className="mart-bottom-nav__label">{MODULE_LABELS[id].split(' ')[0]}</span>
+              </button>
+            ))}
+            <button type="button" onClick={() => setMenuOpen(true)}>
+              <span className="mart-bottom-nav__label">More</span>
             </button>
-          ))}
-          <button type="button" onClick={() => setMenuOpen(true)}>
-            <span className="mart-bottom-nav__label">More</span>
-          </button>
-        </nav>
-      ) : null}
-    </div>
+          </nav>
+        ) : null}
+      </div>
+    </BillingAmendProvider>
   );
 }

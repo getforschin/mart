@@ -105,34 +105,25 @@ export function DeadStockPage(): JSX.Element {
   };
 
   return (
-    <div className="mart-page dead-page">
-      <div className="dead-hero">
-        <div>
-          <p className="dead-kicker">Catalog hygiene · {port.mode === 'offline' ? 'POS' : 'Admin'}</p>
-          <h2>Dead &amp; discard stock</h2>
-          <p className="lead">
-            Products with no bills for {idleDays} days. Zero-qty idle items leave Low Stock and can be
-            soft-retired from billing.
-          </p>
-        </div>
-        <div className="dead-hero__controls">
-          <label className="dead-idle">
-            Idle window
-            <select
-              className="mart-select"
-              value={idleDays}
-              onChange={(e) => setIdleDays(Number(e.target.value))}
-            >
-              <option value={60}>60 days</option>
-              <option value={90}>90 days</option>
-              <option value={120}>120 days</option>
-              <option value={180}>180 days</option>
-            </select>
-          </label>
-          <button type="button" className="mart-btn mart-btn--ghost" onClick={() => void load()}>
-            Refresh
-          </button>
-        </div>
+    <div className="mart-page dead-page mart-page--fill">
+      <div className="dead-hero mart-page-head">
+        <h2>Dead stock</h2>
+        <label className="dead-idle">
+          Idle
+          <select
+            className="mart-select"
+            value={idleDays}
+            onChange={(e) => setIdleDays(Number(e.target.value))}
+          >
+            <option value={60}>60d</option>
+            <option value={90}>90d</option>
+            <option value={120}>120d</option>
+            <option value={180}>180d</option>
+          </select>
+        </label>
+        <button type="button" className="mart-btn mart-btn--ghost mart-btn--sm" onClick={() => void load()}>
+          Refresh
+        </button>
       </div>
 
       {error ? <p className="mart-error">{error}</p> : null}

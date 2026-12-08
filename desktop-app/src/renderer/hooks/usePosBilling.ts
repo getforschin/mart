@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useBillingAmendOptional } from '@mart/app';
 import { v4 as uuidv4 } from 'uuid';
 import {
   computeChangeDue,
@@ -19,6 +20,7 @@ import {
   PosSession,
   SaleType,
   SyncStatusEvent,
+  UserRole,
 } from '../../shared/types';
 
 function recalcLine(item: CartLineItem): CartLineItem {
@@ -39,6 +41,7 @@ function recalcLine(item: CartLineItem): CartLineItem {
 }
 
 export function usePosBilling(session: PosSession) {
+  const billingAmend = useBillingAmendOptional();
   const [config, setConfig] = useState<PosConfig | null>(null);
   const [cartItems, setCartItems] = useState<CartLineItem[]>([]);
   const [saleType, setSaleType] = useState<SaleType>(SaleType.CASH_SALE);
@@ -61,6 +64,9 @@ export function usePosBilling(session: PosSession) {
   const [draftInvoiceNumber, setDraftInvoiceNumber] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<LocalOrderInvoice[]>([]);
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
+  const [amendingInvoiceId, setAmendingInvoiceId] = useState<string | null>(null);
+  const [amendingInvoiceNumber, setAmendingInvoiceNumber] = useState<string | null>(null);
+  const [loadedAmendId, setLoadedAmendId] = useState<string | null>(null);
 
   const refreshInvoicePreview = useCallback(() => {
     void window.posApi!.previewNextInvoiceNumber().then(setNextInvoicePreview);
@@ -277,7 +283,81 @@ export function usePosBilling(session: PosSession) {
     setPaymentChannel(PaymentChannel.CASH);
     setSelectedLineId(null);
     setScanError(null);
-  }, []);
+    setAmendingInvoiceId(null);
+    setAmendingInvoiceNumber(null);
+    setLoadedAmendId(null);
+    billingAmend?.clearAmend();
+  }, [billingAmend?.clearAmend]);
+
+  const loadAmendInvoice = useCallback(async (invoiceId: string) => {
+    const canAmend = [UserRole.STORE_MANAGER, UserRole.MART_ADMIN, UserRole.SUPERADMIN].includes(
+      session.user.role,
+    );
+    if (!canAmend) {
+      setScanError('Only managers can amend completed sales');
+      return;
+    }
+    setProcessing(true);
+    try {
+      const invoice = await window.posApi!.getInvoice(invoiceId);
+      if (invoice.status !== InvoiceStatus.COMPLETED) {
+        setScanError('Only completed sales can be amended');
+        return;
+      }
+      setDraftId(null);
+      setDraftInvoiceNumber(null);
+      setAmendingInvoiceId(invoice.id);
+      setAmendingInvoiceNumber(invoice.invoiceNumber || null);
+      setCartItems(invoice.items.map((item) => recalcLine(item)));
+      setSaleType(invoice.saleType);
+      setPaymentChannel(invoice.paymentChannel);
+      setCustomerMobile(invoice.customerMobile || '');
+      const name =
+        invoice.customerPayload?.name && invoice.customerPayload.name !== 'Walk-in Customer'
+          ? invoice.customerPayload.name
+          : '';
+      setCustomerName(name);
+      const customerId = invoice.customerPayload?.id;
+      setCustomer(
+        invoice.customerMobile || customerId
+          ? {
+              id: customerId || `walkin-${invoice.customerMobile}`,
+              name: name || 'Walk-in',
+              mobile: invoice.customerMobile || '',
+              email: invoice.customerPayload?.email || null,
+              address: null,
+              city: null,
+              state: null,
+              pincode: null,
+              previousDue: 0,
+              membershipCard: null,
+              loyaltyPoints: 0,
+            }
+          : null,
+      );
+      setAmountTendered(invoice.amountTendered || 0);
+      setReturnOfInvoiceId(invoice.returnOfInvoiceId);
+      setSelectedLineId(invoice.items[0]?.lineId ?? null);
+      setLoadedAmendId(invoice.id);
+      setScanError(null);
+    } catch (error) {
+      setScanError(error instanceof Error ? error.message : 'Failed to open sale for amend');
+    } finally {
+      setProcessing(false);
+    }
+  }, [session.user.role]);
+
+  useEffect(() => {
+    const targetId = billingAmend?.amend?.invoiceId ?? null;
+    if (!targetId) return;
+    if (loadedAmendId === targetId || amendingInvoiceId === targetId) return;
+    void loadAmendInvoice(targetId);
+  }, [
+    billingAmend?.amend?.invoiceId,
+    loadedAmendId,
+    amendingInvoiceId,
+    loadAmendInvoice,
+  ]);
 
   const deleteDraft = useCallback(
     async (invoiceId: string) => {
@@ -366,6 +446,15 @@ export function usePosBilling(session: PosSession) {
         return null;
       }
 
+      if (amendingInvoiceId && status !== InvoiceStatus.COMPLETED) {
+        setScanError('Amendments must be saved as completed sales');
+        return null;
+      }
+      if (amendingInvoiceId && !(billingAmend?.remark ?? '').trim()) {
+        setScanError('Enter a reason for this amendment');
+        return null;
+      }
+
       setProcessing(true);
       try {
         const customerPayload: PosCustomer | null =
@@ -386,32 +475,53 @@ export function usePosBilling(session: PosSession) {
               }
             : null);
 
-        const payload: CreateInvoicePayload = {
-          draftId,
-          items: cartItems,
-          saleType,
-          paymentChannel:
-            saleType === SaleType.CREDIT_SALE ? PaymentChannel.CREDIT : paymentChannel,
-          customer: customerPayload,
-          customerMobile,
-          employeeName: session.user.displayName,
-          billDiscountPercent: 0,
-          billDiscountAmount: 0,
-          roundOff: totals.roundOff,
-          amountTendered:
-            paymentChannel === PaymentChannel.CASH && saleType !== SaleType.CREDIT_SALE
-              ? amountTendered || totals.netPay
-              : 0,
-          returnOfInvoiceId,
-          status,
-        };
+        let invoice: LocalOrderInvoice;
+        if (amendingInvoiceId) {
+          invoice = await window.posApi!.editInvoice({
+            invoiceId: amendingInvoiceId,
+            items: cartItems,
+            saleType,
+            paymentChannel:
+              saleType === SaleType.CREDIT_SALE ? PaymentChannel.CREDIT : paymentChannel,
+            customer: customerPayload,
+            customerMobile,
+            billDiscountPercent: 0,
+            billDiscountAmount: 0,
+            roundOff: totals.roundOff,
+            amountTendered:
+              paymentChannel === PaymentChannel.CASH && saleType !== SaleType.CREDIT_SALE
+                ? amountTendered || totals.netPay
+                : 0,
+            remark: billingAmend?.remark.trim() || undefined,
+          });
+        } else {
+          const payload: CreateInvoicePayload = {
+            draftId,
+            items: cartItems,
+            saleType,
+            paymentChannel:
+              saleType === SaleType.CREDIT_SALE ? PaymentChannel.CREDIT : paymentChannel,
+            customer: customerPayload,
+            customerMobile,
+            employeeName: session.user.displayName,
+            billDiscountPercent: 0,
+            billDiscountAmount: 0,
+            roundOff: totals.roundOff,
+            amountTendered:
+              paymentChannel === PaymentChannel.CASH && saleType !== SaleType.CREDIT_SALE
+                ? amountTendered || totals.netPay
+                : 0,
+            returnOfInvoiceId,
+            status,
+          };
+          invoice = await window.posApi!.createInvoice(payload);
+        }
 
-        const invoice = await window.posApi!.createInvoice(payload);
         setLastInvoice(invoice);
         refreshInvoicePreview();
         refreshDrafts();
         if (status === InvoiceStatus.COMPLETED) {
-          if (shouldPrint) {
+          if (shouldPrint && !amendingInvoiceId) {
             try {
               await window.posApi!.printReceipt(invoice.id);
             } catch {
@@ -435,6 +545,8 @@ export function usePosBilling(session: PosSession) {
     [
       cartItems,
       draftId,
+      amendingInvoiceId,
+      billingAmend?.remark,
       saleType,
       paymentChannel,
       customer,
@@ -514,5 +626,10 @@ export function usePosBilling(session: PosSession) {
     removeLine,
     clearCart,
     saveInvoice,
+    amendingInvoiceId,
+    amendingInvoiceNumber,
+    amendRemark: billingAmend?.remark ?? '',
+    setAmendRemark: billingAmend?.setRemark ?? (() => undefined),
+    cancelAmend: resetBill,
   };
 }

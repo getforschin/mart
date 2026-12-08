@@ -17,9 +17,11 @@ export function ExpiryPage(): JSX.Element {
   const alerts = [...(data?.criticalAlerts ?? []), ...(data?.warningAlerts ?? [])];
 
   return (
-    <div className="mart-page">
-      <h2>Expiry</h2>
-      <p className="lead">Lots nearing expiry ({data?.totalLotsScanned ?? 0} scanned).</p>
+    <div className="mart-page mart-page--fill">
+      <div className="mart-page-head">
+        <h2>Expiry</h2>
+        <span className="mart-muted">{data?.totalLotsScanned ?? 0} lots scanned</span>
+      </div>
       {error ? <p className="mart-error">{error}</p> : null}
       <div className="mart-table-wrap">
         <table className="mart-table">

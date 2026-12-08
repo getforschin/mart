@@ -28,16 +28,20 @@ export function humanizeSyncError(raw: string): string {
     return 'No internet right now. Keep billing — sync will retry automatically.';
   }
 
+  if (lower.includes('unknown product') || lower.includes('unknown lot')) {
+    return 'A bill has a product the cloud does not recognize yet. Sync will keep retrying automatically.';
+  }
+
   if (lower.includes('pull failed') || lower.includes('sync pull')) {
-    return 'Could not download updates from cloud. Tap Sync Now. If it repeats, call support.';
+    return 'Could not download updates from cloud. Sync retries automatically — or tap Sync Now.';
   }
 
   if (lower.includes('push failed') || lower.includes('sync push')) {
-    return 'Could not upload local bills to cloud. Tap Sync Now. Bills stay on this PC.';
+    return 'Could not upload local bills to cloud. Sync retries automatically. Bills stay on this PC.';
   }
 
   if (lower.includes('500') || lower.includes('internal_server')) {
-    return 'Cloud server error. Billing still works offline — try Sync Now in a minute.';
+    return 'Cloud server error. Billing still works offline — sync will retry automatically.';
   }
 
   // Keep message short for the cashier bar

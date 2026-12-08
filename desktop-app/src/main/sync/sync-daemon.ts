@@ -41,6 +41,8 @@ export class SyncDaemon {
   private pendingStockEventIds: string[] = [];
   private pendingProductDiscardIds: string[] = [];
   private syncInFlight = false;
+  /** After internet returns, run one push+pull even if the detecting cycle was push-only. */
+  private onlineCatchUpPending = false;
 
   start(mainWindow: BrowserWindow): void {
     this.mainWindow = mainWindow;
@@ -153,6 +155,9 @@ export class SyncDaemon {
     }
 
     if (message.type === 'SYNC_BUSY') {
+      // Worker rejected overlapping TRIGGER_SYNC — clear latch so timers/manual Sync Now can retry.
+      this.syncInFlight = false;
+      logger.verbose('sync', 'Worker busy — cleared in-flight latch for next cycle');
       return;
     }
 
@@ -163,6 +168,8 @@ export class SyncDaemon {
       posDatabaseService.setConfigValue('lastOnline', online ? '1' : '0');
       if (online) {
         posDatabaseService.setConfigValue('lastApiContactAt', timestamp);
+        // Detecting cycle may be push-only; schedule a full catch-up after it finishes.
+        this.onlineCatchUpPending = true;
       }
       this.broadcastSyncStatus({
         timestamp,
@@ -349,6 +356,15 @@ export class SyncDaemon {
         errors,
         syncing: false,
       });
+
+      if (this.onlineCatchUpPending) {
+        const alreadyPulled = Boolean(message.pulled);
+        this.onlineCatchUpPending = false;
+        if (online && !alreadyPulled) {
+          logger.info('sync', 'Scheduling full sync after connectivity restored');
+          setImmediate(() => this.triggerSyncCycle({ push: true, pull: true }));
+        }
+      }
       return;
     }
 
@@ -366,6 +382,10 @@ export class SyncDaemon {
         errors: Array.isArray(message.errors) ? (message.errors as string[]) : ['Sync error'],
         syncing: false,
       });
+      if (this.onlineCatchUpPending && Boolean(message.online)) {
+        this.onlineCatchUpPending = false;
+        setImmediate(() => this.triggerSyncCycle({ push: true, pull: true }));
+      }
     }
   }
 
@@ -373,6 +393,16 @@ export class SyncDaemon {
     if (this.worker === null) return;
     if (this.syncInFlight) return;
     this.syncInFlight = true;
+
+    // Heal seed-vs-cloud lot UUID duplicates before reading the outbox.
+    try {
+      const healed = posDatabaseService.reconcileDuplicateLots();
+      if (healed.orphansRemoved > 0) {
+        logger.info('sync', 'Reconciled duplicate local lots before push', healed);
+      }
+    } catch (error) {
+      logger.exception('sync', 'Lot reconcile failed', error);
+    }
 
     const unsyncedInvoices = options.push ? posDatabaseService.getUnsyncedInvoices() : [];
     const unsyncedAttendance = options.push ? posDatabaseService.getUnsyncedAttendance() : [];
@@ -403,23 +433,8 @@ export class SyncDaemon {
     this.pendingStockEventIds = unsyncedStockEvents.map((e) => String(e.id));
     this.pendingProductDiscardIds = unsyncedProductDiscards.map((e) => String(e.sync_id));
 
-    // If push requested but nothing pending and no pull, finish quickly
-    const hasPending =
-      unsyncedInvoices.length +
-        unsyncedAttendance.length +
-        unsyncedCustomers.length +
-        unsyncedSuppliers.length +
-        unsyncedPurchases.length +
-        unsyncedSupplierPayments.length +
-        unsyncedExpenses.length +
-        unsyncedExpenseSchedules.length +
-        unsyncedStockEvents.length +
-        unsyncedProductDiscards.length >
-      0;
-    if (options.push && !options.pull && !hasPending) {
-      this.syncInFlight = false;
-      // Still ping connectivity via worker with empty push
-    }
+    // Keep syncInFlight true until SYNC_COMPLETE/SYNC_BUSY/SYNC_ERROR — clearing it
+    // early here allowed overlapping TRIGGER_SYNC and a stuck "busy" latch.
 
     const invoicePayloads = unsyncedInvoices.map((invoice) => ({
       id: invoice.id,

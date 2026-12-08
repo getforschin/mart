@@ -147,11 +147,9 @@ export function DashboardPage(): JSX.Element {
 
   return (
     <div className="mart-page dash">
-      <div className="dash-hero">
-        <div>
-          <p className="dash-kicker">Store pulse · {port.mode === 'offline' ? 'POS local' : 'Central'}</p>
-          <h2>Today at a glance</h2>
-        </div>
+      <div className="dash-hero mart-page-head">
+        <h2>Dashboard</h2>
+        <span className="mart-muted">{port.mode === 'offline' ? 'POS' : 'Central'}</span>
         <time className="dash-asof" dateTime={new Date().toISOString()}>
           {nowLabel}
         </time>

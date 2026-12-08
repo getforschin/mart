@@ -339,19 +339,41 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
         <SyncStatusBar isOnline={billing.isOnline} syncStatus={billing.syncStatus} />
       ) : null}
 
-      <div className="shortcut-bar">
-        <span>F2 Search</span>
-        <span>F3 Customer</span>
-        <span>F4 Disc%</span>
-        <span>F6 Hold</span>
-        <span>F8 Pay</span>
-        <span>F12 Pay &amp; Print</span>
-        <span>+/− Qty</span>
-        <span>? Help</span>
-        <span className={`status-pill ${billing.isOnline ? 'online' : 'offline'}`}>
-          {billing.isOnline ? 'Online' : 'Offline'}
-        </span>
-      </div>
+      {billing.amendingInvoiceId ? (
+        <div className="billing-amend-banner">
+          <div>
+            <strong>
+              Amending {billing.amendingInvoiceNumber ?? billing.amendingInvoiceId.slice(0, 8)}
+            </strong>
+            <span>Add/remove lines with normal billing · stock &amp; dues correct on save</span>
+          </div>
+          <label className="billing-amend-banner__reason">
+            Reason
+            <input
+              value={billing.amendRemark}
+              onChange={(e) => billing.setAmendRemark(e.target.value)}
+              placeholder="Why is this bill changing?"
+            />
+          </label>
+          <button type="button" className="btn btn--ghost" onClick={billing.cancelAmend}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className="shortcut-bar">
+          <span>F2 Search</span>
+          <span>F3 Customer</span>
+          <span>F4 Disc%</span>
+          <span>F6 Hold</span>
+          <span>F8 Pay</span>
+          <span>F12 Pay &amp; Print</span>
+          <span>+/− Qty</span>
+          <span>? Help</span>
+          <span className={`status-pill ${billing.isOnline ? 'online' : 'offline'}`}>
+            {billing.isOnline ? 'Online' : 'Offline'}
+          </span>
+        </div>
+      )}
 
       <section className="billing-toolbar">
         <div className="sale-type-group">
@@ -376,11 +398,17 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
             Invoice No
             <input
               readOnly
-              value={billing.draftInvoiceNumber ?? billing.nextInvoicePreview}
+              value={
+                billing.amendingInvoiceNumber ??
+                billing.draftInvoiceNumber ??
+                billing.nextInvoicePreview
+              }
               title={
-                billing.draftId
-                  ? 'Editing draft — number kept on complete'
-                  : 'DDMMYYYY + daily sequence (assigned at save)'
+                billing.amendingInvoiceId
+                  ? 'Amending completed invoice — number kept'
+                  : billing.draftId
+                    ? 'Editing draft — number kept on complete'
+                    : 'DDMMYYYY + daily sequence (assigned at save)'
               }
             />
           </label>
@@ -707,36 +735,54 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                 type="button"
                 className="btn btn--success"
                 disabled={billing.processing}
-                onClick={() => void billing.saveInvoice(InvoiceStatus.COMPLETED, { print: true })}
+                onClick={() =>
+                  void billing.saveInvoice(InvoiceStatus.COMPLETED, {
+                    print: !billing.amendingInvoiceId,
+                  })
+                }
               >
-                Pay &amp; Print
-                <small>F12</small>
+                {billing.amendingInvoiceId ? 'Save amendment' : 'Pay & Print'}
+                <small>{billing.amendingInvoiceId ? 'F8/F12' : 'F12'}</small>
               </button>
+              {!billing.amendingInvoiceId ? (
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  disabled={billing.processing}
+                  onClick={() => void billing.saveInvoice(InvoiceStatus.COMPLETED, { print: false })}
+                >
+                  Pay only
+                  <small>F8</small>
+                </button>
+              ) : null}
+            </div>
+            {!billing.amendingInvoiceId ? (
               <button
                 type="button"
-                className="btn btn--secondary"
+                className="btn btn--secondary btn--block"
                 disabled={billing.processing}
-                onClick={() => void billing.saveInvoice(InvoiceStatus.COMPLETED, { print: false })}
+                onClick={() => void billing.saveInvoice(InvoiceStatus.DRAFT)}
               >
-                Pay only
-                <small>F8</small>
+                {billing.draftId ? 'Update Draft' : 'Save as Draft'}
               </button>
-            </div>
-            <button
-              type="button"
-              className="btn btn--secondary btn--block"
-              disabled={billing.processing}
-              onClick={() => void billing.saveInvoice(InvoiceStatus.DRAFT)}
-            >
-              {billing.draftId ? 'Update Draft' : 'Save as Draft'}
-            </button>
+            ) : null}
             <button type="button" className="btn btn--ghost btn--block" onClick={billing.clearCart}>
-              {billing.draftId ? 'Close Draft / New Bill' : 'Clear Bill'}
+              {billing.amendingInvoiceId
+                ? 'Cancel amend'
+                : billing.draftId
+                  ? 'Close Draft / New Bill'
+                  : 'Clear Bill'}
             </button>
 
-            {billing.draftId && (
+            {billing.amendingInvoiceId ? (
+              <p className="last-invoice">
+                Amending {billing.amendingInvoiceNumber} — reason required before save
+              </p>
+            ) : null}
+
+            {billing.draftId && !billing.amendingInvoiceId ? (
               <p className="last-invoice">Editing draft {billing.draftInvoiceNumber}</p>
-            )}
+            ) : null}
 
             {billing.lastInvoice !== null && (
               <div className="last-invoice-row">

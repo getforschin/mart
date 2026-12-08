@@ -841,6 +841,77 @@ export class SyncService {
     return cashierId;
   }
 
+  /**
+   * POS seed lots may use different UUIDs than central for the same barcode/batch.
+   * Remap invoice lines to catalog rows central already owns before stock writes.
+   */
+  private async remapInvoiceItemsToCentralCatalog(
+    manager: EntityManager,
+    invoice: SyncOrderInvoiceDto,
+  ): Promise<void> {
+    const productRepo = manager.getRepository(Product);
+    const lotRepo = manager.getRepository(ProductLot);
+
+    for (const item of invoice.items) {
+      let product = await productRepo.findOne({
+        where: { id: item.productId, tenantId: invoice.tenantId },
+      });
+      if (!product) {
+        const barcode = String(item.barcode ?? '').trim();
+        if (barcode) {
+          product = await productRepo.findOne({
+            where: { tenantId: invoice.tenantId, baseBarcode: barcode },
+          });
+        }
+      }
+      if (!product) {
+        throw createAppError(
+          `Unknown product ${item.productId} on offline invoice — sync catalog/purchases first`,
+          409,
+          'PRODUCT_NOT_FOUND',
+          { productId: item.productId, invoiceId: invoice.id, barcode: item.barcode ?? null },
+        );
+      }
+
+      let lot = await lotRepo.findOne({ where: { id: item.lotId, productId: product.id } });
+      if (!lot) {
+        const batch = String(item.batchNumber ?? '').trim();
+        if (batch) {
+          lot = await lotRepo.findOne({
+            where: { productId: product.id, batchNumber: batch },
+          });
+        }
+      }
+      if (!lot) {
+        throw createAppError(
+          `Unknown lot ${item.lotId} on offline invoice — sync purchases/stock first`,
+          409,
+          'LOT_NOT_FOUND',
+          {
+            lotId: item.lotId,
+            productId: product.id,
+            invoiceId: invoice.id,
+            batchNumber: item.batchNumber ?? null,
+          },
+        );
+      }
+
+      if (item.productId !== product.id || item.lotId !== lot.id) {
+        logWarn('SyncService.remapInvoiceItemsToCentralCatalog', 'Remapped POS catalog ids', {
+          invoiceId: invoice.id,
+          fromProductId: item.productId,
+          toProductId: product.id,
+          fromLotId: item.lotId,
+          toLotId: lot.id,
+          barcode: item.barcode ?? null,
+          batchNumber: item.batchNumber ?? null,
+        });
+        item.productId = product.id;
+        item.lotId = lot.id;
+      }
+    }
+  }
+
   private async processInvoiceEvent(
     invoice: SyncOrderInvoiceDto,
     expectedTenantId: string,
@@ -867,6 +938,7 @@ export class SyncService {
       const dataSource = getDataSource();
       try {
         await dataSource.transaction(async (manager: EntityManager) => {
+          await this.remapInvoiceItemsToCentralCatalog(manager, invoice);
           // Claim sync id inside the same txn as stock writes to close races.
           await this.recordSyncEvent(
             manager,
@@ -935,6 +1007,7 @@ export class SyncService {
     const lotRepo = manager.getRepository(ProductLot);
     const stockRepo = manager.getRepository(LotInventoryStock);
 
+    // IDs should already be remapped in processInvoiceEvent; keep a hard check here.
     const product = await productRepo.findOne({ where: { id: item.productId, tenantId: invoice.tenantId } });
     if (!product) {
       throw createAppError(

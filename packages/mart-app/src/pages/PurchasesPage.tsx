@@ -127,11 +127,10 @@ export function PurchasesPage(): JSX.Element {
   };
 
   return (
-    <div className="mart-page">
-      <h2>Purchases</h2>
-      <p className="lead">
-        Multi-product supplier bills — existing or new SKUs. Pay now or keep due on supplier.
-      </p>
+    <div className="mart-page mart-page--fill">
+      <div className="mart-page-head">
+        <h2>Purchases</h2>
+      </div>
       {error ? <p className="mart-error">{error}</p> : null}
 
       <div className="mart-form mart-form--wide">

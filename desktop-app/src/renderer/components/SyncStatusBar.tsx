@@ -25,13 +25,16 @@ function humanize(raw: string): string {
     return 'Cloud login failed. Ask manager to check POS password / device key.';
   }
   if (lower.includes('timeout') || lower.includes('timed out')) {
-    return 'Server is slow. Bills are safe on this PC — try Sync Now later.';
+    return 'Server is slow. Bills are safe on this PC — sync will retry.';
+  }
+  if (lower.includes('unknown product') || lower.includes('unknown lot')) {
+    return 'A bill has a product the cloud does not recognize yet. Sync keeps retrying.';
   }
   if (lower.includes('pull')) {
-    return 'Could not download updates. Tap Sync Now. If it repeats, call support.';
+    return 'Could not download updates. Sync retries automatically — or tap Sync Now.';
   }
   if (lower.includes('push')) {
-    return 'Could not upload bills. Tap Sync Now. Bills stay on this PC.';
+    return 'Could not upload bills. Sync retries automatically. Bills stay on this PC.';
   }
   if (lower.includes('500') || lower.includes('internal')) {
     return 'Cloud server error. Billing still works offline.';

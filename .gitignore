@@ -30,12 +30,13 @@ Thumbs.db
 .claude/
 .cursor/
 
-# Electron
+# Electron build scratch (do not commit builder output tree)
 desktop-app/out/
 desktop-app/release/
 
-# Packaged Windows installers / portable zips (keep local only)
-releases/**/*.exe
+# Staged Windows packs under releases/windows/ ARE tracked for GitHub:
+#   Setup.exe, portable .exe, Installation-Guide.pdf, README, latest.yml, manifest.json
+# Keep large zip bundles local only.
 releases/**/*.zip
 
 # Coverage / misc

@@ -1,0 +1,8 @@
+version: 1.4.0
+files:
+  - url: CNP-Mart-POS-v1.4.0-Setup.exe
+    sha512: eWLGhGeEuK7Q/pmlz8qK2SXqfz8XbkgomsvShbcNWZDZu01h5kvcocOaYUHbcvMPFb1BXe2tXkzCL5nuQII1nQ==
+    size: 84210933
+path: CNP-Mart-POS-v1.4.0-Setup.exe
+sha512: eWLGhGeEuK7Q/pmlz8qK2SXqfz8XbkgomsvShbcNWZDZu01h5kvcocOaYUHbcvMPFb1BXe2tXkzCL5nuQII1nQ==
+releaseDate: '2026-12-08T12:13:02.868Z'

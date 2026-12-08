@@ -19,6 +19,29 @@
 
 After this, updates download in the background. Cashiers see a banner; **Restart & update** only when no bill is open (or on normal quit).
 
+## Build machine prerequisite (Linux → Windows Setup.exe)
+
+NSIS needs **Wine including 32-bit** on Linux:
+
+```bash
+sudo dpkg --add-architecture i386
+sudo apt-get update
+sudo apt-get install -y wine wine64 wine32:i386
+# If wine64 is missing after install:
+sudo ln -sf /usr/bin/wine /usr/bin/wine64
+wine --version
+```
+
+The pack script builds under `/tmp/cnp-mart-pos-winbuild` (no spaces). That avoids Wine
+breaking on paths like `Documents/SELF MADE/...`.
+
+If Wine still fails (`kernel32.dll` / exit 53), reset the dedicated prefix and rebuild:
+
+```bash
+rm -rf ~/.wine-cnp-mart-pos ~/.wine
+npm run pos:release:win:pack
+```
+
 ## Release checklist
 
 1. Bump `desktop-app/package.json` `version` and `desktop-app/src/shared/app-meta.ts` together.

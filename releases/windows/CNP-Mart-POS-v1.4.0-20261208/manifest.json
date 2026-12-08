@@ -1,0 +1,37 @@
+{
+  "version": "1.4.0",
+  "buildDate": "2026-12-08",
+  "productName": "CNP Mart POS",
+  "changelog": [
+    "NSIS Setup installer with automatic OTA updates (`electron-updater`)",
+    "Admin portal Downloads page (Setup, portable, PDF, README)",
+    "In-app update banner that never interrupts an open bill",
+    "Public release feed at `/pos-releases` + `/api/v1/pos/releases/latest`"
+  ],
+  "comingSoon": [
+    "Windows Authenticode code signing (SmartScreen trust)",
+    "Staged rollouts / mandatory security updates",
+    "Linux AppImage auto-update for warehouse PCs"
+  ],
+  "minSupportedVersion": "1.3.0",
+  "mandatory": false,
+  "downloads": {
+    "setupExe": "CNP-Mart-POS-v1.4.0-Setup.exe",
+    "portableExe": "CNP-Mart-POS-v1.4.0-Windows-x64.exe",
+    "pdfGuide": "CNP-Mart-POS-Installation-Guide-v1.4.0.pdf",
+    "readme": "README.txt",
+    "latestYml": "latest.yml"
+  },
+  "history": [
+    {
+      "version": "1.3.0",
+      "buildDate": "2026-12-07",
+      "changelog": [
+        "Offline-first billing and sync for store counters",
+        "Support log export from login and status bar",
+        "Windows portable package for USB / Drive install"
+      ]
+    }
+  ],
+  "publishedAt": "2026-12-08T12:13:03.576Z"
+}

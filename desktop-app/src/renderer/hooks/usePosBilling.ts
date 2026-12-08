@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { computeChangeDue, recalcLineNet, round2 } from '../../shared/billing-math';
+import {
+  computeChangeDue,
+  discountPercentFromMrpSale,
+  recalcLineNet,
+  round2,
+} from '../../shared/billing-math';
 import {
   BarcodeResolutionResult,
   CartLineItem,
@@ -40,7 +45,6 @@ export function usePosBilling(session: PosSession) {
   const [customerMobile, setCustomerMobile] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customer, setCustomer] = useState<PosCustomer | null>(null);
-  const [billDiscountPercent, setBillDiscountPercent] = useState(0);
   const [amountTendered, setAmountTendered] = useState(0);
   const [returnOfInvoiceId, setReturnOfInvoiceId] = useState<string | null>(null);
   const [paymentChannel, setPaymentChannel] = useState<PaymentChannel>(PaymentChannel.CASH);
@@ -83,11 +87,13 @@ export function usePosBilling(session: PosSession) {
 
   const totals = useMemo(() => {
     const totalMrp = cartItems.reduce((sum, item) => sum + item.mrp * item.quantity, 0);
-    const totalSale = cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-    const lineDiscount = cartItems.reduce((sum, item) => sum + item.discountAmount, 0);
-    const billDiscount = round2((totalSale * billDiscountPercent) / 100);
-    const discountAmount = round2(lineDiscount + billDiscount);
-    const netBeforeRound = round2(Math.max(totalSale - discountAmount, 0));
+    const discountAmount = round2(
+      cartItems.reduce((sum, item) => sum + item.discountAmount, 0),
+    );
+    const discountPercent =
+      totalMrp > 0 ? round2((discountAmount / totalMrp) * 100) : 0;
+    const totalSale = round2(Math.max(totalMrp - discountAmount, 0));
+    const netBeforeRound = totalSale;
     const rounded = Math.round(netBeforeRound);
     const roundOff = round2(rounded - netBeforeRound);
     const netPay = round2(rounded);
@@ -95,17 +101,20 @@ export function usePosBilling(session: PosSession) {
 
     return {
       totalMrp: round2(totalMrp),
-      totalSale: round2(totalSale),
+      totalSale,
       discountAmount,
+      discountPercent,
       roundOff,
       netPay,
       changeDue,
     };
-  }, [cartItems, billDiscountPercent, amountTendered]);
+  }, [cartItems, amountTendered]);
 
   const buildLineItem = useCallback(
     (lot: LocalProductLot, resolution: BarcodeResolutionResult, barcode: string): CartLineItem => {
-      const unitPrice = lot.saleRate || lot.mrp;
+      const mrp = lot.mrp;
+      const saleRate = lot.saleRate > 0 ? lot.saleRate : mrp;
+      const discountPercent = discountPercentFromMrpSale(mrp, saleRate);
       return recalcLine({
         lineId: uuidv4(),
         productId: resolution.productId,
@@ -125,12 +134,12 @@ export function usePosBilling(session: PosSession) {
         pieceQty: 1,
         quantity: 1,
         purchaseRate: lot.costPrice,
-        mrp: lot.mrp,
-        unitPrice,
-        discountPercent: 0,
+        mrp,
+        unitPrice: mrp,
+        discountPercent,
         discountAmount: 0,
         calculatedTax: 0,
-        netAmount: unitPrice,
+        netAmount: mrp,
         expiryDate: lot.expiryDate,
       });
     },
@@ -260,7 +269,6 @@ export function usePosBilling(session: PosSession) {
     setCustomer(null);
     setCustomerMobile('');
     setCustomerName('');
-    setBillDiscountPercent(0);
     setAmountTendered(0);
     setReturnOfInvoiceId(null);
     setDraftId(null);
@@ -323,7 +331,6 @@ export function usePosBilling(session: PosSession) {
             }
           : null,
       );
-      setBillDiscountPercent(invoice.billDiscountPercent || 0);
       setAmountTendered(invoice.amountTendered || 0);
       setReturnOfInvoiceId(invoice.returnOfInvoiceId);
       setSelectedLineId(invoice.items[0]?.lineId ?? null);
@@ -380,7 +387,7 @@ export function usePosBilling(session: PosSession) {
           customer: customerPayload,
           customerMobile,
           employeeName: session.user.displayName,
-          billDiscountPercent,
+          billDiscountPercent: 0,
           billDiscountAmount: 0,
           roundOff: totals.roundOff,
           amountTendered:
@@ -426,7 +433,6 @@ export function usePosBilling(session: PosSession) {
       customerMobile,
       customerName,
       session.user.displayName,
-      billDiscountPercent,
       amountTendered,
       returnOfInvoiceId,
       totals.roundOff,
@@ -464,8 +470,6 @@ export function usePosBilling(session: PosSession) {
     lookupCustomer,
     searchCustomers,
     deleteDraft,
-    billDiscountPercent,
-    setBillDiscountPercent,
     amountTendered,
     setAmountTendered,
     returnOfInvoiceId,

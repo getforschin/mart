@@ -271,6 +271,7 @@ export function createOfflinePort(): DataPort {
         sku: r.productSku,
         batchNumber: r.batchNumber,
         mrp: r.mrp,
+        saleRate: r.saleRate || r.mrp,
         costPrice: r.costPrice,
         quantityOnHand: r.quantityOnHand,
         lotBarcode: r.lotBarcode,

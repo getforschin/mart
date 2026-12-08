@@ -32,6 +32,14 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+function discountPercentFromMrpSale(mrp: number, saleRate: number): number {
+  const base = Number(mrp) || 0;
+  if (base <= 0) return 0;
+  const sale = Number(saleRate) || 0;
+  if (sale <= 0 || sale >= base) return 0;
+  return round2(Math.max(0, Math.min(100, ((base - sale) / base) * 100)));
+}
+
 function recalc(line: CartLine): CartLine {
   const qty = Math.max(1, Math.floor(line.quantity) || 1);
   const lineSale = round2(line.unitPrice * qty);
@@ -68,7 +76,6 @@ export function BillingPage(): JSX.Element {
   const [saleType, setSaleType] = useState<SaleType>('CASH_SALE');
   const [paymentChannel, setPaymentChannel] = useState<PayChannel>('CASH');
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [billDiscountPercent, setBillDiscountPercent] = useState(0);
   const [redeemAmount, setRedeemAmount] = useState(0);
   const [couponCode, setCouponCode] = useState('');
 
@@ -99,20 +106,21 @@ export function BillingPage(): JSX.Element {
 
   const totals = useMemo(() => {
     const totalMrp = cart.reduce((s, i) => s + i.mrp * i.quantity, 0);
-    const totalSale = cart.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
     const lineDiscount = cart.reduce((s, i) => s + i.discountAmount, 0);
-    const billDiscount = round2((totalSale * billDiscountPercent) / 100);
-    const discountAmount = round2(lineDiscount + billDiscount + redeemAmount);
-    const netBeforeRound = round2(Math.max(totalSale - discountAmount, 0));
+    const discountAmount = round2(lineDiscount + redeemAmount);
+    const discountPercent = totalMrp > 0 ? round2((discountAmount / totalMrp) * 100) : 0;
+    const totalSale = round2(Math.max(totalMrp - discountAmount, 0));
+    const netBeforeRound = totalSale;
     const rounded = Math.round(netBeforeRound);
     return {
       totalMrp: round2(totalMrp),
-      totalSale: round2(totalSale),
+      totalSale,
       discountAmount,
+      discountPercent,
       roundOff: round2(rounded - netBeforeRound),
       netPay: round2(rounded),
     };
-  }, [cart, billDiscountPercent, redeemAmount]);
+  }, [cart, redeemAmount]);
 
   const updateQty = (lineId: string, quantity: number): void => {
     setCart((c) => c.map((x) => (x.lineId === lineId ? recalc({ ...x, quantity }) : x)));
@@ -131,7 +139,9 @@ export function BillingPage(): JSX.Element {
     lot: MartBarcodeLot,
     barcode: string,
   ): void => {
-    const unitPrice = lot.saleRate || lot.mrp;
+    const mrp = lot.mrp;
+    const saleRate = lot.saleRate && lot.saleRate > 0 ? lot.saleRate : mrp;
+    const discountPercent = discountPercentFromMrpSale(mrp, saleRate);
     setCart((prev) => {
       const existing = prev.find((l) => l.lotId === lot.id);
       if (existing) {
@@ -152,11 +162,11 @@ export function BillingPage(): JSX.Element {
           size: lot.size ?? '',
           batchNumber: lot.batchNumber,
           quantity: 1,
-          mrp: lot.mrp,
-          unitPrice,
-          discountPercent: 0,
+          mrp,
+          unitPrice: mrp,
+          discountPercent,
           discountAmount: 0,
-          netAmount: unitPrice,
+          netAmount: mrp,
         }),
       ];
     });
@@ -253,7 +263,7 @@ export function BillingPage(): JSX.Element {
           batchNumber: l.batchNumber,
           costPrice: l.costPrice,
           mrp: l.mrp,
-          saleRate: l.mrp,
+          saleRate: l.saleRate > 0 ? l.saleRate : l.mrp,
           manufactureDate: '',
           expiryDate: l.expiryDate,
           lotBarcode: l.lotBarcode,
@@ -344,7 +354,6 @@ export function BillingPage(): JSX.Element {
 
   const clearBill = (): void => {
     setCart([]);
-    setBillDiscountPercent(0);
     setRedeemAmount(0);
     setCouponCode('');
     setMessage(null);
@@ -389,7 +398,6 @@ export function BillingPage(): JSX.Element {
         `Saved ${sale.invoiceNumber ?? sale.id.slice(0, 8)} · ₹${Number(sale.finalPayable).toFixed(2)}`,
       );
       setCart([]);
-      setBillDiscountPercent(0);
       setRedeemAmount(0);
       setCouponCode('');
       scanRef.current?.focus();
@@ -500,16 +508,6 @@ export function BillingPage(): JSX.Element {
         <input value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder="Coupon code" />
       </label>
       <label>
-        Bill Discount %
-        <input
-          type="number"
-          min={0}
-          max={100}
-          value={billDiscountPercent}
-          onChange={(e) => setBillDiscountPercent(Number(e.target.value))}
-        />
-      </label>
-      <label>
         Redeem Amount
         <input
           type="number"
@@ -525,12 +523,16 @@ export function BillingPage(): JSX.Element {
           <dd>₹{totals.totalMrp.toFixed(2)}</dd>
         </div>
         <div>
-          <dt>Total Sale</dt>
-          <dd>₹{totals.totalSale.toFixed(2)}</dd>
-        </div>
-        <div>
           <dt>Discount</dt>
           <dd>₹{totals.discountAmount.toFixed(2)}</dd>
+        </div>
+        <div>
+          <dt>Discount %</dt>
+          <dd>{totals.discountPercent.toFixed(2)}%</dd>
+        </div>
+        <div>
+          <dt>Total Sale</dt>
+          <dd>₹{totals.totalSale.toFixed(2)}</dd>
         </div>
         <div>
           <dt>Round Off</dt>
@@ -716,7 +718,7 @@ export function BillingPage(): JSX.Element {
                         />
                       </td>
                       <td>₹{line.mrp.toFixed(2)}</td>
-                      <td>₹{line.unitPrice.toFixed(2)}</td>
+                      <td>₹{(line.quantity > 0 ? line.netAmount / line.quantity : line.mrp).toFixed(2)}</td>
                       <td>
                         <input
                           className="pos-reg__qty"

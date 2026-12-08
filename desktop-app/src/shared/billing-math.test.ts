@@ -2,12 +2,19 @@ import { describe, expect, it } from 'vitest';
 import {
   computeChangeDue,
   computeInvoiceTotals,
+  discountPercentFromMrpSale,
   lineDiscountAmount,
   recalcLineNet,
   stockDeltaForSaleType,
 } from './billing-math';
 
 describe('billing-math', () => {
+  it('prefills discount percent from MRP vs sale gap', () => {
+    expect(discountPercentFromMrpSale(100, 89)).toBe(11);
+    expect(discountPercentFromMrpSale(100, 100)).toBe(0);
+    expect(discountPercentFromMrpSale(0, 10)).toBe(0);
+  });
+
   it('computes line discount from percent', () => {
     expect(lineDiscountAmount(100, 2, 10)).toBe(20);
   });

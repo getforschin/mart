@@ -54,6 +54,7 @@ export interface ProductLotResponseDto {
   batchNumber: string;
   costPrice: number;
   mrp: number;
+  saleRate: number;
   manufactureDate: string;
   expiryDate: string;
   lotBarcode: string;

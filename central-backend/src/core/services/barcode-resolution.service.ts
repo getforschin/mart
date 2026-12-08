@@ -88,7 +88,12 @@ export class BarcodeResolutionService {
       where: { lotId: lot.id, facilityId },
     });
 
-    const lotDto = this.mapLotToDto(lot, stockRecord?.quantityOnHand ?? 0, stockRecord?.aisleShelfLocation ?? null);
+    const lotDto = this.mapLotToDto(
+      lot,
+      stockRecord?.quantityOnHand ?? 0,
+      stockRecord?.aisleShelfLocation ?? null,
+      Number(lot.product.saleRate) > 0 ? Number(lot.product.saleRate) : Number(lot.mrp),
+    );
 
     logInfo('BarcodeResolutionService.resolveCompositeLotBarcode', 'Direct composite lot resolved', {
       lotId: lot.id,
@@ -127,7 +132,8 @@ export class BarcodeResolutionService {
       );
     }
 
-    const candidateLots = await this.fetchActiveLotsForProduct(product.id, facilityId);
+    const saleRate = Number(product.saleRate) > 0 ? Number(product.saleRate) : undefined;
+    const candidateLots = await this.fetchActiveLotsForProduct(product.id, facilityId, saleRate);
 
     if (candidateLots.length === 0) {
       throw createAppError(
@@ -190,7 +196,8 @@ export class BarcodeResolutionService {
       throw createAppError(`No product found for barcode ${barcode}`, 404, 'PRODUCT_NOT_FOUND', { barcode });
     }
 
-    const candidateLots = await this.fetchActiveLotsForProduct(product.id, facilityId);
+    const saleRate = Number(product.saleRate) > 0 ? Number(product.saleRate) : undefined;
+    const candidateLots = await this.fetchActiveLotsForProduct(product.id, facilityId, saleRate);
     const sortedByFifo = [...candidateLots].sort(
       (a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime(),
     );
@@ -209,6 +216,7 @@ export class BarcodeResolutionService {
   private async fetchActiveLotsForProduct(
     productId: string,
     facilityId: string,
+    saleRate?: number,
   ): Promise<ProductLotResponseDto[]> {
     const dataSource = getDataSource();
 
@@ -231,7 +239,14 @@ export class BarcodeResolutionService {
       const stock = await dataSource.getRepository(LotInventoryStock).findOne({
         where: { lotId: lot.id, facilityId },
       });
-      result.push(this.mapLotToDto(lot, stock?.quantityOnHand ?? 0, stock?.aisleShelfLocation ?? null));
+      result.push(
+        this.mapLotToDto(
+          lot,
+          stock?.quantityOnHand ?? 0,
+          stock?.aisleShelfLocation ?? null,
+          saleRate,
+        ),
+      );
     }
 
     return result;
@@ -241,13 +256,17 @@ export class BarcodeResolutionService {
     lot: ProductLot,
     quantityOnHand: number,
     aisleShelfLocation: string | null,
+    saleRate?: number,
   ): ProductLotResponseDto {
+    const mrp = Number(lot.mrp);
+    const resolvedSale = saleRate != null && saleRate > 0 ? saleRate : mrp;
     return {
       id: lot.id,
       productId: lot.productId,
       batchNumber: lot.batchNumber,
       costPrice: Number(lot.costPrice),
-      mrp: Number(lot.mrp),
+      mrp,
+      saleRate: resolvedSale,
       manufactureDate: lot.manufactureDate.toISOString(),
       expiryDate: lot.expiryDate.toISOString(),
       lotBarcode: lot.lotBarcode,

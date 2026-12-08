@@ -46,6 +46,12 @@
     "prod:logs": "docker compose -f docker-compose.prod.yml --env-file .env.production logs -f",
     "prod:ps": "docker compose -f docker-compose.prod.yml --env-file .env.production ps",
     "test": "npm run test --prefix central-backend && npm run test --prefix desktop-app",
-    "smoke:api": "bash scripts/smoke-api.sh"
+    "smoke:api": "bash scripts/smoke-api.sh",
+    "migrate:validate": "python3 scripts/migration/validate-exports.py",
+    "migrate:dry-run": "bash scripts/migration/dry-run.sh",
+    "migrate:accept": "bash scripts/migration/run-acceptance.sh",
+    "migrate:parallel-check": "bash scripts/migration/parallel-check.sh",
+    "migrate:cutover": "bash scripts/migration/cutover.sh",
+    "migrate:stabilize-check": "bash scripts/migration/stabilize-check.sh"
   }
 }

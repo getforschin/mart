@@ -1266,6 +1266,7 @@ const models: TsoaRoute.Models = {
             "batchNumber": {"dataType":"string","required":true},
             "costPrice": {"dataType":"double","required":true},
             "mrp": {"dataType":"double","required":true},
+            "saleRate": {"dataType":"double","required":true},
             "manufactureDate": {"dataType":"string","required":true},
             "expiryDate": {"dataType":"string","required":true},
             "lotBarcode": {"dataType":"string","required":true},

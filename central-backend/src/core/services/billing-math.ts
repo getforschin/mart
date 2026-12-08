@@ -30,6 +30,15 @@ export interface BillingTotals {
   finalPayable: number;
 }
 
+/** Prefill Disc % from catalog MRP vs sale price gap. */
+export function discountPercentFromMrpSale(mrp: number, saleRate: number): number {
+  const base = Number(mrp) || 0;
+  if (base <= 0) return 0;
+  const sale = Number(saleRate) || 0;
+  if (sale <= 0 || sale >= base) return 0;
+  return round2(Math.max(0, Math.min(100, ((base - sale) / base) * 100)));
+}
+
 export function lineDiscountAmount(unitPrice: number, quantity: number, discountPercent: number): number {
   const lineSale = round2(unitPrice * quantity);
   return round2((lineSale * Math.max(0, Math.min(100, discountPercent || 0))) / 100);

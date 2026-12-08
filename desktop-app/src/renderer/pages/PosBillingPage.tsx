@@ -584,7 +584,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                         />
                       </td>
                       <td>₹{item.mrp.toFixed(2)}</td>
-                      <td>₹{item.unitPrice.toFixed(2)}</td>
+                      <td>₹{(item.quantity > 0 ? item.netAmount / item.quantity : item.mrp).toFixed(2)}</td>
                       <td>
                         <input
                           className="qty-input"
@@ -624,16 +624,6 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
 
         <aside className="billing-right">
           <div className="summary-card">
-            <label>
-              Bill Discount %
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={billDiscountPercentSafe(billing.billDiscountPercent)}
-                onChange={(e) => billing.setBillDiscountPercent(Number(e.target.value))}
-              />
-            </label>
             {billing.saleType === SaleType.RETURN ? (
               <label>
                 Original Invoice ID
@@ -651,12 +641,16 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                 <dd>₹{billing.totals.totalMrp.toFixed(2)}</dd>
               </div>
               <div>
-                <dt>Total Sale</dt>
-                <dd>₹{billing.totals.totalSale.toFixed(2)}</dd>
-              </div>
-              <div>
                 <dt>Discount</dt>
                 <dd>₹{billing.totals.discountAmount.toFixed(2)}</dd>
+              </div>
+              <div>
+                <dt>Discount %</dt>
+                <dd>{billing.totals.discountPercent.toFixed(2)}%</dd>
+              </div>
+              <div>
+                <dt>Total Sale</dt>
+                <dd>₹{billing.totals.totalSale.toFixed(2)}</dd>
               </div>
               <div>
                 <dt>Round Off</dt>
@@ -791,10 +785,6 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
       )}
     </div>
   );
-}
-
-function billDiscountPercentSafe(value: number): number {
-  return Number.isFinite(value) ? value : 0;
 }
 
 function looksLikeBarcode(value: string): boolean {

@@ -238,7 +238,7 @@ export class SyncService {
           batchNumber: lot.batchNumber,
           costPrice: num(lot.costPrice),
           mrp: num(lot.mrp),
-          saleRate: num(lot.mrp),
+          saleRate: num(product.saleRate) > 0 ? num(product.saleRate) : num(lot.mrp),
           manufactureDate: lot.manufactureDate instanceof Date ? lot.manufactureDate.toISOString() : String(lot.manufactureDate),
           expiryDate: lot.expiryDate instanceof Date ? lot.expiryDate.toISOString() : String(lot.expiryDate),
           lotBarcode: lot.lotBarcode,

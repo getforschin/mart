@@ -94,6 +94,7 @@ export interface MartStockRow {
   sku: string;
   batchNumber: string;
   mrp: number;
+  saleRate: number;
   costPrice: number;
   quantityOnHand: number;
   lotBarcode: string;

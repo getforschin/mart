@@ -923,6 +923,7 @@ export class ErpService {
       lotId: s.lot.id,
       batchNumber: s.lot.batchNumber,
       mrp: num(s.lot.mrp),
+      saleRate: num(s.lot.product.saleRate) > 0 ? num(s.lot.product.saleRate) : num(s.lot.mrp),
       costPrice: num(s.lot.costPrice),
       expiryDate: s.lot.expiryDate,
       lotBarcode: s.lot.lotBarcode,

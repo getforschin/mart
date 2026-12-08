@@ -52,6 +52,8 @@ function sampleInvoice(): LocalOrderInvoice {
     changeDue: 0,
     returnOfInvoiceId: null,
     isSynced: 0,
+    amendVersion: 0,
+    syncClientEventId: null,
     createdAt: '2026-05-01T10:00:00.000Z',
     items: [
       {

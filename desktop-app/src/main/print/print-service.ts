@@ -645,6 +645,8 @@ function buildSampleInvoice(config: PosConfig): LocalOrderInvoice {
     changeDue: 1,
     returnOfInvoiceId: null,
     isSynced: 1,
+    amendVersion: 0,
+    syncClientEventId: null,
     createdAt: now,
     items: [
       {

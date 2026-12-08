@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useMemo, useState } from 'react';
 import { AppShell, MartAppProvider, createOnlinePort } from '@mart/app';
 import '@mart/app/styles.css';
+import { DownloadsPage } from './pages/DownloadsPage';
 import './styles/global.css';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
@@ -13,6 +14,8 @@ interface AuthSession {
   role: string;
   tenantId: string;
 }
+
+type AdminView = 'app' | 'downloads';
 
 function readStoredSession(): AuthSession | null {
   const token = localStorage.getItem('mart_token');
@@ -31,6 +34,7 @@ export default function App(): JSX.Element {
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
+  const [view, setView] = useState<AdminView>('app');
 
   const logout = useCallback(() => {
     localStorage.removeItem('mart_token');
@@ -38,6 +42,7 @@ export default function App(): JSX.Element {
     localStorage.removeItem('mart_role');
     localStorage.removeItem('mart_tenant_id');
     setSession(null);
+    setView('app');
   }, []);
 
   const onLogin = async (event: FormEvent): Promise<void> => {
@@ -128,10 +133,26 @@ export default function App(): JSX.Element {
   return (
     <MartAppProvider port={port}>
       <div className="admin-shell-wrap">
-        <button type="button" className="admin-logout" onClick={logout}>
-          Sign out
-        </button>
-        <AppShell brand="Mart Admin" initialModule="billing" />
+        <div className="admin-top-actions">
+          <button
+            type="button"
+            className={`admin-nav-btn${view === 'downloads' ? ' admin-nav-btn--active' : ''}`}
+            onClick={() => setView('downloads')}
+          >
+            POS Downloads
+          </button>
+          <button
+            type="button"
+            className={`admin-nav-btn${view === 'app' ? ' admin-nav-btn--active' : ''}`}
+            onClick={() => setView('app')}
+          >
+            Admin app
+          </button>
+          <button type="button" className="admin-logout" onClick={logout}>
+            Sign out
+          </button>
+        </div>
+        {view === 'downloads' ? <DownloadsPage /> : <AppShell brand="Mart Admin" initialModule="billing" />}
       </div>
     </MartAppProvider>
   );

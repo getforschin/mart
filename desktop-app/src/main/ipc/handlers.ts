@@ -9,6 +9,11 @@ import {
 import { syncDaemon } from '../sync/sync-daemon';
 import { getAppMeta } from '../../shared/app-meta';
 import {
+  checkForPosUpdates,
+  getUpdateStatus,
+  quitAndInstallUpdate,
+} from '../updates/auto-update';
+import {
   AppMetaInfo,
   BarcodeResolutionResult,
   CreateInvoicePayload,
@@ -24,6 +29,7 @@ import {
   PosCustomer,
   PosFacility,
   PosSession,
+  PosUpdateStatus,
   ProductSearchHit,
   SalesReportSummary,
 } from '../../shared/types';
@@ -33,6 +39,7 @@ const QUIET_IPC_OK = new Set([
   'pos:getSession',
   'pos:getConfig',
   'pos:getAppMeta',
+  'pos:getUpdateStatus',
   'pos:getPendingSyncCounts',
   'pos:getSyncMeta',
   'pos:listInventory',
@@ -91,6 +98,21 @@ function wrapHandler<TArgs extends unknown[], TResult>(
 
 export function registerIpcHandlers(): void {
   ipcMain.handle('pos:getAppMeta', wrapHandler('pos:getAppMeta', (): AppMetaInfo => getAppMeta()));
+
+  ipcMain.handle(
+    'pos:getUpdateStatus',
+    wrapHandler('pos:getUpdateStatus', (): PosUpdateStatus => getUpdateStatus()),
+  );
+  ipcMain.handle(
+    'pos:checkForUpdates',
+    wrapHandler('pos:checkForUpdates', (): Promise<PosUpdateStatus> => checkForPosUpdates(true)),
+  );
+  ipcMain.handle(
+    'pos:quitAndInstallUpdate',
+    wrapHandler('pos:quitAndInstallUpdate', (): { ok: boolean; reason?: string } =>
+      quitAndInstallUpdate(),
+    ),
+  );
 
   ipcMain.handle('pos:getConfig', wrapHandler('pos:getConfig', (): PosConfig => posDatabaseService.getConfig()));
 

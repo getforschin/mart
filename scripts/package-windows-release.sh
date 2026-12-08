@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Build Windows portable POS (with Win32 native module) and stage a shareable folder + PDF.
+# Build Windows NSIS + portable POS and stage a shareable folder + PDF + OTA manifest.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DESKTOP="$ROOT/desktop-app"
+CHANGELOG_FILE="$ROOT/releases/CHANGELOG.md"
 
 if command -v nvm >/dev/null 2>&1 || [ -s "$HOME/.nvm/nvm.sh" ]; then
   # shellcheck disable=SC1090
@@ -28,7 +29,10 @@ BUILD_DATE="$(node -e "
 STAMP="${BUILD_DATE//-/}"
 FOLDER_NAME="CNP-Mart-POS-v${VERSION}-${STAMP}"
 OUT_DIR="$ROOT/releases/windows/$FOLDER_NAME"
-EXE_NAME="CNP-Mart-POS-v${VERSION}-Windows-x64.exe"
+PORTABLE_NAME="CNP-Mart-POS-v${VERSION}-Windows-x64.exe"
+SETUP_NAME="CNP-Mart-POS-v${VERSION}-Setup.exe"
+PDF_NAME="CNP-Mart-POS-Installation-Guide-v${VERSION}.pdf"
+API_BASE="${PUBLIC_API_BASE_URL:-https://mart-production-cdeb28ec.up.railway.app}"
 
 echo "▶ Version $VERSION  Build date $BUILD_DATE"
 echo "▶ Output $OUT_DIR"
@@ -36,16 +40,25 @@ echo "▶ Output $OUT_DIR"
 cd "$DESKTOP"
 # Clean previous windows artifacts for this version so we never ship leftovers
 rm -rf release/dist/win-unpacked
-rm -f "release/dist/CNP-Mart-POS-v${VERSION}-Windows-x64.exe" \
+rm -f "release/dist/${PORTABLE_NAME}" \
+      "release/dist/${SETUP_NAME}" \
       "release/dist/CNP-Mart-POS-${VERSION}-Portable.exe" \
-      "release/dist/CNP-Mart-POS-${VERSION}-Setup.exe" 2>/dev/null || true
+      "release/dist/CNP-Mart-POS-${VERSION}-Setup.exe" \
+      "release/dist/latest.yml" \
+      "release/dist/"*.blockmap 2>/dev/null || true
 
-echo "▶ Building app + Windows native pack…"
+echo "▶ Building app + Windows NSIS + portable…"
 npm run pack:win
 
-EXE_SRC="release/dist/${EXE_NAME}"
-if [ ! -f "$EXE_SRC" ]; then
-  echo "Missing $EXE_SRC" >&2
+PORTABLE_SRC="release/dist/${PORTABLE_NAME}"
+SETUP_SRC="release/dist/${SETUP_NAME}"
+if [ ! -f "$PORTABLE_SRC" ]; then
+  echo "Missing $PORTABLE_SRC" >&2
+  ls -la release/dist || true
+  exit 1
+fi
+if [ ! -f "$SETUP_SRC" ]; then
+  echo "Missing $SETUP_SRC (NSIS Setup required for OTA)" >&2
   ls -la release/dist || true
   exit 1
 fi
@@ -68,7 +81,18 @@ fi
 
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
-cp -f "$EXE_SRC" "$OUT_DIR/$EXE_NAME"
+cp -f "$PORTABLE_SRC" "$OUT_DIR/$PORTABLE_NAME"
+cp -f "$SETUP_SRC" "$OUT_DIR/$SETUP_NAME"
+
+# OTA metadata from electron-builder
+if [ -f "release/dist/latest.yml" ]; then
+  cp -f "release/dist/latest.yml" "$OUT_DIR/latest.yml"
+fi
+shopt -s nullglob
+for bm in release/dist/*.blockmap; do
+  cp -f "$bm" "$OUT_DIR/"
+done
+shopt -u nullglob
 
 echo "▶ Writing VERSION.txt…"
 cat > "$OUT_DIR/VERSION.txt" <<EOF
@@ -76,28 +100,41 @@ Product: CNP Mart POS
 Version: $VERSION
 Build date: $BUILD_DATE
 Platform: Windows x64
-Server: https://mart-production-cdeb28ec.up.railway.app
+Server: $API_BASE
 Packaged: $(date -u +%Y-%m-%dT%H:%M:%SZ)
-File: $EXE_NAME
+Portable: $PORTABLE_NAME
+Setup (OTA): $SETUP_NAME
 EOF
 
 echo "▶ Generating installation guide PDF…"
 python3 "$ROOT/scripts/generate-pos-install-pdf.py" \
-  --out "$OUT_DIR/CNP-Mart-POS-Installation-Guide-v${VERSION}.pdf" \
+  --out "$OUT_DIR/$PDF_NAME" \
   --version "$VERSION" \
   --build-date "$BUILD_DATE" \
-  --exe-name "$EXE_NAME"
+  --exe-name "$SETUP_NAME"
 
+echo "▶ Writing README.txt…"
 cat > "$OUT_DIR/README.txt" <<EOF
 CNP Mart POS — Windows x64
 Version: $VERSION
 Build date: $BUILD_DATE
 
-SEND THIS WHOLE FOLDER TO THE MART PC.
+SEND THIS WHOLE FOLDER TO THE MART PC (or use Admin → Downloads).
 
-1. Open: CNP-Mart-POS-Installation-Guide-v${VERSION}.pdf
-2. Run:  $EXE_NAME
-3. Login: cashier / admin123   OR   manager / manager123
+RECOMMENDED (automatic updates)
+--------------------------------
+1. Open: $PDF_NAME
+2. Run:  $SETUP_NAME
+3. Keep the same store login (cashier / manager). Local bills stay on this PC
+   because the installer uses the same app id as the portable build.
+4. After Setup, the POS can update itself when a new version is published.
+
+EMERGENCY / USB (no auto-update)
+--------------------------------
+Run: $PORTABLE_NAME
+Portable builds do NOT receive OTA. Use Admin Downloads when a new version ships.
+
+Login: cashier / admin123   OR   manager / manager123
 
 On the login screen you MUST see:
   CNP Mart POS v${VERSION} · ${BUILD_DATE}
@@ -119,5 +156,18 @@ and system-info.json (OS / RAM / sync / printer settings — no passwords).
 Live logs also stay under: %APPDATA%\\mart-pos-terminal\\logs
 EOF
 
+echo "▶ Writing manifest.json…"
+node "$ROOT/scripts/write-pos-release-manifest.js" \
+  "$OUT_DIR" \
+  "$VERSION" \
+  "$BUILD_DATE" \
+  "$SETUP_NAME" \
+  "$PORTABLE_NAME" \
+  "$PDF_NAME" \
+  "$CHANGELOG_FILE"
+
 echo "✓ Release folder ready: $OUT_DIR"
 ls -lh "$OUT_DIR"
+echo
+echo "Next: publish to API volume with:"
+echo "  bash scripts/publish-pos-release.sh \"$OUT_DIR\""

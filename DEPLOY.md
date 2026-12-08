@@ -311,14 +311,15 @@ curl -H "X-Tenant-Id: 00000000-0000-0000-0000-000000000001" \
 
 ---
 
-## After cloud API works — Windows customers
+## After cloud API works — Windows POS releases + OTA
 
-1. Add `electron-builder` → produce `Mart-POS-Setup.exe`
-2. Bake or wizard-configure `POS_API_BASE_URL=https://api.yourdomain.com`
-3. Host the installer on your site / Drive / USB
-4. Add auto-update (`electron-updater`)
+See **[releases/POS_RELEASES.md](releases/POS_RELEASES.md)** for the full production checklist.
 
-That is a separate milestone from this cloud API deploy.
+1. Set API env: `POS_RELEASES_DIR` (Railway volume), `PUBLIC_API_BASE_URL`, `RELEASE_PUBLISH_SECRET`
+2. Bump POS version + changelog → `npm run pos:release:win:pack`
+3. Publish: `npm run pos:release:publish -- releases/windows/CNP-Mart-POS-v…`
+4. Stores: Admin → **POS Downloads** → run **Setup.exe** once (keeps local SQLite); later updates are OTA
+5. Portable EXE remains for USB/emergency (no OTA)
 
 ---
 
@@ -331,7 +332,8 @@ That is a separate milestone from this cloud API deploy.
 - [ ] Admin + Storefront load and call API  
 - [ ] `TYPEORM_SYNCHRONIZE=false` after first boot  
 - [ ] Backups for Postgres volume / managed DB  
-- [ ] (Later) Windows POS installer  
+- [ ] POS releases volume + Admin Downloads / OTA (`releases/POS_RELEASES.md`)  
+
 
 ---
 

@@ -47,6 +47,48 @@ async function bootstrap(): Promise<void> {
   app.use(express.urlencoded({ extended: true }));
   app.use(rateLimitMiddleware);
 
+  // POS release artifacts (electron-updater latest.yml + Setup/portable/PDF/README)
+  const { posReleaseService } = await import('./core/services/pos-release.service');
+  const releasesDir = posReleaseService.ensureReleasesDir();
+  app.use(
+    '/pos-releases',
+    express.static(releasesDir, {
+      fallthrough: true,
+      setHeaders: (res) => {
+        res.setHeader('Cache-Control', 'public, max-age=60');
+      },
+    }),
+  );
+  logInfo('Server', `POS releases static host at /pos-releases → ${releasesDir}`);
+
+  // Binary upload for release publish (Setup.exe, portable, yml, pdf, readme)
+  app.put(
+    '/api/v1/admin/releases/files/:filename',
+    express.raw({ type: '*/*', limit: '600mb' }),
+    (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const secretHeader =
+          (typeof req.headers['x-release-secret'] === 'string'
+            ? req.headers['x-release-secret']
+            : undefined) ??
+          (typeof req.headers['x-import-secret'] === 'string'
+            ? req.headers['x-import-secret']
+            : undefined);
+        posReleaseService.assertPublishSecret(secretHeader);
+        const filename = String(req.params.filename ?? '');
+        const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from([]);
+        if (body.length === 0) {
+          res.status(400).json({ message: 'Empty upload body' });
+          return;
+        }
+        const saved = posReleaseService.saveUploadedFile(filename, body);
+        res.status(200).json({ ok: true, filename: saved, bytes: body.length });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
   app.use((req: Request, res: Response, next: NextFunction) => {
     const start = Date.now();
     res.on('finish', () => {

@@ -18,6 +18,8 @@ import { ReportController } from './../controllers/ReportController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { PurchaseController } from './../controllers/PurchaseController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+import { PosReleaseController } from './../controllers/PosReleaseController';
+// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { PartyController } from './../controllers/PartyController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { HealthController } from './../controllers/HealthController';
@@ -35,6 +37,8 @@ import { BarcodeController } from './../controllers/BarcodeController';
 import { AuthController } from './../controllers/AuthController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { AnalyticsController } from './../controllers/AnalyticsController';
+// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+import { AdminReleaseController } from './../controllers/AdminReleaseController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { AdminImportController } from './../controllers/AdminImportController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
@@ -1012,6 +1016,48 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PosReleaseDownloads": {
+        "dataType": "refObject",
+        "properties": {
+            "setupExe": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "portableExe": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "pdfGuide": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "readme": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "latestYml": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PosReleaseHistoryEntry": {
+        "dataType": "refObject",
+        "properties": {
+            "version": {"dataType":"string","required":true},
+            "buildDate": {"dataType":"string","required":true},
+            "changelog": {"dataType":"array","array":{"dataType":"string"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PosReleaseLatestResponse": {
+        "dataType": "refObject",
+        "properties": {
+            "version": {"dataType":"string","required":true},
+            "buildDate": {"dataType":"string","required":true},
+            "productName": {"dataType":"string","required":true},
+            "changelog": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "comingSoon": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "minSupportedVersion": {"dataType":"string","required":true},
+            "mandatory": {"dataType":"boolean","required":true},
+            "downloads": {"ref":"PosReleaseDownloads","required":true},
+            "history": {"dataType":"array","array":{"dataType":"refObject","ref":"PosReleaseHistoryEntry"},"required":true},
+            "publishedAt": {"dataType":"string","required":true},
+            "baseUrl": {"dataType":"string","required":true},
+            "otaFeedUrl": {"dataType":"string","required":true},
+            "notes": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "Customer": {
         "dataType": "refObject",
         "properties": {
@@ -1358,6 +1404,59 @@ const models: TsoaRoute.Models = {
             "criticalAlerts": {"dataType":"array","array":{"dataType":"refObject","ref":"ExpiryAlertDto"},"required":true},
             "warningAlerts": {"dataType":"array","array":{"dataType":"refObject","ref":"ExpiryAlertDto"},"required":true},
             "generatedAt": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PosReleaseManifest": {
+        "dataType": "refObject",
+        "properties": {
+            "version": {"dataType":"string","required":true},
+            "buildDate": {"dataType":"string","required":true},
+            "productName": {"dataType":"string","required":true},
+            "changelog": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "comingSoon": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "minSupportedVersion": {"dataType":"string","required":true},
+            "mandatory": {"dataType":"boolean","required":true},
+            "downloads": {"ref":"PosReleaseDownloads","required":true},
+            "history": {"dataType":"array","array":{"dataType":"refObject","ref":"PosReleaseHistoryEntry"},"required":true},
+            "publishedAt": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PublishManifestResponse": {
+        "dataType": "refObject",
+        "properties": {
+            "ok": {"dataType":"enum","enums":[true],"required":true},
+            "manifest": {"ref":"PosReleaseManifest","required":true},
+            "files": {"dataType":"array","array":{"dataType":"string"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PublishManifestBody": {
+        "dataType": "refObject",
+        "properties": {
+            "version": {"dataType":"string","required":true},
+            "buildDate": {"dataType":"string","required":true},
+            "productName": {"dataType":"string"},
+            "changelog": {"dataType":"array","array":{"dataType":"string"}},
+            "comingSoon": {"dataType":"array","array":{"dataType":"string"}},
+            "minSupportedVersion": {"dataType":"string"},
+            "mandatory": {"dataType":"boolean"},
+            "downloads": {"dataType":"nestedObjectLiteral","nestedProperties":{"latestYml":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"readme":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"pdfGuide":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"portableExe":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"setupExe":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]}}},
+            "history": {"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"changelog":{"dataType":"array","array":{"dataType":"string"},"required":true},"buildDate":{"dataType":"string","required":true},"version":{"dataType":"string","required":true}}}},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ListReleaseFilesResponse": {
+        "dataType": "refObject",
+        "properties": {
+            "files": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "releasesDir": {"dataType":"string","required":true},
+            "manifest": {"ref":"PosReleaseManifest","required":true},
         },
         "additionalProperties": false,
     },
@@ -2283,6 +2382,36 @@ export function RegisterRoutes(app: Router) {
                 next,
                 validatedArgs,
                 successStatus: 201,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsPosReleaseController_getLatest: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/v1/pos/releases/latest',
+            ...(fetchMiddlewares<RequestHandler>(PosReleaseController)),
+            ...(fetchMiddlewares<RequestHandler>(PosReleaseController.prototype.getLatest)),
+
+            async function PosReleaseController_getLatest(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsPosReleaseController_getLatest, request, response });
+
+                const controller = new PosReleaseController();
+
+              await templateService.apiHandler({
+                methodName: 'getLatest',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 200,
               });
             } catch (err) {
                 return next(err);
@@ -3262,6 +3391,69 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'getExpiryDashboard',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 200,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsAdminReleaseController_publishManifest: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"PublishManifestBody"},
+                releaseSecret: {"in":"header","name":"x-release-secret","dataType":"string"},
+                importSecret: {"in":"header","name":"x-import-secret","dataType":"string"},
+        };
+        app.post('/api/v1/admin/releases/manifest',
+            ...(fetchMiddlewares<RequestHandler>(AdminReleaseController)),
+            ...(fetchMiddlewares<RequestHandler>(AdminReleaseController.prototype.publishManifest)),
+
+            async function AdminReleaseController_publishManifest(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsAdminReleaseController_publishManifest, request, response });
+
+                const controller = new AdminReleaseController();
+
+              await templateService.apiHandler({
+                methodName: 'publishManifest',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 200,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsAdminReleaseController_listFiles: Record<string, TsoaRoute.ParameterSchema> = {
+                releaseSecret: {"in":"header","name":"x-release-secret","dataType":"string"},
+                importSecret: {"in":"header","name":"x-import-secret","dataType":"string"},
+        };
+        app.get('/api/v1/admin/releases/files',
+            ...(fetchMiddlewares<RequestHandler>(AdminReleaseController)),
+            ...(fetchMiddlewares<RequestHandler>(AdminReleaseController.prototype.listFiles)),
+
+            async function AdminReleaseController_listFiles(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsAdminReleaseController_listFiles, request, response });
+
+                const controller = new AdminReleaseController();
+
+              await templateService.apiHandler({
+                methodName: 'listFiles',
                 controller,
                 response,
                 next,

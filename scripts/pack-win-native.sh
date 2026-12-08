@@ -51,12 +51,16 @@ if ! od -An -tx1 -N2 "$NODE_FILE" | grep -qi '4d 5a'; then
 fi
 echo "▶ PE MZ header OK (Windows binary)"
 
-echo "▶ Packaging Windows portable (npmRebuild=false)…"
+UPDATE_URL="${POS_UPDATE_BASE:-https://mart-production-cdeb28ec.up.railway.app}/pos-releases"
+echo "▶ Packaging Windows NSIS + portable (npmRebuild=false)…"
+echo "▶ OTA feed URL: $UPDATE_URL"
 CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder \
-  --win portable \
+  --win nsis portable \
   --x64 \
   -c.win.signAndEditExecutable=false \
-  -c.npmRebuild=false
+  -c.npmRebuild=false \
+  -c.publish[0].provider=generic \
+  -c.publish[0].url="$UPDATE_URL"
 
 # Verify what actually landed in the Windows package
 PACKED="release/dist/win-unpacked/resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/better_sqlite3.node"

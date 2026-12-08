@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppShell, MartAppProvider } from '@mart/app';
 import '@mart/app/styles.css';
 import { PosSession } from '../../shared/types';
+import { UpdateBanner } from './components/UpdateBanner';
 import { LoginPage } from './pages/LoginPage';
 import { PosBillingPage } from './pages/PosBillingPage';
 import { PrinterSettingsPage } from './pages/PrinterSettingsPage';
@@ -33,11 +34,17 @@ export default function App(): JSX.Element {
   }
 
   if (session === null) {
-    return <LoginPage onLoggedIn={setSession} />;
+    return (
+      <>
+        <UpdateBanner />
+        <LoginPage onLoggedIn={setSession} />
+      </>
+    );
   }
 
   return (
     <MartAppProvider port={port}>
+      <UpdateBanner />
       <AppShell
         brand="CNP Mart POS"
         onLogout={handleLogout}

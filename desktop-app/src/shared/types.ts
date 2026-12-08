@@ -347,6 +347,27 @@ export interface AppMetaInfo {
   label: string;
 }
 
+export type PosUpdateChannel = 'nsis' | 'portable' | 'unsupported';
+export type PosUpdateState =
+  | 'idle'
+  | 'checking'
+  | 'not-available'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error';
+
+export interface PosUpdateStatus {
+  channel: PosUpdateChannel;
+  state: PosUpdateState;
+  currentVersion: string;
+  availableVersion: string | null;
+  percent: number | null;
+  message: string | null;
+  downloadUrl: string | null;
+  mandatory: boolean;
+}
+
 export interface DiagnosticsStatus {
   logsDir: string;
   activeLogPath: string;
@@ -547,6 +568,10 @@ export interface PosApi {
     assign?: boolean;
   }) => Promise<{ barcode: string; productId: string | null; assignedLots: number }>;
   onSyncStatus: (callback: (event: SyncStatusEvent) => void) => () => void;
+  getUpdateStatus: () => Promise<PosUpdateStatus>;
+  checkForUpdates: () => Promise<PosUpdateStatus>;
+  quitAndInstallUpdate: () => Promise<{ ok: boolean; reason?: string }>;
+  onUpdateStatus: (callback: (event: PosUpdateStatus) => void) => () => void;
   /** Optional health probe — do not call on billing hot path */
   checkConnectivity: () => Promise<boolean>;
   /** Push local outbox + pull central changes now (background; does not block billing) */

@@ -14,6 +14,7 @@ import {
   PosCustomer,
   PosFacility,
   PosSession,
+  PosUpdateStatus,
   ProductSearchHit,
   SaleEditLogEntry,
   SalesReportSummary,
@@ -22,6 +23,17 @@ import {
 
 const posApi: PosApi = {
   getAppMeta: () => ipcRenderer.invoke('pos:getAppMeta'),
+  getUpdateStatus: (): Promise<PosUpdateStatus> => ipcRenderer.invoke('pos:getUpdateStatus'),
+  checkForUpdates: (): Promise<PosUpdateStatus> => ipcRenderer.invoke('pos:checkForUpdates'),
+  quitAndInstallUpdate: (): Promise<{ ok: boolean; reason?: string }> =>
+    ipcRenderer.invoke('pos:quitAndInstallUpdate'),
+  onUpdateStatus: (callback: (event: PosUpdateStatus) => void): (() => void) => {
+    const listener = (_ipcEvent: IpcRendererEvent, updateEvent: PosUpdateStatus): void => {
+      callback(updateEvent);
+    };
+    ipcRenderer.on('pos:update-status', listener);
+    return () => ipcRenderer.removeListener('pos:update-status', listener);
+  },
   getConfig: (): Promise<PosConfig> => ipcRenderer.invoke('pos:getConfig'),
   getFacilities: (): Promise<PosFacility[]> => ipcRenderer.invoke('pos:getFacilities'),
   login: (credentials: LoginRequest): Promise<PosSession> =>

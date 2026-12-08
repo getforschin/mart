@@ -10,6 +10,7 @@ import {
 } from './diagnostics';
 import { registerIpcHandlers } from './ipc/handlers';
 import { syncDaemon } from './sync/sync-daemon';
+import { startAutoUpdater, stopAutoUpdater } from './updates/auto-update';
 import { getAppMeta } from '../shared/app-meta';
 
 function loadPosEnv(logResult = false): void {
@@ -143,11 +144,13 @@ app.whenReady().then(() => {
   });
   const mainWindow = createMainWindow();
   syncDaemon.start(mainWindow);
+  startAutoUpdater(mainWindow);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       const newWindow = createMainWindow();
       syncDaemon.start(newWindow);
+      startAutoUpdater(newWindow);
     }
   });
 });
@@ -155,6 +158,7 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => {
   logger.info('main', 'All windows closed');
   syncDaemon.stop();
+  stopAutoUpdater();
   closeDatabase();
   if (process.platform !== 'darwin') {
     app.quit();
@@ -169,6 +173,7 @@ app.on('before-quit', () => {
     // ignore
   }
   syncDaemon.stop();
+  stopAutoUpdater();
   closeDatabase();
 });
 

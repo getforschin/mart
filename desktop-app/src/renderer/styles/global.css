@@ -1221,3 +1221,72 @@ body {
   font-size: 0.82rem;
   background: #fff;
 }
+
+.update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.65rem 1rem;
+  background: #eff6ff;
+  border-bottom: 1px solid #93c5fd;
+  color: #0f172a;
+  font-size: 0.88rem;
+  z-index: 40;
+}
+
+.update-banner--downloaded {
+  background: #ecfdf5;
+  border-bottom-color: #6ee7b7;
+}
+
+.update-banner--error {
+  background: #fff7ed;
+  border-bottom-color: #fdba74;
+}
+
+.update-banner--mandatory {
+  background: #fef2f2;
+  border-bottom-color: #fca5a5;
+}
+
+.update-banner__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 12rem;
+  flex: 1 1 18rem;
+}
+
+.update-banner__hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.update-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.update-banner__btn {
+  border: 0;
+  background: #1e3a5f;
+  color: #fff;
+  padding: 0.4rem 0.75rem;
+  cursor: pointer;
+}
+
+.update-banner__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.update-banner__dismiss {
+  border: 1px solid #94a3b8;
+  background: transparent;
+  color: #334155;
+  padding: 0.4rem 0.75rem;
+  cursor: pointer;
+}

@@ -1,5 +1,6 @@
-import type { DataPort } from '@mart/app';
+import type { DataPort, ListSalesOptions } from '@mart/app';
 import { EMPTY_PENDING, type SyncStatusSnapshot } from '@mart/app';
+import { PaymentChannel, SaleType } from '../../shared/types';
 
 function api(): NonNullable<Window['posApi']> {
   if (!window.posApi) throw new Error('posApi is not available');
@@ -358,8 +359,19 @@ export function createOfflinePort(): DataPort {
       };
     },
 
-    async listSales(limit = 3000) {
-      const rows = await api().listInvoices(limit);
+    async listSales(limitOrOptions: number | ListSalesOptions = 3000) {
+      const options =
+        typeof limitOrOptions === 'number'
+          ? { limit: limitOrOptions }
+          : {
+              limit: limitOrOptions.limit,
+              from: limitOrOptions.from,
+              to: limitOrOptions.to,
+              query: limitOrOptions.query,
+              sortBy: limitOrOptions.sortBy,
+              sortDir: limitOrOptions.sortDir,
+            };
+      const rows = await api().listInvoices(options);
       return rows.map((r) => ({
         id: r.id,
         invoiceNumber: r.invoiceNumber,
@@ -368,6 +380,193 @@ export function createOfflinePort(): DataPort {
         createdAt: r.createdAt,
         isSynced: r.isSynced,
         customerName: r.customerPayload?.name,
+        customerMobile: r.customerMobile || r.customerPayload?.phone,
+        customerId: r.customerPayload?.id,
+        saleType: r.saleType,
+        status: r.status,
+        subtotal: r.subtotal,
+        taxTotal: r.taxTotal,
+        discountTotal: r.discountTotal,
+        billDiscountPercent: r.billDiscountPercent,
+        roundOff: r.roundOff,
+        amountTendered: r.amountTendered,
+        changeDue: r.changeDue,
+        amendVersion: r.amendVersion,
+        cashierName: r.cashierName,
+        items: r.items.map((item) => ({
+          lineId: item.lineId,
+          productId: item.productId,
+          lotId: item.lotId,
+          productName: item.productName,
+          batchNumber: item.batchNumber,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          mrp: item.mrp,
+          discountPercent: item.discountPercent,
+          discountAmount: item.discountAmount,
+          netAmount: item.netAmount,
+          barcode: item.barcode,
+        })),
+      }));
+    },
+
+    async getSale(invoiceId: string) {
+      const r = await api().getInvoice(invoiceId);
+      return {
+        id: r.id,
+        invoiceNumber: r.invoiceNumber,
+        finalPayable: r.finalPayable,
+        paymentChannel: r.paymentChannel,
+        createdAt: r.createdAt,
+        isSynced: r.isSynced,
+        customerName: r.customerPayload?.name,
+        customerMobile: r.customerMobile || r.customerPayload?.phone,
+        customerId: r.customerPayload?.id,
+        saleType: r.saleType,
+        status: r.status,
+        subtotal: r.subtotal,
+        taxTotal: r.taxTotal,
+        discountTotal: r.discountTotal,
+        billDiscountPercent: r.billDiscountPercent,
+        roundOff: r.roundOff,
+        amountTendered: r.amountTendered,
+        changeDue: r.changeDue,
+        amendVersion: r.amendVersion,
+        cashierName: r.cashierName,
+        items: r.items.map((item) => ({
+          lineId: item.lineId,
+          productId: item.productId,
+          lotId: item.lotId,
+          productName: item.productName,
+          batchNumber: item.batchNumber,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          mrp: item.mrp,
+          discountPercent: item.discountPercent,
+          discountAmount: item.discountAmount,
+          netAmount: item.netAmount,
+          barcode: item.barcode,
+        })),
+      };
+    },
+
+    async editSale(input) {
+      const customer =
+        input.customerId || input.customerMobile
+          ? {
+              id: input.customerId || `walkin-${input.customerMobile || 'x'}`,
+              name: input.customerName || 'Customer',
+              mobile: input.customerMobile || '',
+              email: null,
+              address: null,
+              city: null,
+              state: null,
+              pincode: null,
+              previousDue: 0,
+              membershipCard: null,
+              loyaltyPoints: 0,
+            }
+          : null;
+
+      const items = input.items.map((item, index) => {
+        const qty = Math.max(1, Number(item.quantity) || 1);
+        const unitPrice = Number(item.unitPrice) || 0;
+        const discountPercent = Number(item.discountPercent) || 0;
+        const discountAmount =
+          Number(item.discountAmount) ||
+          Math.round(((unitPrice * qty * discountPercent) / 100) * 100) / 100;
+        const netAmount =
+          Number(item.netAmount) ||
+          Math.round((unitPrice * qty - discountAmount) * 100) / 100;
+        return {
+          lineId: item.lineId || `line-${index}-${item.lotId}`,
+          productId: item.productId,
+          lotId: item.lotId,
+          barcode: item.barcode || '',
+          productName: item.productName || '',
+          productSku: '',
+          company: '',
+          size: '',
+          color: '',
+          hsnCode: '',
+          batchNumber: item.batchNumber || '',
+          serialNumber: '',
+          priceType: 'MRP',
+          boxQty: 0,
+          packetQty: 0,
+          pieceQty: qty,
+          quantity: qty,
+          purchaseRate: 0,
+          mrp: Number(item.mrp) || unitPrice,
+          unitPrice,
+          discountPercent,
+          discountAmount,
+          calculatedTax: 0,
+          netAmount,
+          expiryDate: '',
+        };
+      });
+
+      const saleType =
+        input.saleType === 'CREDIT_SALE'
+          ? SaleType.CREDIT_SALE
+          : input.saleType === 'RETURN'
+            ? SaleType.RETURN
+            : SaleType.CASH_SALE;
+      const payKey = (input.paymentChannel || 'CASH') as keyof typeof PaymentChannel;
+      const paymentChannel = PaymentChannel[payKey] ?? PaymentChannel.CASH;
+
+      const updated = await api().editInvoice({
+        invoiceId: input.invoiceId,
+        items,
+        saleType,
+        paymentChannel,
+        customer,
+        customerMobile: input.customerMobile || '',
+        billDiscountPercent: input.billDiscountPercent ?? 0,
+        billDiscountAmount: input.billDiscountAmount ?? 0,
+        roundOff: input.roundOff ?? 0,
+        amountTendered: input.amountTendered,
+        remark: input.remark,
+      });
+
+      return {
+        id: updated.id,
+        invoiceNumber: updated.invoiceNumber,
+        finalPayable: updated.finalPayable,
+        paymentChannel: updated.paymentChannel,
+        createdAt: updated.createdAt,
+        isSynced: updated.isSynced,
+        customerName: updated.customerPayload?.name,
+        customerMobile: updated.customerMobile,
+        saleType: updated.saleType,
+        status: updated.status,
+        amendVersion: updated.amendVersion,
+        items: updated.items.map((item) => ({
+          lineId: item.lineId,
+          productId: item.productId,
+          lotId: item.lotId,
+          productName: item.productName,
+          batchNumber: item.batchNumber,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          mrp: item.mrp,
+          discountPercent: item.discountPercent,
+          discountAmount: item.discountAmount,
+          netAmount: item.netAmount,
+          barcode: item.barcode,
+        })),
+      };
+    },
+
+    async listSaleEditLog(invoiceId: string) {
+      const rows = await api().listSaleEditLog(invoiceId);
+      return rows.map((r) => ({
+        id: r.id,
+        invoiceId: r.invoiceId,
+        editedByName: r.editedByName,
+        editedAt: r.editedAt,
+        remark: r.remark,
       }));
     },
   };

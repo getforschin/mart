@@ -137,6 +137,10 @@ export interface SyncOrderInvoiceDto {
   paymentChannel: PaymentChannel;
   originSource: OrderOriginSource;
   createdAt: string;
+  /** When set, used as sync_event_log.clientEventId so amends are not treated as duplicates. */
+  syncClientEventId?: string;
+  amendVersion?: number;
+  isAmend?: boolean;
   items: SyncOrderItemDto[];
 }
 
@@ -156,6 +160,10 @@ export interface SyncCustomerDto {
   name: string;
   mobile: string;
   email?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
   previousDue?: number;
   membershipCard?: string | null;
   loyaltyPoints?: number;
@@ -346,6 +354,10 @@ export interface SyncPullCustomerDto {
   name: string;
   mobile: string;
   email: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
   previousDue: number;
   membershipCard: string | null;
   loyaltyPoints: number;

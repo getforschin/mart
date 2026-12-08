@@ -334,7 +334,10 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
         </header>
       )}
 
-      <SyncStatusBar isOnline={billing.isOnline} syncStatus={billing.syncStatus} />
+      {/* AppShell already shows SyncStatusHeader when embedded — avoid double noisy bars */}
+      {!embedded ? (
+        <SyncStatusBar isOnline={billing.isOnline} syncStatus={billing.syncStatus} />
+      ) : null}
 
       <div className="shortcut-bar">
         <span>F2 Search</span>

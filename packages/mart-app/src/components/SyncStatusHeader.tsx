@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useDataPort, useSyncStatus } from '../context';
+import { humanizeSyncErrors } from '../syncMessages';
 import type { SyncPendingCounts } from '../types';
 
 function formatRelative(iso: string | null): string {
@@ -25,7 +26,7 @@ function formatPending(pending: SyncPendingCounts): string {
   if (pending.stock > 0) parts.push(`${pending.stock} stock`);
   if (pending.attendance > 0) parts.push(`${pending.attendance} attendance`);
   if (parts.length === 0) return 'All synced';
-  return `${parts.join(' · ')} pending to sync`;
+  return `${parts.join(' · ')} waiting to upload`;
 }
 
 export function SyncStatusHeader({ compact = false }: { compact?: boolean }): JSX.Element {
@@ -33,6 +34,16 @@ export function SyncStatusHeader({ compact = false }: { compact?: boolean }): JS
   const status = useSyncStatus();
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
+
+  const operatorErrors = humanizeSyncErrors(status.errors);
+  const activeError =
+    operatorErrors[0] && operatorErrors[0] !== dismissedError ? operatorErrors[0] : null;
+
+  useEffect(() => {
+    // New successful cycle (no errors) clears dismiss state for next failure.
+    if (!status.errors?.length) setDismissedError(null);
+  }, [status.errors]);
 
   const totalPending =
     status.pending.bills +
@@ -41,41 +52,50 @@ export function SyncStatusHeader({ compact = false }: { compact?: boolean }): JS
     status.pending.stock +
     status.pending.attendance;
 
-  const syncing = Boolean(status.syncing) || busy;
+  // Only show "Syncing…" for cashier-triggered Sync Now — not every background tick.
+  const syncing = busy;
   const showManual = port.mode === 'offline' && typeof port.requestManualSync === 'function';
 
   const onSyncNow = async (): Promise<void> => {
     if (!port.requestManualSync || syncing) return;
     setBusy(true);
     setHint(null);
+    setDismissedError(null);
     try {
       const result = await port.requestManualSync();
       if (!result.started) {
         setHint(result.reason ?? 'Sync not started');
+        setBusy(false);
       } else {
-        setHint('Syncing in background…');
+        setHint('Updating from cloud…');
+        window.setTimeout(() => {
+          setBusy(false);
+          setHint(null);
+        }, 8000);
       }
     } catch (err) {
       setHint(err instanceof Error ? err.message : 'Sync failed');
-    } finally {
-      // Keep busy until daemon clears syncing; fallback clear after 2s
-      window.setTimeout(() => setBusy(false), 1500);
+      setBusy(false);
     }
   };
 
   return (
     <div
       className={`mart-sync ${status.online ? 'mart-sync--online' : 'mart-sync--offline'} ${
-        compact ? 'mart-sync--compact' : ''
-      }`}
-      title={status.errors[0] ?? undefined}
+        activeError ? 'mart-sync--error' : ''
+      } ${compact ? 'mart-sync--compact' : ''}`}
+      title={status.errors[0] ? `Support detail: ${status.errors[0]}` : undefined}
     >
       <span className="mart-sync__dot" />
       <span className="mart-sync__state">
-        {syncing ? 'Syncing…' : status.online ? 'Online' : 'Offline · local DB'}
+        {syncing ? 'Updating…' : status.online ? 'Online' : 'Offline · bills saved here'}
       </span>
-      <span className="mart-sync__sep">·</span>
-      <span className="mart-sync__meta">API {formatRelative(status.lastApiContactAt)}</span>
+      {!compact ? (
+        <>
+          <span className="mart-sync__sep">·</span>
+          <span className="mart-sync__meta">Cloud {formatRelative(status.lastApiContactAt)}</span>
+        </>
+      ) : null}
       <span className="mart-sync__sep">·</span>
       <span className={`mart-sync__pending ${totalPending > 0 ? 'mart-sync__pending--warn' : ''}`}>
         {formatPending(status.pending)}
@@ -86,13 +106,25 @@ export function SyncStatusHeader({ compact = false }: { compact?: boolean }): JS
           className="mart-sync__btn"
           disabled={syncing}
           onClick={() => void onSyncNow()}
-          title="Push local changes and pull web/admin updates now"
+          title="Upload local bills and download cloud updates"
         >
-          {syncing ? 'Syncing…' : 'Sync Now'}
+          {syncing ? 'Updating…' : 'Sync Now'}
         </button>
       ) : null}
-      {hint ? <span className="mart-sync__hint">{hint}</span> : null}
-      {status.errors[0] ? <span className="mart-sync__error">{status.errors[0]}</span> : null}
+      {hint && !activeError ? <span className="mart-sync__hint">{hint}</span> : null}
+      {activeError ? (
+        <span className="mart-sync__error" role="status">
+          {activeError}
+          <button
+            type="button"
+            className="mart-sync__dismiss"
+            onClick={() => setDismissedError(activeError)}
+            title="Hide this message"
+          >
+            OK
+          </button>
+        </span>
+      ) : null}
     </div>
   );
 }

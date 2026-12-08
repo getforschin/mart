@@ -62,6 +62,10 @@ export interface MartCustomer {
   name: string;
   mobile: string;
   email: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
   previousDue: number;
   membershipCard: string | null;
   loyaltyPoints: number;
@@ -155,6 +159,21 @@ export interface MartExpenseSchedule {
   isActive: boolean;
 }
 
+export interface MartSaleLine {
+  lineId: string;
+  productId: string;
+  lotId: string;
+  productName: string;
+  batchNumber?: string;
+  quantity: number;
+  unitPrice: number;
+  mrp?: number;
+  discountPercent?: number;
+  discountAmount?: number;
+  netAmount: number;
+  barcode?: string;
+}
+
 export interface MartSaleRow {
   id: string;
   invoiceNumber?: string;
@@ -163,6 +182,66 @@ export interface MartSaleRow {
   createdAt: string;
   isSynced?: number;
   customerName?: string;
+  customerMobile?: string;
+  customerId?: string;
+  saleType?: string;
+  status?: string;
+  subtotal?: number;
+  taxTotal?: number;
+  discountTotal?: number;
+  billDiscountPercent?: number;
+  roundOff?: number;
+  amountTendered?: number;
+  changeDue?: number;
+  amendVersion?: number;
+  cashierName?: string;
+  items?: MartSaleLine[];
+}
+
+export interface ListSalesOptions {
+  limit?: number;
+  from?: string;
+  to?: string;
+  query?: string;
+  sortBy?: 'createdAt' | 'finalPayable' | 'invoiceNumber';
+  sortDir?: 'asc' | 'desc';
+  status?: string;
+}
+
+export interface EditSaleInput {
+  invoiceId: string;
+  saleType: 'CASH_SALE' | 'CREDIT_SALE' | 'RETURN';
+  paymentChannel: string;
+  customerName?: string;
+  customerMobile?: string;
+  customerId?: string;
+  billDiscountPercent?: number;
+  billDiscountAmount?: number;
+  roundOff?: number;
+  amountTendered?: number;
+  remark?: string;
+  items: Array<{
+    lineId?: string;
+    productId: string;
+    lotId: string;
+    productName?: string;
+    batchNumber?: string;
+    barcode?: string;
+    quantity: number;
+    unitPrice: number;
+    mrp?: number;
+    discountPercent?: number;
+    discountAmount?: number;
+    netAmount?: number;
+  }>;
+}
+
+export interface MartSaleEditLog {
+  id: string;
+  invoiceId: string;
+  editedByName: string;
+  editedAt: string;
+  remark: string | null;
 }
 
 export interface MartDashboardHourlyPoint {
@@ -264,9 +343,14 @@ export interface MartSessionInfo {
 }
 
 export interface CreateCustomerInput {
+  id?: string;
   name: string;
   mobile: string;
   email?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
 }
 
 export interface CreatePurchaseInput {

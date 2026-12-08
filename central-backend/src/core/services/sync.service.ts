@@ -217,6 +217,10 @@ export class SyncService {
         name: c.name,
         mobile: c.mobile,
         email: c.email,
+        address: c.address,
+        city: c.city,
+        state: c.state,
+        pincode: c.pincode,
         previousDue: num(c.outstandingDue),
         membershipCard: c.membershipCard,
         loyaltyPoints: 0,
@@ -286,8 +290,12 @@ export class SyncService {
           id: customer.id,
           name: customer.name,
           mobile: customer.mobile,
-          email: customer.email ?? null,
-          membershipCard: customer.membershipCard ?? null,
+          email: customer.email,
+          address: customer.address,
+          city: customer.city,
+          state: customer.state,
+          pincode: customer.pincode,
+          membershipCard: customer.membershipCard,
           outstandingDue: customer.previousDue ?? 0,
         });
         return {
@@ -302,8 +310,12 @@ export class SyncService {
         id: customer.id,
         name: customer.name,
         mobile: customer.mobile,
-        email: customer.email ?? null,
-        membershipCard: customer.membershipCard ?? null,
+        email: customer.email,
+        address: customer.address,
+        city: customer.city,
+        state: customer.state,
+        pincode: customer.pincode,
+        membershipCard: customer.membershipCard,
         outstandingDue: customer.previousDue ?? 0,
       });
       await dataSource.transaction(async (manager: EntityManager) => {
@@ -833,14 +845,18 @@ export class SyncService {
     invoice: SyncOrderInvoiceDto,
     expectedTenantId: string,
   ): Promise<SyncEventResultDto> {
+    // Always echo invoice.id so POS markInvoicesSynced matches pending ids.
+    const resultClientEventId = invoice.id;
+    const syncLogEventId = invoice.syncClientEventId || invoice.id;
+
     if (invoice.tenantId !== expectedTenantId) {
       logWarn('SyncService.processInvoiceEvent', 'Tenant mismatch in invoice', {
-        clientEventId: invoice.id,
+        clientEventId: resultClientEventId,
         expectedTenantId,
         invoiceTenantId: invoice.tenantId,
       });
       return {
-        clientEventId: invoice.id,
+        clientEventId: resultClientEventId,
         eventType: 'ORDER_INVOICE',
         status: SyncResultStatus.REJECTED,
         message: 'Invoice tenantId does not match sync request tenant context',
@@ -854,20 +870,26 @@ export class SyncService {
           // Claim sync id inside the same txn as stock writes to close races.
           await this.recordSyncEvent(
             manager,
-            invoice.id,
+            syncLogEventId,
             invoice.tenantId,
             SyncEventType.ORDER_INVOICE,
             invoice,
           );
-          await this.persistInvoiceWithDeltaStockReduction(manager, invoice);
+          const isAmend = Boolean(invoice.isAmend) || Number(invoice.amendVersion ?? 0) > 0;
+          if (isAmend) {
+            await this.amendInvoiceWithReplace(manager, invoice);
+          } else {
+            await this.persistInvoiceWithDeltaStockReduction(manager, invoice);
+          }
         });
       } catch (error) {
         if (isUniqueViolation(error)) {
           logInfo('SyncService.processInvoiceEvent', 'Duplicate invoice event detected', {
-            clientEventId: invoice.id,
+            clientEventId: resultClientEventId,
+            syncLogEventId,
           });
           return {
-            clientEventId: invoice.id,
+            clientEventId: resultClientEventId,
             eventType: 'ORDER_INVOICE',
             status: SyncResultStatus.DUPLICATE,
             message: 'Invoice already processed (idempotent duplicate)',
@@ -876,17 +898,21 @@ export class SyncService {
         throw error;
       }
 
-      logInfo('SyncService.processInvoiceEvent', 'Invoice accepted', { clientEventId: invoice.id });
+      logInfo('SyncService.processInvoiceEvent', 'Invoice accepted', {
+        clientEventId: resultClientEventId,
+        syncLogEventId,
+        isAmend: Boolean(invoice.isAmend) || Number(invoice.amendVersion ?? 0) > 0,
+      });
       return {
-        clientEventId: invoice.id,
+        clientEventId: resultClientEventId,
         eventType: 'ORDER_INVOICE',
         status: SyncResultStatus.ACCEPTED,
         message: 'Invoice persisted and inventory adjusted via delta operations',
       };
     } catch (error) {
-      logError('SyncService.processInvoiceEvent', error, { clientEventId: invoice.id });
+      logError('SyncService.processInvoiceEvent', error, { clientEventId: resultClientEventId });
       return {
-        clientEventId: invoice.id,
+        clientEventId: resultClientEventId,
         eventType: 'ORDER_INVOICE',
         status: SyncResultStatus.REJECTED,
         message: error instanceof Error ? error.message : 'Unknown error during invoice processing',
@@ -957,6 +983,222 @@ export class SyncService {
       );
     }
     return locked;
+  }
+
+  private async applyStockDeltaForItem(
+    manager: EntityManager,
+    invoice: SyncOrderInvoiceDto,
+    item: SyncOrderInvoiceDto['items'][number],
+    signedDelta: number,
+    remark: string,
+    movementType: StockMovementType,
+  ): Promise<void> {
+    const stockRepository = manager.getRepository(LotInventoryStock);
+    const movementRepository = manager.getRepository(StockMovement);
+    let stockRecord = await stockRepository.findOne({
+      where: { lotId: item.lotId, facilityId: invoice.facilityId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (stockRecord === null) {
+      stockRecord = await this.ensureStockRowForInvoiceItem(
+        manager,
+        invoice,
+        item,
+        signedDelta > 0,
+      );
+    }
+    const currentQuantity = Number(stockRecord.quantityOnHand);
+    let newQuantity = currentQuantity + signedDelta;
+    if (newQuantity < 0) {
+      logWarn('SyncService.applyStockDeltaForItem', 'Clamping negative stock after amend', {
+        lotId: item.lotId,
+        facilityId: invoice.facilityId,
+        currentQuantity,
+        signedDelta,
+      });
+      newQuantity = 0;
+    }
+    stockRecord.quantityOnHand = newQuantity;
+    await stockRepository.save(stockRecord);
+    await movementRepository.save(
+      movementRepository.create({
+        tenantId: invoice.tenantId,
+        facilityId: invoice.facilityId,
+        productId: item.productId,
+        lotId: item.lotId,
+        movementType,
+        quantity: Math.abs(signedDelta),
+        remark,
+        referenceId: invoice.id,
+      }),
+    );
+  }
+
+  private async adjustCustomerDueForSale(
+    manager: EntityManager,
+    tenantId: string,
+    customerPayload: Record<string, unknown> | null | undefined,
+    customerMobile: string | null | undefined,
+    saleType: string,
+    amount: number,
+    direction: 'apply' | 'reverse',
+  ): Promise<void> {
+    if (saleType !== 'CREDIT_SALE' && saleType !== 'RETURN') return;
+    if (!amount) return;
+
+    let customerId =
+      customerPayload && typeof customerPayload.id === 'string' ? customerPayload.id : null;
+    if (!customerId && customerMobile) {
+      const byMobile = await manager.getRepository(Customer).findOne({
+        where: { tenantId, mobile: String(customerMobile).trim() },
+      });
+      customerId = byMobile?.id ?? null;
+    }
+    if (!customerId) return;
+
+    const customer = await manager.getRepository(Customer).findOne({
+      where: { id: customerId, tenantId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!customer) return;
+
+    const delta =
+      saleType === 'CREDIT_SALE'
+        ? direction === 'apply'
+          ? amount
+          : -amount
+        : direction === 'apply'
+          ? -amount
+          : amount;
+    customer.outstandingDue = Math.max(0, num(customer.outstandingDue) + delta);
+    await manager.save(customer);
+  }
+
+  /**
+   * Replace an already-synced invoice: reverse old stock/dues, rewrite header+lines, apply new.
+   * If the order was never received centrally, fall back to create.
+   */
+  private async amendInvoiceWithReplace(
+    manager: EntityManager,
+    invoice: SyncOrderInvoiceDto,
+  ): Promise<void> {
+    const orderRepository = manager.getRepository(OrderInvoice);
+    const itemRepository = manager.getRepository(OrderItem);
+    const existingOrder = await orderRepository.findOne({ where: { id: invoice.id } });
+    if (existingOrder === null) {
+      await this.persistInvoiceWithDeltaStockReduction(manager, invoice);
+      return;
+    }
+
+    const oldItems = await itemRepository.find({ where: { orderId: invoice.id } });
+    const oldSaleType = existingOrder.saleType ?? 'CASH_SALE';
+
+    for (const old of oldItems) {
+      const originalDelta = stockDeltaForSaleType(oldSaleType, Number(old.quantity));
+      await this.applyStockDeltaForItem(
+        manager,
+        invoice,
+        {
+          id: old.id,
+          productId: old.productId,
+          lotId: old.lotId,
+          quantity: Number(old.quantity),
+          unitPrice: Number(old.unitPrice),
+          calculatedTax: Number(old.calculatedTax),
+          netAmount: Number(old.netAmount),
+        },
+        -originalDelta,
+        `Amend reverse ${invoice.id}`,
+        oldSaleType === 'RETURN' ? StockMovementType.SALE : StockMovementType.RETURN,
+      );
+    }
+
+    await this.adjustCustomerDueForSale(
+      manager,
+      invoice.tenantId,
+      existingOrder.customerPayload as unknown as Record<string, unknown>,
+      existingOrder.customerMobile,
+      oldSaleType,
+      num(existingOrder.finalPayable),
+      'reverse',
+    );
+
+    await itemRepository.delete({ orderId: invoice.id });
+
+    const cashierId = await this.resolveCashierIdForSync(
+      manager,
+      invoice.cashierId,
+      invoice.tenantId,
+    );
+    const saleType = invoice.saleType ?? 'CASH_SALE';
+    const isReturn = saleType === 'RETURN';
+
+    existingOrder.cashierId = cashierId;
+    existingOrder.cashierName = invoice.cashierName ?? existingOrder.cashierName;
+    existingOrder.customerPayload = invoice.customerPayload;
+    existingOrder.customerMobile = invoice.customerMobile ?? null;
+    existingOrder.saleType = saleType;
+    existingOrder.status = invoice.status ?? 'COMPLETED';
+    existingOrder.subtotal = invoice.subtotal;
+    existingOrder.taxableValue = invoice.taxableValue ?? invoice.subtotal;
+    existingOrder.taxTotal = invoice.taxTotal;
+    existingOrder.discountTotal = invoice.discountTotal;
+    existingOrder.billDiscountPercent = invoice.billDiscountPercent ?? 0;
+    existingOrder.redeemAmount = invoice.redeemAmount ?? 0;
+    existingOrder.grossSale = invoice.grossSale ?? invoice.finalPayable;
+    existingOrder.roundOff = invoice.roundOff ?? 0;
+    existingOrder.amountTendered = invoice.amountTendered ?? 0;
+    existingOrder.changeDue = invoice.changeDue ?? 0;
+    existingOrder.finalPayable = invoice.finalPayable;
+    existingOrder.paymentChannel = invoice.paymentChannel;
+    existingOrder.isSynced = true;
+    await orderRepository.save(existingOrder);
+
+    for (const item of invoice.items) {
+      const signedDelta = stockDeltaForSaleType(saleType, item.quantity);
+      await this.applyStockDeltaForItem(
+        manager,
+        invoice,
+        item,
+        signedDelta,
+        `Amend apply ${invoice.id}`,
+        isReturn ? StockMovementType.RETURN : StockMovementType.SALE,
+      );
+      await itemRepository.save(
+        itemRepository.create({
+          id: item.id,
+          orderId: invoice.id,
+          productId: item.productId,
+          lotId: item.lotId,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          barcode: item.barcode ?? null,
+          batchNumber: item.batchNumber ?? null,
+          mrp: item.mrp ?? 0,
+          discountPercent: item.discountPercent ?? 0,
+          discountAmount: item.discountAmount ?? 0,
+          calculatedTax: item.calculatedTax,
+          netAmount: item.netAmount,
+        }),
+      );
+    }
+
+    await this.adjustCustomerDueForSale(
+      manager,
+      invoice.tenantId,
+      invoice.customerPayload as unknown as Record<string, unknown>,
+      invoice.customerMobile,
+      saleType,
+      invoice.finalPayable,
+      'apply',
+    );
+
+    logInfo('SyncService.amendInvoiceWithReplace', 'Invoice amended', {
+      invoiceId: invoice.id,
+      amendVersion: invoice.amendVersion ?? null,
+      oldItemCount: oldItems.length,
+      newItemCount: invoice.items.length,
+    });
   }
 
   private async persistInvoiceWithDeltaStockReduction(

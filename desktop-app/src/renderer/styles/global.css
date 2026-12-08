@@ -171,8 +171,27 @@ body {
   white-space: nowrap;
 }
 
+.sync-bar--error {
+  background: #7f1d1d;
+}
+
 .sync-bar__error {
   color: #fecaca;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.sync-bar__dismiss {
+  border: 1px solid rgba(254, 202, 202, 0.6);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.05rem 0.45rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .sync-bar__version {

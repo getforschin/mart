@@ -88,6 +88,10 @@ export interface PosCustomer {
   name: string;
   mobile: string;
   email: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
   previousDue: number;
   membershipCard: string | null;
   loyaltyPoints: number;
@@ -174,6 +178,42 @@ export interface CreateInvoicePayload {
   status: InvoiceStatus;
 }
 
+export interface EditInvoicePayload {
+  invoiceId: string;
+  items: CartLineItem[];
+  saleType: SaleType;
+  paymentChannel: PaymentChannel;
+  customer: PosCustomer | null;
+  customerMobile: string;
+  billDiscountPercent: number;
+  billDiscountAmount: number;
+  roundOff: number;
+  amountTendered?: number;
+  remark?: string;
+}
+
+export interface ListInvoicesOptions {
+  limit?: number;
+  from?: string;
+  to?: string;
+  query?: string;
+  sortBy?: 'createdAt' | 'finalPayable' | 'invoiceNumber';
+  sortDir?: 'asc' | 'desc';
+  status?: InvoiceStatus | 'ALL';
+}
+
+export interface SaleEditLogEntry {
+  id: string;
+  invoiceId: string;
+  editedByUserId: string;
+  editedByName: string;
+  editedAt: string;
+  remark: string | null;
+  beforeJson: string;
+  afterJson: string;
+  stockDeltaJson: string;
+}
+
 export interface LocalOrderInvoice {
   id: string;
   invoiceNumber: string;
@@ -201,6 +241,8 @@ export interface LocalOrderInvoice {
   changeDue: number;
   returnOfInvoiceId: string | null;
   isSynced: number;
+  amendVersion: number;
+  syncClientEventId: string | null;
   createdAt: string;
   items: CartLineItem[];
 }
@@ -337,9 +379,14 @@ export interface PosApi {
   lookupCustomerByMobile: (mobile: string) => Promise<PosCustomer | null>;
   searchCustomers: (query: string) => Promise<PosCustomer[]>;
   upsertCustomer: (input: {
+    id?: string;
     name: string;
     mobile: string;
     email?: string | null;
+    address?: string | null;
+    city?: string | null;
+    state?: string | null;
+    pincode?: string | null;
   }) => Promise<PosCustomer>;
   resolveBarcode: (barcode: string) => Promise<BarcodeResolutionResult>;
   searchProducts: (query: string) => Promise<ProductSearchHit[]>;
@@ -348,9 +395,11 @@ export interface PosApi {
     query?: string,
     options?: { inStockOnly?: boolean; sortBy?: 'name' | 'mrp' | 'qty' },
   ) => Promise<InventoryRow[]>;
-  listInvoices: (limit?: number) => Promise<LocalOrderInvoice[]>;
+  listInvoices: (limitOrOptions?: number | ListInvoicesOptions) => Promise<LocalOrderInvoice[]>;
   listDraftInvoices: () => Promise<LocalOrderInvoice[]>;
   getInvoice: (invoiceId: string) => Promise<LocalOrderInvoice>;
+  editInvoice: (payload: EditInvoicePayload) => Promise<LocalOrderInvoice>;
+  listSaleEditLog: (invoiceId: string) => Promise<SaleEditLogEntry[]>;
   deleteDraftInvoice: (invoiceId: string) => Promise<void>;
   getSalesReportSummary: () => Promise<SalesReportSummary>;
   createInvoice: (payload: CreateInvoicePayload) => Promise<LocalOrderInvoice>;

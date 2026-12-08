@@ -19,14 +19,39 @@ function formatRelative(iso: string | null | undefined): string {
   return `${Math.floor(hr / 24)} days ago`;
 }
 
+function humanize(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower.includes('401') || lower.includes('unauthorized') || lower.includes('authentication')) {
+    return 'Cloud login failed. Ask manager to check POS password / device key.';
+  }
+  if (lower.includes('timeout') || lower.includes('timed out')) {
+    return 'Server is slow. Bills are safe on this PC — try Sync Now later.';
+  }
+  if (lower.includes('pull')) {
+    return 'Could not download updates. Tap Sync Now. If it repeats, call support.';
+  }
+  if (lower.includes('push')) {
+    return 'Could not upload bills. Tap Sync Now. Bills stay on this PC.';
+  }
+  if (lower.includes('500') || lower.includes('internal')) {
+    return 'Cloud server error. Billing still works offline.';
+  }
+  return raw.length > 120 ? `${raw.slice(0, 117)}…` : raw;
+}
+
 export function SyncStatusBar({ isOnline, syncStatus }: SyncStatusBarProps): JSX.Element {
   const [appMeta, setAppMeta] = useState<AppMetaInfo | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null);
 
   useEffect(() => {
     void window.posApi?.getAppMeta().then(setAppMeta).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (!syncStatus?.errors?.length) setDismissed(null);
+  }, [syncStatus?.errors]);
 
   const handleExportLogs = (): void => {
     if (!window.posApi?.exportDiagnosticsBundle) return;
@@ -36,12 +61,6 @@ export function SyncStatusBar({ isOnline, syncStatus }: SyncStatusBarProps): JSX
       .exportDiagnosticsBundle()
       .then((result) => {
         setExportMsg(result.message);
-        void window.posApi?.logClientEvent({
-          level: result.ok ? 'info' : 'warn',
-          scope: 'support',
-          message: result.ok ? 'Exported diagnostics bundle' : 'Diagnostics export cancelled/failed',
-          meta: { bundlePath: result.bundlePath },
-        });
       })
       .catch((err: unknown) => {
         setExportMsg(err instanceof Error ? err.message : 'Export failed');
@@ -59,13 +78,22 @@ export function SyncStatusBar({ isOnline, syncStatus }: SyncStatusBarProps): JSX
     if (pending.attendance > 0) parts.push(`${pending.attendance} attendance`);
   }
 
+  const rawError = syncStatus?.errors?.[0] ?? null;
+  const operatorError = rawError ? humanize(rawError) : null;
+  const showError = operatorError && operatorError !== dismissed;
+
   return (
-    <div className={`sync-bar ${isOnline ? 'sync-bar--online' : 'sync-bar--offline'}`}>
+    <div
+      className={`sync-bar ${isOnline ? 'sync-bar--online' : 'sync-bar--offline'}${
+        showError ? ' sync-bar--error' : ''
+      }`}
+      title={rawError ? `Support detail: ${rawError}` : undefined}
+    >
       <span className="sync-bar__indicator" />
-      <span>{isOnline ? 'Online' : 'Offline — queued locally'}</span>
-      <span className="sync-bar__detail">API {formatRelative(syncStatus?.lastApiContactAt)}</span>
+      <span>{isOnline ? 'Online' : 'Offline — bills saved on this PC'}</span>
+      <span className="sync-bar__detail">Cloud {formatRelative(syncStatus?.lastApiContactAt)}</span>
       <span className="sync-bar__detail">
-        {parts.length > 0 ? `${parts.join(' · ')} pending to sync` : 'All synced'}
+        {parts.length > 0 ? `${parts.join(' · ')} waiting to upload` : 'All synced'}
       </span>
       {appMeta ? <span className="sync-bar__version">{appMeta.label}</span> : null}
       <button
@@ -73,14 +101,23 @@ export function SyncStatusBar({ isOnline, syncStatus }: SyncStatusBarProps): JSX
         className="sync-bar__logs-btn"
         onClick={handleExportLogs}
         disabled={exporting}
-        title="Export support logs for this PC (send the folder to support)"
+        title="Export support logs for this PC"
       >
         {exporting ? 'Exporting…' : 'Export logs'}
       </button>
-      {exportMsg ? <span className="sync-bar__detail" title={exportMsg}>Logs ready</span> : null}
-      {syncStatus !== null && syncStatus.errors.length > 0 && (
-        <span className="sync-bar__error">{syncStatus.errors[0]}</span>
-      )}
+      {exportMsg ? (
+        <span className="sync-bar__detail" title={exportMsg}>
+          Logs ready
+        </span>
+      ) : null}
+      {showError ? (
+        <span className="sync-bar__error" role="status">
+          {operatorError}
+          <button type="button" className="sync-bar__dismiss" onClick={() => setDismissed(operatorError)}>
+            OK
+          </button>
+        </span>
+      ) : null}
     </div>
   );
 }

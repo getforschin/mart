@@ -53,6 +53,7 @@ import {
   shouldPostSchedule,
 } from './purchase-finance';
 import { assertFacilityInTenant } from '../security/facility-scope';
+import { stockDeltaForSaleType } from './billing-math';
 
 function num(value: unknown): number {
   return Number(value ?? 0);
@@ -513,13 +514,14 @@ export class ErpService {
     Object.assign(row, {
       name: payload.name,
       mobile: payload.mobile,
-      email: payload.email ?? row.email ?? null,
-      address: payload.address ?? row.address ?? null,
-      city: payload.city ?? row.city ?? null,
-      state: payload.state ?? row.state ?? null,
-      pincode: payload.pincode ?? row.pincode ?? null,
-      gstin: payload.gstin ?? row.gstin ?? null,
-      membershipCard: payload.membershipCard ?? row.membershipCard ?? null,
+      email: payload.email !== undefined ? payload.email || null : row.email ?? null,
+      address: payload.address !== undefined ? payload.address || null : row.address ?? null,
+      city: payload.city !== undefined ? payload.city || null : row.city ?? null,
+      state: payload.state !== undefined ? payload.state || null : row.state ?? null,
+      pincode: payload.pincode !== undefined ? payload.pincode || null : row.pincode ?? null,
+      gstin: payload.gstin !== undefined ? payload.gstin || null : row.gstin ?? null,
+      membershipCard:
+        payload.membershipCard !== undefined ? payload.membershipCard || null : row.membershipCard ?? null,
       discountPercent: payload.discountPercent ?? row.discountPercent ?? 0,
       priceType: payload.priceType ?? row.priceType ?? 'MRP',
       creditLimit: payload.creditLimit ?? row.creditLimit ?? 0,
@@ -1238,14 +1240,58 @@ export class ErpService {
   }
 
   // ---------- Sales ----------
-  async listSales(tenantId: string, limit = 3000): Promise<OrderInvoice[]> {
+  async listSales(
+    tenantId: string,
+    limit = 3000,
+    options?: {
+      from?: string;
+      to?: string;
+      query?: string;
+      sortBy?: string;
+      sortDir?: string;
+    },
+  ): Promise<OrderInvoice[]> {
     const take = Math.min(Math.max(1, limit || 3000), 5000);
-    return getDataSource().getRepository(OrderInvoice).find({
-      where: { tenantId },
+    const qb = getDataSource()
+      .getRepository(OrderInvoice)
+      .createQueryBuilder('o')
+      .leftJoinAndSelect('o.items', 'items')
+      .where('o.tenantId = :tenantId', { tenantId });
+
+    if (options?.from) {
+      qb.andWhere('o.createdAt >= :from', { from: new Date(options.from) });
+    }
+    if (options?.to) {
+      qb.andWhere('o.createdAt <= :to', { to: new Date(options.to) });
+    }
+    if (options?.query?.trim()) {
+      const q = `%${options.query.trim()}%`;
+      qb.andWhere(
+        `(o.invoiceNumber ILIKE :q OR o.customerMobile ILIKE :q OR CAST(o.customerPayload AS text) ILIKE :q)`,
+        { q },
+      );
+    }
+
+    const sortCol =
+      options?.sortBy === 'finalPayable'
+        ? 'o.finalPayable'
+        : options?.sortBy === 'invoiceNumber'
+          ? 'o.invoiceNumber'
+          : 'o.createdAt';
+    qb.orderBy(sortCol, options?.sortDir === 'asc' ? 'ASC' : 'DESC');
+    qb.take(take);
+    return qb.getMany();
+  }
+
+  async getSale(tenantId: string, invoiceId: string): Promise<OrderInvoice> {
+    const row = await getDataSource().getRepository(OrderInvoice).findOne({
+      where: { id: invoiceId, tenantId },
       relations: ['items'],
-      order: { createdAt: 'DESC' },
-      take,
     });
+    if (!row) {
+      throw Object.assign(new Error('Sale not found'), { status: 404 });
+    }
+    return row;
   }
 
   async createSale(
@@ -1406,6 +1452,212 @@ export class ErpService {
       await manager.save(orderItems);
 
       return manager.findOneOrFail(OrderInvoice, { where: { id }, relations: ['items'] });
+    });
+  }
+
+  async amendSale(
+    tenantId: string,
+    invoiceId: string,
+    payload: {
+      facilityId: string;
+      saleType?: string;
+      paymentChannel: PaymentChannel;
+      customerMobile?: string;
+      customerName?: string;
+      customerId?: string;
+      discountTotal?: number;
+      billDiscountPercent?: number;
+      roundOff?: number;
+      amountTendered?: number;
+      remark?: string;
+      items: Array<{
+        id?: string;
+        productId: string;
+        lotId: string;
+        quantity: number;
+        unitPrice: number;
+        mrp?: number;
+        discountPercent?: number;
+        discountAmount?: number;
+        barcode?: string;
+        batchNumber?: string;
+      }>;
+    },
+  ): Promise<OrderInvoice> {
+    await assertFacilityInTenant(tenantId, payload.facilityId);
+    if (!payload.items?.length) {
+      throw Object.assign(new Error('Edited sale must contain at least one line item'), { status: 400 });
+    }
+
+    const ds = getDataSource();
+    return ds.transaction(async (manager) => {
+      const order = await manager.findOne(OrderInvoice, {
+        where: { id: invoiceId, tenantId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!order) {
+        throw Object.assign(new Error('Sale not found'), { status: 404 });
+      }
+      if (order.status !== 'COMPLETED') {
+        throw Object.assign(new Error('Only completed sales can be edited'), { status: 400 });
+      }
+
+      const oldItems = await manager.find(OrderItem, { where: { orderId: invoiceId } });
+      const oldSaleType = order.saleType ?? 'CASH_SALE';
+
+      for (const old of oldItems) {
+        const stock = await manager.findOne(LotInventoryStock, {
+          where: { lotId: old.lotId, facilityId: order.facilityId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!stock) continue;
+        const reverse = -stockDeltaForSaleType(oldSaleType, Number(old.quantity));
+        stock.quantityOnHand = Math.max(0, num(stock.quantityOnHand) + reverse);
+        await manager.save(stock);
+        await manager.save(
+          manager.create(StockMovement, {
+            tenantId,
+            facilityId: order.facilityId,
+            productId: old.productId,
+            lotId: old.lotId,
+            movementType: oldSaleType === 'RETURN' ? StockMovementType.SALE : StockMovementType.RETURN,
+            quantity: Math.abs(reverse),
+            remark: `Amend reverse ${invoiceId}`,
+            referenceId: invoiceId,
+          }),
+        );
+      }
+
+      // Reverse old credit due
+      const oldPayload = (order.customerPayload ?? {}) as { id?: string | null };
+      let oldCustomerId = oldPayload.id ?? null;
+      if (!oldCustomerId && order.customerMobile) {
+        const byMobile = await manager.findOne(Customer, {
+          where: { tenantId, mobile: order.customerMobile },
+        });
+        oldCustomerId = byMobile?.id ?? null;
+      }
+      if (oldSaleType === 'CREDIT_SALE' && oldCustomerId) {
+        const customer = await manager.findOne(Customer, {
+          where: { id: oldCustomerId, tenantId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (customer) {
+          customer.outstandingDue = Math.max(0, num(customer.outstandingDue) - num(order.finalPayable));
+          await manager.save(customer);
+        }
+      }
+
+      await manager.delete(OrderItem, { orderId: invoiceId });
+
+      const saleType = payload.saleType ?? order.saleType ?? 'CASH_SALE';
+      const isReturn = saleType === 'RETURN';
+      let subtotal = 0;
+      const orderItems: OrderItem[] = [];
+
+      for (const item of payload.items) {
+        const stock = await manager.findOne(LotInventoryStock, {
+          where: { lotId: item.lotId, facilityId: payload.facilityId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!stock) {
+          throw Object.assign(new Error(`No stock row for lot ${item.lotId}`), { status: 400 });
+        }
+        const delta = stockDeltaForSaleType(saleType, item.quantity);
+        const nextQty = num(stock.quantityOnHand) + delta;
+        if (nextQty < 0) {
+          throw Object.assign(new Error(`Insufficient stock for lot ${item.lotId}`), { status: 400 });
+        }
+        stock.quantityOnHand = nextQty;
+        await manager.save(stock);
+
+        const discountAmount = item.discountAmount ?? 0;
+        const net = item.unitPrice * item.quantity - discountAmount;
+        subtotal += net;
+        orderItems.push(
+          manager.create(OrderItem, {
+            id: item.id,
+            orderId: invoiceId,
+            productId: item.productId,
+            lotId: item.lotId,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            calculatedTax: 0,
+            netAmount: net,
+            discountPercent: item.discountPercent ?? 0,
+            discountAmount,
+            mrp: item.mrp ?? item.unitPrice,
+            barcode: item.barcode ?? null,
+            batchNumber: item.batchNumber ?? null,
+          }),
+        );
+
+        await manager.save(
+          manager.create(StockMovement, {
+            tenantId,
+            facilityId: payload.facilityId,
+            productId: item.productId,
+            lotId: item.lotId,
+            movementType: isReturn ? StockMovementType.RETURN : StockMovementType.SALE,
+            quantity: item.quantity,
+            remark: `Amend apply ${invoiceId}${payload.remark ? `: ${payload.remark}` : ''}`,
+            referenceId: invoiceId,
+          }),
+        );
+      }
+
+      const discountTotal = payload.discountTotal ?? 0;
+      const roundOff = payload.roundOff ?? num(order.roundOff);
+      const finalPayable = Math.max(0, subtotal - discountTotal + roundOff);
+      const paymentChannel =
+        saleType === 'CREDIT_SALE' ? PaymentChannel.CREDIT : payload.paymentChannel;
+
+      let resolvedCustomerId: string | null = payload.customerId ?? null;
+      if (!resolvedCustomerId && payload.customerMobile) {
+        const byMobile = await manager.findOne(Customer, {
+          where: { tenantId, mobile: payload.customerMobile.trim() },
+        });
+        resolvedCustomerId = byMobile?.id ?? null;
+      }
+
+      if (saleType === 'CREDIT_SALE') {
+        if (!resolvedCustomerId) {
+          throw Object.assign(new Error('Credit sale requires a saved customer'), { status: 400 });
+        }
+        const customer = await manager.findOne(Customer, {
+          where: { id: resolvedCustomerId, tenantId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!customer) {
+          throw Object.assign(new Error('Customer not found for credit sale'), { status: 400 });
+        }
+        customer.outstandingDue = num(customer.outstandingDue) + finalPayable;
+        await manager.save(customer);
+      }
+
+      order.facilityId = payload.facilityId;
+      order.saleType = saleType;
+      order.paymentChannel = paymentChannel;
+      order.customerMobile = payload.customerMobile ?? order.customerMobile;
+      order.customerPayload = {
+        id: resolvedCustomerId,
+        name: payload.customerName ?? (order.customerPayload as { name?: string })?.name ?? 'Walk-in',
+        phone: payload.customerMobile ?? order.customerMobile ?? '',
+      } as OrderInvoice['customerPayload'];
+      order.subtotal = subtotal;
+      order.taxTotal = 0;
+      order.discountTotal = discountTotal;
+      order.billDiscountPercent = payload.billDiscountPercent ?? num(order.billDiscountPercent);
+      order.roundOff = roundOff;
+      order.grossSale = subtotal;
+      order.finalPayable = finalPayable;
+      order.amountTendered = payload.amountTendered ?? num(order.amountTendered);
+      order.taxableValue = subtotal;
+      order.isSynced = true;
+      await manager.save(order);
+      await manager.save(orderItems);
+
+      return manager.findOneOrFail(OrderInvoice, { where: { id: invoiceId }, relations: ['items'] });
     });
   }
 

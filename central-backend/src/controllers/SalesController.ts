@@ -1,4 +1,16 @@
-import { Body, Controller, Get, Post, Query, Route, Security, SuccessResponse, Tags } from 'tsoa';
+import {
+  Body,
+  Controller,
+  Get,
+  Path,
+  Post,
+  Put,
+  Query,
+  Route,
+  Security,
+  SuccessResponse,
+  Tags,
+} from 'tsoa';
 import { erpService } from '../core/services/erp.service';
 import { OrderInvoice, OrderOriginSource, PaymentChannel } from '../models';
 
@@ -16,6 +28,32 @@ interface SaleBody {
   items: Array<{ productId: string; lotId: string; quantity: number; unitPrice: number }>;
 }
 
+interface AmendSaleBody {
+  facilityId: string;
+  saleType?: string;
+  paymentChannel: PaymentChannel;
+  customerMobile?: string;
+  customerName?: string;
+  customerId?: string;
+  discountTotal?: number;
+  billDiscountPercent?: number;
+  roundOff?: number;
+  amountTendered?: number;
+  remark?: string;
+  items: Array<{
+    id?: string;
+    productId: string;
+    lotId: string;
+    quantity: number;
+    unitPrice: number;
+    mrp?: number;
+    discountPercent?: number;
+    discountAmount?: number;
+    barcode?: string;
+    batchNumber?: string;
+  }>;
+}
+
 @Route('api/v1/sales')
 @Tags('Sales')
 export class SalesController extends Controller {
@@ -24,8 +62,22 @@ export class SalesController extends Controller {
   public async list(
     @Query() tenantId: string,
     @Query() limit?: number,
+    @Query() from?: string,
+    @Query() to?: string,
+    @Query() query?: string,
+    @Query() sortBy?: string,
+    @Query() sortDir?: string,
   ): Promise<OrderInvoice[]> {
-    return erpService.listSales(tenantId, limit);
+    return erpService.listSales(tenantId, limit, { from, to, query, sortBy, sortDir });
+  }
+
+  @Get('{invoiceId}')
+  @Security('tenantHeader')
+  public async getOne(
+    @Query() tenantId: string,
+    @Path() invoiceId: string,
+  ): Promise<OrderInvoice> {
+    return erpService.getSale(tenantId, invoiceId);
   }
 
   @Post()
@@ -34,5 +86,15 @@ export class SalesController extends Controller {
   public async create(@Query() tenantId: string, @Body() body: SaleBody): Promise<OrderInvoice> {
     this.setStatus(201);
     return erpService.createSale(tenantId, body);
+  }
+
+  @Put('{invoiceId}')
+  @Security('tenantHeader')
+  public async amend(
+    @Query() tenantId: string,
+    @Path() invoiceId: string,
+    @Body() body: AmendSaleBody,
+  ): Promise<OrderInvoice> {
+    return erpService.amendSale(tenantId, invoiceId, body);
   }
 }

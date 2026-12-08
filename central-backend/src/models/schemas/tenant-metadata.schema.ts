@@ -85,6 +85,7 @@ export interface GeoCoordinates {
 }
 
 export interface CustomerPayload {
+  id?: string | null;
   name: string;
   phone?: string;
   email?: string;

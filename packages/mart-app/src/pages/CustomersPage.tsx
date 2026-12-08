@@ -1,81 +1,407 @@
-import { useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useDataPort } from '../context';
 import type { MartCustomer } from '../types';
 
+function money(value: number): string {
+  return `₹${Number(value || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+}
+
+function formatAddress(row: MartCustomer): string {
+  return [row.address, row.city, row.state, row.pincode].filter(Boolean).join(', ');
+}
+
+interface CustomerFormState {
+  id?: string;
+  name: string;
+  mobile: string;
+  email: string;
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+}
+
+const EMPTY_FORM: CustomerFormState = {
+  name: '',
+  mobile: '',
+  email: '',
+  address: '',
+  city: '',
+  state: '',
+  pincode: '',
+};
+
+function fromCustomer(row: MartCustomer): CustomerFormState {
+  return {
+    id: row.id,
+    name: row.name,
+    mobile: row.mobile,
+    email: row.email ?? '',
+    address: row.address ?? '',
+    city: row.city ?? '',
+    state: row.state ?? '',
+    pincode: row.pincode ?? '',
+  };
+}
+
 export function CustomersPage(): JSX.Element {
   const port = useDataPort();
-  const [rows, setRows] = useState<MartCustomer[]>([]);
+  const [allRows, setAllRows] = useState<MartCustomer[]>([]);
   const [query, setQuery] = useState('');
-  const [name, setName] = useState('');
-  const [mobile, setMobile] = useState('');
-  const [email, setEmail] = useState('');
+  const [form, setForm] = useState<CustomerFormState>(EMPTY_FORM);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const formSectionRef = useRef<HTMLElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
-  const load = async (q = query): Promise<void> => {
+  const editing = Boolean(form.id);
+
+  const load = async (): Promise<void> => {
     setError(null);
+    setLoading(true);
     try {
-      setRows(await port.listCustomers(q));
+      setAllRows(await port.listCustomers(''));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load customers');
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    void load('');
+    void load();
   }, [port]);
 
-  const save = async (): Promise<void> => {
+  useEffect(() => {
+    if (!showForm) return;
+    formSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    window.setTimeout(() => nameInputRef.current?.focus(), 50);
+  }, [showForm, form.id]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const rows = useMemo(() => {
+    if (!normalizedQuery) return allRows;
+    return allRows.filter((row) => {
+      const hay = [
+        row.name,
+        row.mobile,
+        row.membershipCard ?? '',
+        row.email ?? '',
+        row.address ?? '',
+        row.city ?? '',
+        row.state ?? '',
+        row.pincode ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(normalizedQuery);
+    });
+  }, [allRows, normalizedQuery]);
+
+  const stats = useMemo(() => {
+    const withDue = allRows.filter((r) => Number(r.previousDue) > 0);
+    const pending = allRows.filter((r) => r.isSynced === 0);
+    const dueTotal = withDue.reduce((sum, r) => sum + Number(r.previousDue || 0), 0);
+    return {
+      total: allRows.length,
+      withDue: withDue.length,
+      dueTotal,
+      pending: pending.length,
+    };
+  }, [allRows]);
+
+  const setField = <K extends keyof CustomerFormState>(key: K, value: CustomerFormState[K]): void => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const openAdd = (): void => {
+    setForm(EMPTY_FORM);
+    setError(null);
+    setShowForm(true);
+  };
+
+  const openEdit = (row: MartCustomer): void => {
+    setForm(fromCustomer(row));
+    setError(null);
+    setShowForm(true);
+  };
+
+  const closeForm = (): void => {
+    setShowForm(false);
+    setForm(EMPTY_FORM);
+  };
+
+  const save = async (event?: FormEvent): Promise<void> => {
+    event?.preventDefault();
+    const cleanName = form.name.trim();
+    const cleanMobile = form.mobile.replace(/\D/g, '');
+    if (!cleanName || cleanMobile.length < 10) {
+      setError('Enter customer name and a valid 10-digit mobile');
+      return;
+    }
+    setSaving(true);
+    setError(null);
     try {
-      await port.saveCustomer({ name, mobile, email: email || null });
-      setName('');
-      setMobile('');
-      setEmail('');
+      await port.saveCustomer({
+        id: form.id,
+        name: cleanName,
+        mobile: cleanMobile,
+        email: form.email.trim() || null,
+        address: form.address.trim() || null,
+        city: form.city.trim() || null,
+        state: form.state.trim() || null,
+        pincode: form.pincode.trim() || null,
+      });
+      closeForm();
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <div className="mart-page">
-      <h2>Customers</h2>
-      <p className="lead">Create and search customers. Offline POS queues them for sync.</p>
+    <div className="mart-page cust-page">
+      <header className="cust-hero">
+        <div>
+          <p className="dash-kicker">Directory</p>
+          <h2>Customers</h2>
+          <p className="lead">Search the full local directory. Edits sync to cloud when online.</p>
+        </div>
+        <button
+          type="button"
+          className="mart-btn"
+          onClick={() => (showForm && !editing ? closeForm() : openAdd())}
+        >
+          {showForm && !editing ? 'Close' : 'Add customer'}
+        </button>
+      </header>
+
       {error ? <p className="mart-error">{error}</p> : null}
-      <div className="mart-form">
-        <input className="mart-input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-        <input className="mart-input" placeholder="Mobile (10 digits)" value={mobile} onChange={(e) => setMobile(e.target.value)} />
-        <input className="mart-input" placeholder="Email (optional)" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <button type="button" className="mart-btn" onClick={() => void save()}>Save customer</button>
+
+      <div className="mart-cards cust-stats">
+        <div className="mart-card">
+          <span className="mart-muted">Total customers</span>
+          <strong>{loading ? '…' : stats.total.toLocaleString('en-IN')}</strong>
+        </div>
+        <div className="mart-card">
+          <span className="mart-muted">With outstanding</span>
+          <strong>{loading ? '…' : stats.withDue.toLocaleString('en-IN')}</strong>
+        </div>
+        <div className="mart-card">
+          <span className="mart-muted">Due amount</span>
+          <strong>{loading ? '…' : money(stats.dueTotal)}</strong>
+        </div>
+        <div className="mart-card">
+          <span className="mart-muted">Pending sync</span>
+          <strong>{loading ? '…' : stats.pending.toLocaleString('en-IN')}</strong>
+        </div>
       </div>
-      <div className="mart-toolbar">
-        <input className="mart-input" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <button type="button" className="mart-btn mart-btn--ghost" onClick={() => void load()}>Search</button>
+
+      {showForm ? (
+        <section ref={formSectionRef} className="cust-add" aria-label={editing ? 'Edit customer' : 'Add customer'}>
+          <div className="cust-add__head">
+            <h3>{editing ? 'Edit customer' : 'New customer'}</h3>
+            <button type="button" className="mart-btn mart-btn--ghost" onClick={closeForm}>
+              Cancel
+            </button>
+          </div>
+          <form className="mart-form cust-add__form" onSubmit={(e) => void save(e)}>
+            <label className="mart-field">
+              <span>Name</span>
+              <input
+                ref={nameInputRef}
+                className="mart-input"
+                placeholder="Customer name"
+                value={form.name}
+                onChange={(e) => setField('name', e.target.value)}
+                autoComplete="name"
+                required
+              />
+            </label>
+            <label className="mart-field">
+              <span>Mobile</span>
+              <input
+                className="mart-input"
+                placeholder="10-digit mobile"
+                inputMode="numeric"
+                value={form.mobile}
+                onChange={(e) => setField('mobile', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                autoComplete="tel"
+                required
+              />
+            </label>
+            <label className="mart-field">
+              <span>Email</span>
+              <input
+                className="mart-input"
+                placeholder="Optional"
+                type="email"
+                value={form.email}
+                onChange={(e) => setField('email', e.target.value)}
+                autoComplete="email"
+              />
+            </label>
+            <label className="mart-field cust-add__span-2">
+              <span>Address</span>
+              <input
+                className="mart-input"
+                placeholder="Street / locality"
+                value={form.address}
+                onChange={(e) => setField('address', e.target.value)}
+                autoComplete="street-address"
+              />
+            </label>
+            <label className="mart-field">
+              <span>City</span>
+              <input
+                className="mart-input"
+                placeholder="City"
+                value={form.city}
+                onChange={(e) => setField('city', e.target.value)}
+                autoComplete="address-level2"
+              />
+            </label>
+            <label className="mart-field">
+              <span>State</span>
+              <input
+                className="mart-input"
+                placeholder="State"
+                value={form.state}
+                onChange={(e) => setField('state', e.target.value)}
+                autoComplete="address-level1"
+              />
+            </label>
+            <label className="mart-field">
+              <span>Pincode</span>
+              <input
+                className="mart-input"
+                placeholder="Pincode"
+                inputMode="numeric"
+                value={form.pincode}
+                onChange={(e) => setField('pincode', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                autoComplete="postal-code"
+              />
+            </label>
+            <div className="mart-field mart-field--action cust-add__actions">
+              <button type="submit" className="mart-btn" disabled={saving}>
+                {saving ? 'Saving…' : editing ? 'Update customer' : 'Save customer'}
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : null}
+
+      <div className="cust-toolbar">
+        <input
+          className="mart-input cust-search"
+          placeholder="Filter by name, mobile, card, or address…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search customers"
+        />
+        <span className="mart-muted">
+          {loading
+            ? 'Loading directory…'
+            : normalizedQuery
+              ? `Showing ${rows.length.toLocaleString('en-IN')} of ${stats.total.toLocaleString('en-IN')}`
+              : `${stats.total.toLocaleString('en-IN')} customers`}
+        </span>
+        <button type="button" className="mart-btn mart-btn--ghost" onClick={() => void load()} disabled={loading}>
+          Refresh
+        </button>
       </div>
-      <div className="mart-table-wrap">
-        <table className="mart-table">
+
+      <div className="mart-table-wrap cust-table-wrap">
+        <table className="mart-table cust-table">
           <thead>
             <tr>
-              <th>Name</th>
+              <th>Customer</th>
               <th>Mobile</th>
+              <th>Address</th>
+              <th>Card</th>
               <th>Due</th>
-              <th>Sync</th>
+              <th>Status</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td>{row.name}</td>
-                <td>{row.mobile}</td>
-                <td>₹{row.previousDue.toFixed(2)}</td>
-                <td>
-                  {row.isSynced === 0 ? (
-                    <span className="mart-badge mart-badge--warn">Pending</span>
-                  ) : (
-                    <span className="mart-badge">Synced</span>
-                  )}
+            {loading ? (
+              <tr>
+                <td colSpan={7}>Loading customers…</td>
+              </tr>
+            ) : rows.length === 0 ? (
+              <tr>
+                <td colSpan={7}>
+                  {normalizedQuery
+                    ? 'No customers match this search'
+                    : 'No customers in local directory yet — sync from cloud'}
                 </td>
               </tr>
-            ))}
+            ) : (
+              rows.map((row) => {
+                const addressLabel = formatAddress(row);
+                return (
+                  <tr key={row.id} className={form.id === row.id ? 'cust-row--editing' : undefined}>
+                    <td data-label="Customer">
+                      <div className="cust-person">
+                        <span className="cust-avatar" aria-hidden>
+                          {initials(row.name)}
+                        </span>
+                        <div>
+                          <div className="cust-person__name">{row.name}</div>
+                          {row.email ? <div className="mart-muted">{row.email}</div> : null}
+                          {addressLabel ? (
+                            <div className="cust-address cust-address--stacked">{addressLabel}</div>
+                          ) : null}
+                        </div>
+                      </div>
+                    </td>
+                    <td data-label="Mobile" className="cust-mono">
+                      {row.mobile}
+                    </td>
+                    <td data-label="Address" className="cust-address">
+                      {addressLabel || '—'}
+                    </td>
+                    <td data-label="Card" className="mart-muted">
+                      {row.membershipCard ?? '—'}
+                    </td>
+                    <td data-label="Due" className={Number(row.previousDue) > 0 ? 'cust-due' : undefined}>
+                      {money(Number(row.previousDue || 0))}
+                    </td>
+                    <td data-label="Status">
+                      {row.isSynced === 0 ? (
+                        <span className="mart-badge mart-badge--warn">Pending sync</span>
+                      ) : (
+                        <span className="mart-badge">Synced</span>
+                      )}
+                    </td>
+                    <td data-label="Actions">
+                      <button
+                        type="button"
+                        className="mart-btn mart-btn--ghost cust-edit-btn"
+                        onClick={() => openEdit(row)}
+                      >
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>

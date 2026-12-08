@@ -7,8 +7,10 @@ import {
   BarcodeResolutionResult,
   CartLineItem,
   CreateInvoicePayload,
+  EditInvoicePayload,
   InventoryRow,
   InvoiceStatus,
+  ListInvoicesOptions,
   LocalAttendanceRecord,
   LocalOrderInvoice,
   LocalProductLot,
@@ -18,8 +20,10 @@ import {
   PosConfig,
   PosCustomer,
   ProductSearchHit,
+  SaleEditLogEntry,
   SaleType,
   SalesReportSummary,
+  UserRole,
 } from '../../shared/types';
 
 const COMPOSITE_LOT_PREFIX = 'LOT-';
@@ -90,49 +94,151 @@ export class PosDatabaseService {
     return this.mapCustomer(row);
   }
 
-  upsertCustomer(input: { name: string; mobile: string; email?: string | null }): PosCustomer {
+  upsertCustomer(input: {
+    id?: string;
+    name: string;
+    mobile: string;
+    email?: string | null;
+    address?: string | null;
+    city?: string | null;
+    state?: string | null;
+    pincode?: string | null;
+  }): PosCustomer {
     const name = input.name.trim();
     const mobile = input.mobile.trim().replace(/\s+/g, '');
     if (!name) throw new Error('Customer name is required');
     if (!/^\d{10}$/.test(mobile)) throw new Error('Enter a valid 10-digit mobile number');
 
     const db = getDatabase();
-    const existing = db
+    const byId = input.id
+      ? (db.prepare('SELECT * FROM pos_customers WHERE id = @id').get({ id: input.id }) as
+          | Record<string, unknown>
+          | undefined)
+      : undefined;
+    const byMobile = db
       .prepare('SELECT * FROM pos_customers WHERE mobile = @mobile')
       .get({ mobile }) as Record<string, unknown> | undefined;
 
+    if (byId && byMobile && String(byMobile.id) !== String(byId.id)) {
+      throw new Error('Another customer already uses this mobile number');
+    }
+
+    const existing = byId ?? byMobile;
+    const cleanOptional = (value: string | null | undefined): string | null | undefined => {
+      if (value === undefined) return undefined;
+      const trimmed = value?.trim() || null;
+      return trimmed;
+    };
+    // Omitted fields keep prior values on update; explicit null/'' clears them.
+    const email = cleanOptional(input.email);
+    const address = cleanOptional(input.address);
+    const city = cleanOptional(input.city);
+    const state = cleanOptional(input.state);
+    const pincode = cleanOptional(input.pincode);
+
     if (existing) {
+      const nextEmail = email !== undefined ? email : existing.email ? String(existing.email) : null;
+      const nextAddress =
+        address !== undefined ? address : existing.address ? String(existing.address) : null;
+      const nextCity = city !== undefined ? city : existing.city ? String(existing.city) : null;
+      const nextState = state !== undefined ? state : existing.state ? String(existing.state) : null;
+      const nextPincode =
+        pincode !== undefined ? pincode : existing.pincode ? String(existing.pincode) : null;
+
       db.prepare(
         `UPDATE pos_customers
-         SET name = @name, email = @email, is_synced = 0, updated_at = datetime('now')
-         WHERE mobile = @mobile`,
+         SET name = @name,
+             mobile = @mobile,
+             email = @email,
+             address = @address,
+             city = @city,
+             state = @state,
+             pincode = @pincode,
+             is_synced = 0,
+             updated_at = datetime('now')
+         WHERE id = @id`,
       ).run({
+        id: String(existing.id),
         name,
         mobile,
-        email: input.email?.trim() || null,
+        email: nextEmail,
+        address: nextAddress,
+        city: nextCity,
+        state: nextState,
+        pincode: nextPincode,
       });
       return this.mapCustomer(
-        db.prepare('SELECT * FROM pos_customers WHERE mobile = @mobile').get({ mobile }) as Record<
+        db.prepare('SELECT * FROM pos_customers WHERE id = @id').get({ id: String(existing.id) }) as Record<
           string,
           unknown
         >,
       );
     }
 
-    const id = uuidv4();
+    const id = input.id?.trim() || uuidv4();
     db.prepare(
-      `INSERT INTO pos_customers (id, name, mobile, email, previous_due, membership_card, loyalty_points, is_synced, updated_at, created_at)
-       VALUES (@id, @name, @mobile, @email, 0, NULL, 0, 0, datetime('now'), datetime('now'))`,
+      `INSERT INTO pos_customers (
+         id, name, mobile, email, address, city, state, pincode,
+         previous_due, membership_card, loyalty_points, is_synced, updated_at, created_at
+       ) VALUES (
+         @id, @name, @mobile, @email, @address, @city, @state, @pincode,
+         0, NULL, 0, 0, datetime('now'), datetime('now')
+       )`,
     ).run({
       id,
       name,
       mobile,
-      email: input.email?.trim() || null,
+      email: email ?? null,
+      address: address ?? null,
+      city: city ?? null,
+      state: state ?? null,
+      pincode: pincode ?? null,
     });
 
     return this.mapCustomer(
       db.prepare('SELECT * FROM pos_customers WHERE id = @id').get({ id }) as Record<string, unknown>,
     );
+  }
+
+  /**
+   * Merge contact fields from central `/parties/customers` without touching stock.
+   * Preserves local outbox edits (`is_synced = 0`).
+   */
+  hydrateCustomerDirectory(
+    customers: Array<{
+      id: string;
+      name: string;
+      mobile: string;
+      email?: string | null;
+      address?: string | null;
+      city?: string | null;
+      state?: string | null;
+      pincode?: string | null;
+      outstandingDue?: number;
+      previousDue?: number;
+      membershipCard?: string | null;
+      loyaltyPoints?: number;
+    }>,
+  ): number {
+    const mapped = customers
+      .map((c) => ({
+        id: String(c.id),
+        name: String(c.name ?? '').trim(),
+        mobile: String(c.mobile ?? '').replace(/\D/g, ''),
+        email: c.email ?? null,
+        address: c.address ?? null,
+        city: c.city ?? null,
+        state: c.state ?? null,
+        pincode: c.pincode ?? null,
+        previousDue: Number(c.previousDue ?? c.outstandingDue ?? 0),
+        membershipCard: c.membershipCard ?? null,
+        loyaltyPoints: Number(c.loyaltyPoints ?? 0),
+      }))
+      .filter((c) => c.id && c.name && c.mobile.length >= 10);
+
+    if (mapped.length === 0) return 0;
+    this.applyPulledState({ customers: mapped, lots: [], productDiscards: [] });
+    return mapped.length;
   }
 
   deleteDraftInvoice(invoiceId: string): void {
@@ -343,9 +449,13 @@ export class PosDatabaseService {
     });
   }
 
-  private buildCustomerPayload(payload: CreateInvoicePayload): Record<string, string> {
+  private buildCustomerPayload(payload: {
+    customer: PosCustomer | null;
+    customerMobile: string;
+  }): Record<string, string> {
     return payload.customer
       ? {
+          id: payload.customer.id,
           name: payload.customer.name,
           phone: payload.customer.mobile,
           email: payload.customer.email ?? '',
@@ -407,6 +517,7 @@ export class PosDatabaseService {
     payload: CreateInvoicePayload,
     finalPayable: number,
     invoiceId: string,
+    stockDeltas?: Array<{ lotId: string; productId: string; productName: string; delta: number }>,
   ): void {
     const db = getDatabase();
     const config = this.getConfig();
@@ -428,11 +539,23 @@ export class PosDatabaseService {
         if (result.changes === 0) {
           throw new Error(`Lot not found for return: ${item.productName}`);
         }
+        stockDeltas?.push({
+          lotId: item.lotId,
+          productId: item.productId,
+          productName: item.productName,
+          delta: item.quantity,
+        });
       } else {
         const result = decrementStock.run({ lot_id: item.lotId, delta: item.quantity });
         if (result.changes === 0) {
           throw new Error(`Insufficient stock for ${item.productName} (lot ${item.batchNumber})`);
         }
+        stockDeltas?.push({
+          lotId: item.lotId,
+          productId: item.productId,
+          productName: item.productName,
+          delta: -item.quantity,
+        });
       }
     }
 
@@ -725,15 +848,28 @@ export class PosDatabaseService {
       .all() as Array<Record<string, unknown>>;
   }
 
+  countCustomers(): number {
+    const row = getDatabase().prepare(`SELECT COUNT(*) AS n FROM pos_customers`).get() as {
+      n: number;
+    };
+    return Number(row?.n ?? 0);
+  }
+
   listAllCustomers(query = ''): PosCustomer[] {
     const like = `%${query.trim().replace(/%/g, '')}%`;
+    // No hard cap — full directory must list after sync (was wrongly LIMIT 500 in dist).
     const rows = getDatabase()
       .prepare(
         query.trim()
           ? `SELECT * FROM pos_customers
-             WHERE name LIKE @like COLLATE NOCASE OR mobile LIKE @like
-             ORDER BY name ASC LIMIT 500`
-          : `SELECT * FROM pos_customers ORDER BY name ASC LIMIT 500`,
+             WHERE name LIKE @like COLLATE NOCASE
+                OR mobile LIKE @like
+                OR IFNULL(membership_card, '') LIKE @like COLLATE NOCASE
+                OR IFNULL(address, '') LIKE @like COLLATE NOCASE
+                OR IFNULL(city, '') LIKE @like COLLATE NOCASE
+                OR IFNULL(pincode, '') LIKE @like
+             ORDER BY name ASC`
+          : `SELECT * FROM pos_customers ORDER BY name ASC`,
       )
       .all(query.trim() ? { like } : {}) as Array<Record<string, unknown>>;
     return rows.map((row) => this.mapCustomer(row));
@@ -1330,6 +1466,10 @@ export class PosDatabaseService {
       name: string;
       mobile: string;
       email: string | null;
+      address?: string | null;
+      city?: string | null;
+      state?: string | null;
+      pincode?: string | null;
       previousDue: number;
       membershipCard: string | null;
       loyaltyPoints: number;
@@ -1383,12 +1523,33 @@ export class PosDatabaseService {
     const preserveLocalStockQty = pendingStockAffecting > 0;
 
     const upsertCustomer = db.prepare(
-      `INSERT INTO pos_customers (id, name, mobile, email, previous_due, membership_card, loyalty_points, is_synced, updated_at, created_at)
-       VALUES (@id, @name, @mobile, @email, @previous_due, @membership_card, @loyalty_points, 1, datetime('now'), datetime('now'))
+      `INSERT INTO pos_customers (
+         id, name, mobile, email, address, city, state, pincode,
+         previous_due, membership_card, loyalty_points, is_synced, updated_at, created_at
+       ) VALUES (
+         @id, @name, @mobile, @email, @address, @city, @state, @pincode,
+         @previous_due, @membership_card, @loyalty_points, 1, datetime('now'), datetime('now')
+       )
        ON CONFLICT(id) DO UPDATE SET
          name = excluded.name,
          mobile = excluded.mobile,
          email = excluded.email,
+         address = CASE
+           WHEN pos_customers.is_synced = 0 THEN pos_customers.address
+           ELSE excluded.address
+         END,
+         city = CASE
+           WHEN pos_customers.is_synced = 0 THEN pos_customers.city
+           ELSE excluded.city
+         END,
+         state = CASE
+           WHEN pos_customers.is_synced = 0 THEN pos_customers.state
+           ELSE excluded.state
+         END,
+         pincode = CASE
+           WHEN pos_customers.is_synced = 0 THEN pos_customers.pincode
+           ELSE excluded.pincode
+         END,
          previous_due = CASE
            WHEN pos_customers.is_synced = 0 THEN pos_customers.previous_due
            ELSE excluded.previous_due
@@ -1474,6 +1635,10 @@ export class PosDatabaseService {
           name: c.name,
           mobile,
           email: c.email,
+          address: c.address ?? null,
+          city: c.city ?? null,
+          state: c.state ?? null,
+          pincode: c.pincode ?? null,
           previous_due: c.previousDue,
           membership_card: c.membershipCard,
           loyalty_points: c.loyaltyPoints,
@@ -2044,14 +2209,48 @@ export class PosDatabaseService {
     return rows.map((row) => this.mapCustomer(row));
   }
 
-  listInvoices(limit = 3000): LocalOrderInvoice[] {
-    const rows = getDatabase()
-      .prepare(
-        `SELECT * FROM order_invoices_local
-         ORDER BY created_at DESC
-         LIMIT @limit`,
-      )
-      .all({ limit }) as Array<Record<string, unknown>>;
+  listInvoices(limitOrOptions: number | ListInvoicesOptions = 3000): LocalOrderInvoice[] {
+    const options: ListInvoicesOptions =
+      typeof limitOrOptions === 'number' ? { limit: limitOrOptions } : limitOrOptions ?? {};
+    const limit = Math.min(Math.max(1, options.limit ?? 3000), 10000);
+    const sortBy =
+      options.sortBy === 'finalPayable'
+        ? 'final_payable'
+        : options.sortBy === 'invoiceNumber'
+          ? 'invoice_number'
+          : 'created_at';
+    const sortDir = options.sortDir === 'asc' ? 'ASC' : 'DESC';
+    const where: string[] = [];
+    const params: Record<string, unknown> = { limit };
+
+    if (options.status && options.status !== 'ALL') {
+      where.push(`status = @status`);
+      params.status = options.status;
+    } else if (!options.status) {
+      where.push(`status != 'DRAFT'`);
+    }
+
+    if (options.from) {
+      where.push(`created_at >= @from`);
+      params.from = options.from;
+    }
+    if (options.to) {
+      where.push(`created_at <= @to`);
+      params.to = options.to;
+    }
+    if (options.query?.trim()) {
+      const q = `%${options.query.trim().replace(/%/g, '')}%`;
+      where.push(
+        `(invoice_number LIKE @q OR customer_mobile LIKE @q OR customer_payload LIKE @q COLLATE NOCASE)`,
+      );
+      params.q = q;
+    }
+
+    const sql = `SELECT * FROM order_invoices_local
+      ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+      ORDER BY ${sortBy} ${sortDir}
+      LIMIT @limit`;
+    const rows = getDatabase().prepare(sql).all(params) as Array<Record<string, unknown>>;
     return rows.map((row) => this.hydrateInvoice(row));
   }
 
@@ -2069,6 +2268,251 @@ export class PosDatabaseService {
 
   getInvoice(invoiceId: string): LocalOrderInvoice {
     return this.getInvoiceById(invoiceId);
+  }
+
+  listSaleEditLog(invoiceId: string): SaleEditLogEntry[] {
+    const rows = getDatabase()
+      .prepare(
+        `SELECT * FROM sale_edit_log WHERE invoice_id = @invoice_id ORDER BY edited_at DESC`,
+      )
+      .all({ invoice_id: invoiceId }) as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      id: String(row.id),
+      invoiceId: String(row.invoice_id),
+      editedByUserId: String(row.edited_by_user_id),
+      editedByName: String(row.edited_by_name ?? ''),
+      editedAt: String(row.edited_at),
+      remark: row.remark != null ? String(row.remark) : null,
+      beforeJson: String(row.before_json),
+      afterJson: String(row.after_json),
+      stockDeltaJson: String(row.stock_delta_json ?? '[]'),
+    }));
+  }
+
+  editInvoice(payload: EditInvoicePayload): LocalOrderInvoice {
+    const session = this.auth.getSession();
+    if (!session) throw new Error('You must be logged in to edit a sale');
+
+    const allowed: UserRole[] = [UserRole.STORE_MANAGER, UserRole.MART_ADMIN, UserRole.SUPERADMIN];
+    if (!allowed.includes(session.user.role)) {
+      throw new Error('Only managers can edit completed sales');
+    }
+
+    if (!payload.items?.length) {
+      throw new Error('Edited sale must contain at least one line item');
+    }
+
+    const existing = this.getInvoiceById(payload.invoiceId);
+    if (existing.status !== InvoiceStatus.COMPLETED) {
+      throw new Error('Only completed sales can be edited');
+    }
+
+    const db = getDatabase();
+    const totals = computeTotals({
+      items: payload.items,
+      billDiscountPercent: payload.billDiscountPercent,
+      billDiscountAmount: payload.billDiscountAmount,
+      roundOff: payload.roundOff,
+    });
+    const amountTendered = payload.amountTendered ?? existing.amountTendered;
+    const changeDue = computeChangeDue(totals.finalPayable, amountTendered);
+    const customerPayload = this.buildCustomerPayload(payload);
+    const paymentChannel =
+      payload.saleType === SaleType.CREDIT_SALE ? PaymentChannel.CREDIT : payload.paymentChannel;
+    const wasSynced = existing.isSynced === 1;
+    const nextAmendVersion = (existing.amendVersion || 0) + 1;
+    const syncClientEventId = wasSynced ? uuidv4() : existing.syncClientEventId;
+    const editLogId = uuidv4();
+    const editedAt = new Date().toISOString();
+
+    const createLike: CreateInvoicePayload = {
+      items: payload.items,
+      saleType: payload.saleType,
+      paymentChannel,
+      customer: payload.customer,
+      customerMobile: payload.customerMobile,
+      employeeName: session.user.displayName,
+      billDiscountPercent: payload.billDiscountPercent,
+      billDiscountAmount: payload.billDiscountAmount,
+      roundOff: payload.roundOff,
+      amountTendered,
+      status: InvoiceStatus.COMPLETED,
+      returnOfInvoiceId: existing.returnOfInvoiceId,
+    };
+
+    const stockDeltas: Array<{
+      lotId: string;
+      productId: string;
+      productName: string;
+      delta: number;
+    }> = [];
+
+    const tx = db.transaction(() => {
+      // Reverse previous stock + dues, then apply the new bill.
+      this.reverseCompletedInvoiceEffects(existing, stockDeltas);
+      this.applyCompletedInvoiceEffects(createLike, totals.finalPayable, existing.id, stockDeltas);
+
+      db.prepare(`
+        UPDATE order_invoices_local SET
+          sale_type = @sale_type,
+          customer_payload = @customer_payload,
+          customer_mobile = @customer_mobile,
+          subtotal = @subtotal,
+          taxable_value = @taxable_value,
+          tax_total = @tax_total,
+          discount_total = @discount_total,
+          redeem_amount = 0,
+          gross_sale = @gross_sale,
+          round_off = @round_off,
+          final_payable = @final_payable,
+          payment_channel = @payment_channel,
+          bill_discount_percent = @bill_discount_percent,
+          amount_tendered = @amount_tendered,
+          change_due = @change_due,
+          amend_version = @amend_version,
+          sync_client_event_id = @sync_client_event_id,
+          is_synced = 0
+        WHERE id = @id
+      `).run({
+        id: existing.id,
+        sale_type: payload.saleType,
+        customer_payload: JSON.stringify(customerPayload),
+        customer_mobile: payload.customerMobile,
+        subtotal: totals.subtotal,
+        taxable_value: totals.taxableValue,
+        tax_total: totals.taxTotal,
+        discount_total: totals.discountTotal,
+        gross_sale: totals.grossSale,
+        round_off: payload.roundOff,
+        final_payable: totals.finalPayable,
+        payment_channel: paymentChannel,
+        bill_discount_percent: payload.billDiscountPercent ?? 0,
+        amount_tendered: amountTendered,
+        change_due: changeDue,
+        amend_version: nextAmendVersion,
+        sync_client_event_id: syncClientEventId,
+      });
+
+      this.replaceInvoiceItems(existing.id, payload.items);
+
+      const afterSnapshot = {
+        ...existing,
+        saleType: payload.saleType,
+        paymentChannel,
+        customerPayload,
+        customerMobile: payload.customerMobile,
+        subtotal: totals.subtotal,
+        taxableValue: totals.taxableValue,
+        taxTotal: totals.taxTotal,
+        discountTotal: totals.discountTotal,
+        grossSale: totals.grossSale,
+        roundOff: payload.roundOff,
+        finalPayable: totals.finalPayable,
+        billDiscountPercent: payload.billDiscountPercent ?? 0,
+        amountTendered,
+        changeDue,
+        amendVersion: nextAmendVersion,
+        items: payload.items,
+      };
+
+      db.prepare(`
+        INSERT INTO sale_edit_log (
+          id, invoice_id, edited_by_user_id, edited_by_name, edited_at,
+          remark, before_json, after_json, stock_delta_json
+        ) VALUES (
+          @id, @invoice_id, @edited_by_user_id, @edited_by_name, @edited_at,
+          @remark, @before_json, @after_json, @stock_delta_json
+        )
+      `).run({
+        id: editLogId,
+        invoice_id: existing.id,
+        edited_by_user_id: session.user.id,
+        edited_by_name: session.user.displayName,
+        edited_at: editedAt,
+        remark: payload.remark?.trim() || null,
+        before_json: JSON.stringify(existing),
+        after_json: JSON.stringify(afterSnapshot),
+        stock_delta_json: JSON.stringify(stockDeltas),
+      });
+    });
+
+    tx();
+    return this.getInvoiceById(existing.id);
+  }
+
+  private reverseCompletedInvoiceEffects(
+    invoice: LocalOrderInvoice,
+    stockDeltas?: Array<{ lotId: string; productId: string; productName: string; delta: number }>,
+  ): void {
+    const db = getDatabase();
+    const isReturn = invoice.saleType === SaleType.RETURN;
+    const decrementStock = db.prepare(`
+      UPDATE product_lots_local
+      SET quantity_on_hand = quantity_on_hand - @delta, updated_at = datetime('now')
+      WHERE id = @lot_id AND quantity_on_hand >= @delta
+    `);
+    const incrementStock = db.prepare(`
+      UPDATE product_lots_local
+      SET quantity_on_hand = quantity_on_hand + @delta, updated_at = datetime('now')
+      WHERE id = @lot_id
+    `);
+
+    for (const item of invoice.items) {
+      if (isReturn) {
+        // Original return added stock; reverse removes it.
+        const result = decrementStock.run({ lot_id: item.lotId, delta: item.quantity });
+        if (result.changes === 0) {
+          throw new Error(`Cannot reverse return stock for ${item.productName}`);
+        }
+        stockDeltas?.push({
+          lotId: item.lotId,
+          productId: item.productId,
+          productName: item.productName,
+          delta: -item.quantity,
+        });
+      } else {
+        // Original sale removed stock; reverse restores it.
+        const result = incrementStock.run({ lot_id: item.lotId, delta: item.quantity });
+        if (result.changes === 0) {
+          throw new Error(`Lot not found while reversing sale: ${item.productName}`);
+        }
+        stockDeltas?.push({
+          lotId: item.lotId,
+          productId: item.productId,
+          productName: item.productName,
+          delta: item.quantity,
+        });
+      }
+    }
+
+    const customerId = this.resolveInvoiceCustomerId(invoice);
+    if (invoice.saleType === SaleType.CREDIT_SALE && customerId) {
+      db.prepare(
+        `UPDATE pos_customers
+         SET previous_due = CASE
+           WHEN previous_due > @amount THEN previous_due - @amount
+           ELSE 0
+         END
+         WHERE id = @id`,
+      ).run({ amount: invoice.finalPayable, id: customerId });
+    } else if (isReturn && customerId) {
+      db.prepare(
+        'UPDATE pos_customers SET previous_due = previous_due + @amount WHERE id = @id',
+      ).run({ amount: invoice.finalPayable, id: customerId });
+    }
+  }
+
+  private resolveInvoiceCustomerId(invoice: LocalOrderInvoice): string | null {
+    const fromPayload = invoice.customerPayload?.id?.trim();
+    if (fromPayload && !fromPayload.startsWith('walkin-') && !fromPayload.startsWith('draft-cust-')) {
+      return fromPayload;
+    }
+    const mobile = (invoice.customerMobile || invoice.customerPayload?.phone || '').trim();
+    if (!mobile) return null;
+    const row = getDatabase()
+      .prepare('SELECT id FROM pos_customers WHERE mobile = @mobile LIMIT 1')
+      .get({ mobile }) as { id: string } | undefined;
+    return row?.id ?? null;
   }
 
   getSalesReportSummary(): SalesReportSummary {
@@ -2180,6 +2624,8 @@ export class PosDatabaseService {
       changeDue: Number(row.change_due ?? 0),
       returnOfInvoiceId: row.return_of_invoice_id ? String(row.return_of_invoice_id) : null,
       isSynced: Number(row.is_synced),
+      amendVersion: Number(row.amend_version ?? 0),
+      syncClientEventId: row.sync_client_event_id ? String(row.sync_client_event_id) : null,
       createdAt: String(row.created_at),
       items,
     };
@@ -2749,6 +3195,10 @@ export class PosDatabaseService {
       name: String(row.name),
       mobile: String(row.mobile),
       email: row.email ? String(row.email) : null,
+      address: row.address ? String(row.address) : null,
+      city: row.city ? String(row.city) : null,
+      state: row.state ? String(row.state) : null,
+      pincode: row.pincode ? String(row.pincode) : null,
       previousDue: Number(row.previous_due ?? 0),
       membershipCard: row.membership_card ? String(row.membership_card) : null,
       loyaltyPoints: Number(row.loyalty_points ?? 0),

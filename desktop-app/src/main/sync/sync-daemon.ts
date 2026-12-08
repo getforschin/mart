@@ -240,7 +240,9 @@ export class SyncDaemon {
         });
         posDatabaseService.setConfigValue('lastSyncRejects', JSON.stringify(errors.slice(0, 20)));
       } else {
-        logger.info('sync', 'Sync cycle complete', {
+        posDatabaseService.setConfigValue('lastSyncRejects', '[]');
+        // Quiet success — avoid noisy "Sync cycle complete" every 30s in the operator log view
+        logger.verbose('sync', 'Sync cycle complete', {
           online,
           acceptedCount: acceptedIds.length,
           pulled: Boolean(message.pulled),
@@ -255,20 +257,37 @@ export class SyncDaemon {
             pulledAt: string;
           }
         | undefined;
-      if (pull && online && message.pulled) {
+      const customerDirectory = Array.isArray(message.customerDirectory)
+        ? (message.customerDirectory as Parameters<
+            typeof posDatabaseService.hydrateCustomerDirectory
+          >[0])
+        : null;
+      const customerDirectoryHydrated = Boolean(message.customerDirectoryHydrated);
+
+      if ((pull && online && message.pulled) || (customerDirectory && customerDirectoryHydrated)) {
         // Defer apply so this tick doesn't stall renderer IPC
         setImmediate(() => {
           try {
-            posDatabaseService.applyPulledState({
-              customers: pull.customers as Parameters<
-                typeof posDatabaseService.applyPulledState
-              >[0]['customers'],
-              lots: pull.lots as Parameters<typeof posDatabaseService.applyPulledState>[0]['lots'],
-              productDiscards: (pull.productDiscards ?? []) as NonNullable<
-                Parameters<typeof posDatabaseService.applyPulledState>[0]['productDiscards']
-              >,
-            });
-            posDatabaseService.setConfigValue('lastPullAt', pull.pulledAt);
+            if (pull && online && message.pulled) {
+              posDatabaseService.applyPulledState({
+                customers: pull.customers as Parameters<
+                  typeof posDatabaseService.applyPulledState
+                >[0]['customers'],
+                lots: pull.lots as Parameters<typeof posDatabaseService.applyPulledState>[0]['lots'],
+                productDiscards: (pull.productDiscards ?? []) as NonNullable<
+                  Parameters<typeof posDatabaseService.applyPulledState>[0]['productDiscards']
+                >,
+              });
+              posDatabaseService.setConfigValue('lastPullAt', pull.pulledAt);
+            }
+            if (customerDirectory && customerDirectoryHydrated) {
+              const n = posDatabaseService.hydrateCustomerDirectory(customerDirectory);
+              posDatabaseService.setConfigValue('customerAddressHydratePending', '0');
+              posDatabaseService.setConfigValue('customerAddressHydrateDone', '1');
+              logger.info('sync', 'Hydrated customer addresses from parties API', {
+                count: n,
+              });
+            }
             this.broadcastSyncStatus({
               timestamp: new Date().toISOString(),
               online: true,
@@ -317,6 +336,7 @@ export class SyncDaemon {
       this.pendingSupplierIds = [];
       this.pendingStockEventIds = [];
 
+      // Never leave the cashier bar stuck on "Syncing…" for background pull apply.
       this.broadcastSyncStatus({
         timestamp,
         online,
@@ -327,7 +347,7 @@ export class SyncDaemon {
         invoicesSynced: lastSynced.bills,
         attendanceSynced: lastSynced.attendance,
         errors,
-        syncing: Boolean(message.pulled && pull),
+        syncing: false,
       });
       return;
     }
@@ -427,6 +447,9 @@ export class SyncDaemon {
       paymentChannel: invoice.paymentChannel,
       originSource: invoice.originSource,
       createdAt: invoice.createdAt,
+      amendVersion: invoice.amendVersion ?? 0,
+      isAmend: (invoice.amendVersion ?? 0) > 0,
+      syncClientEventId: invoice.syncClientEventId || undefined,
       items: invoice.items.map((item) => ({
         id: item.lineId || `${invoice.id}-${item.lotId}`,
         productId: item.productId,
@@ -459,6 +482,10 @@ export class SyncDaemon {
       name: String(c.name),
       mobile: String(c.mobile),
       email: c.email ? String(c.email) : null,
+      address: c.address ? String(c.address) : null,
+      city: c.city ? String(c.city) : null,
+      state: c.state ? String(c.state) : null,
+      pincode: c.pincode ? String(c.pincode) : null,
       previousDue: Number(c.previous_due ?? 0),
       membershipCard: c.membership_card ? String(c.membership_card) : null,
       loyaltyPoints: Number(c.loyalty_points ?? 0),
@@ -579,6 +606,8 @@ export class SyncDaemon {
       type: 'TRIGGER_SYNC',
       push: options.push,
       pull: options.pull,
+      hydrateCustomerDirectory:
+        posDatabaseService.getConfigValue('customerAddressHydratePending') === '1',
       unsyncedData: {
         invoices: invoicePayloads,
         attendanceRecords: attendancePayloads,

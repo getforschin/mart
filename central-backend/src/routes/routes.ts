@@ -97,6 +97,7 @@ const models: TsoaRoute.Models = {
     "CustomerPayload": {
         "dataType": "refObject",
         "properties": {
+            "id": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "name": {"dataType":"string","required":true},
             "phone": {"dataType":"string"},
             "email": {"dataType":"string"},
@@ -163,6 +164,9 @@ const models: TsoaRoute.Models = {
             "paymentChannel": {"ref":"PaymentChannel","required":true},
             "originSource": {"ref":"OrderOriginSource","required":true},
             "createdAt": {"dataType":"string","required":true},
+            "syncClientEventId": {"dataType":"string"},
+            "amendVersion": {"dataType":"double"},
+            "isAmend": {"dataType":"boolean"},
             "items": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncOrderItemDto"},"required":true},
         },
         "additionalProperties": false,
@@ -190,6 +194,10 @@ const models: TsoaRoute.Models = {
             "name": {"dataType":"string","required":true},
             "mobile": {"dataType":"string","required":true},
             "email": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "address": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "city": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "state": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "pincode": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "previousDue": {"dataType":"double"},
             "membershipCard": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "loyaltyPoints": {"dataType":"double"},
@@ -365,6 +373,10 @@ const models: TsoaRoute.Models = {
             "name": {"dataType":"string","required":true},
             "mobile": {"dataType":"string","required":true},
             "email": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "address": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "city": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "state": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "pincode": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "previousDue": {"dataType":"double","required":true},
             "membershipCard": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "loyaltyPoints": {"dataType":"double","required":true},
@@ -901,6 +913,25 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "AmendSaleBody": {
+        "dataType": "refObject",
+        "properties": {
+            "facilityId": {"dataType":"string","required":true},
+            "saleType": {"dataType":"string"},
+            "paymentChannel": {"ref":"PaymentChannel","required":true},
+            "customerMobile": {"dataType":"string"},
+            "customerName": {"dataType":"string"},
+            "customerId": {"dataType":"string"},
+            "discountTotal": {"dataType":"double"},
+            "billDiscountPercent": {"dataType":"double"},
+            "roundOff": {"dataType":"double"},
+            "amountTendered": {"dataType":"double"},
+            "remark": {"dataType":"string"},
+            "items": {"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"batchNumber":{"dataType":"string"},"barcode":{"dataType":"string"},"discountAmount":{"dataType":"double"},"discountPercent":{"dataType":"double"},"mrp":{"dataType":"double"},"unitPrice":{"dataType":"double","required":true},"quantity":{"dataType":"double","required":true},"lotId":{"dataType":"string","required":true},"productId":{"dataType":"string","required":true},"id":{"dataType":"string"}}},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "GstMode": {
         "dataType": "refEnum",
         "enums": ["NON_GST","EXCLUSIVE","INCLUSIVE"],
@@ -1013,13 +1044,13 @@ const models: TsoaRoute.Models = {
             "id": {"dataType":"string"},
             "name": {"dataType":"string","required":true},
             "mobile": {"dataType":"string","required":true},
-            "email": {"dataType":"string"},
-            "address": {"dataType":"string"},
-            "city": {"dataType":"string"},
-            "state": {"dataType":"string"},
-            "pincode": {"dataType":"string"},
-            "gstin": {"dataType":"string"},
-            "membershipCard": {"dataType":"string"},
+            "email": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "address": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "city": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "state": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "pincode": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "gstin": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "membershipCard": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "discountPercent": {"dataType":"double"},
             "priceType": {"dataType":"string"},
             "creditLimit": {"dataType":"double"},
@@ -2033,6 +2064,11 @@ export function RegisterRoutes(app: Router) {
         const argsSalesController_list: Record<string, TsoaRoute.ParameterSchema> = {
                 tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
                 limit: {"in":"query","name":"limit","dataType":"double"},
+                from: {"in":"query","name":"from","dataType":"string"},
+                to: {"in":"query","name":"to","dataType":"string"},
+                query: {"in":"query","name":"query","dataType":"string"},
+                sortBy: {"in":"query","name":"sortBy","dataType":"string"},
+                sortDir: {"in":"query","name":"sortDir","dataType":"string"},
         };
         app.get('/api/v1/sales',
             authenticateMiddleware([{"tenantHeader":[]}]),
@@ -2051,6 +2087,38 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'list',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsSalesController_getOne: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                invoiceId: {"in":"path","name":"invoiceId","required":true,"dataType":"string"},
+        };
+        app.get('/api/v1/sales/:invoiceId',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(SalesController)),
+            ...(fetchMiddlewares<RequestHandler>(SalesController.prototype.getOne)),
+
+            async function SalesController_getOne(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsSalesController_getOne, request, response });
+
+                const controller = new SalesController();
+
+              await templateService.apiHandler({
+                methodName: 'getOne',
                 controller,
                 response,
                 next,
@@ -2088,6 +2156,39 @@ export function RegisterRoutes(app: Router) {
                 next,
                 validatedArgs,
                 successStatus: 201,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsSalesController_amend: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                invoiceId: {"in":"path","name":"invoiceId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"AmendSaleBody"},
+        };
+        app.put('/api/v1/sales/:invoiceId',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(SalesController)),
+            ...(fetchMiddlewares<RequestHandler>(SalesController.prototype.amend)),
+
+            async function SalesController_amend(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsSalesController_amend, request, response });
+
+                const controller = new SalesController();
+
+              await templateService.apiHandler({
+                methodName: 'amend',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
               });
             } catch (err) {
                 return next(err);

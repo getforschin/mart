@@ -14,7 +14,9 @@ import {
   CreateInvoicePayload,
   DiagnosticsBundleResult,
   DiagnosticsStatus,
+  EditInvoicePayload,
   InventoryRow,
+  ListInvoicesOptions,
   LocalAttendanceRecord,
   LocalOrderInvoice,
   LoginRequest,
@@ -131,7 +133,16 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('pos:upsertCustomer', wrapHandler('pos:upsertCustomer', 
       (
         _event: IpcMainInvokeEvent,
-        input: { name: string; mobile: string; email?: string | null },
+        input: {
+          id?: string;
+          name: string;
+          mobile: string;
+          email?: string | null;
+          address?: string | null;
+          city?: string | null;
+          state?: string | null;
+          pincode?: string | null;
+        },
       ): PosCustomer => {
         if (!input || typeof input.name !== 'string' || typeof input.mobile !== 'string') {
           throw new Error('Customer name and mobile are required');
@@ -173,8 +184,12 @@ export function registerIpcHandlers(): void {
     ),
   );
 
-  ipcMain.handle('pos:listInvoices', wrapHandler('pos:listInvoices', (_event: IpcMainInvokeEvent, limit?: number): LocalOrderInvoice[] => {
-      return posDatabaseService.listInvoices(typeof limit === 'number' ? limit : 3000);
+  ipcMain.handle('pos:listInvoices', wrapHandler('pos:listInvoices', (_event: IpcMainInvokeEvent, limitOrOptions?: number | ListInvoicesOptions): LocalOrderInvoice[] => {
+      return posDatabaseService.listInvoices(
+        typeof limitOrOptions === 'number' || (limitOrOptions && typeof limitOrOptions === 'object')
+          ? limitOrOptions
+          : 3000,
+      );
     }),
   );
 
@@ -184,6 +199,18 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('pos:getInvoice', wrapHandler('pos:getInvoice', (_event: IpcMainInvokeEvent, invoiceId: string): LocalOrderInvoice => {
       if (typeof invoiceId !== 'string' || !invoiceId) throw new Error('Invoice id required');
       return posDatabaseService.getInvoice(invoiceId);
+    }),
+  );
+
+  ipcMain.handle('pos:editInvoice', wrapHandler('pos:editInvoice', (_event: IpcMainInvokeEvent, payload: EditInvoicePayload): LocalOrderInvoice => {
+      if (!payload?.invoiceId) throw new Error('Invalid edit payload');
+      return posDatabaseService.editInvoice(payload);
+    }),
+  );
+
+  ipcMain.handle('pos:listSaleEditLog', wrapHandler('pos:listSaleEditLog', (_event: IpcMainInvokeEvent, invoiceId: string) => {
+      if (typeof invoiceId !== 'string' || !invoiceId) throw new Error('Invoice id required');
+      return posDatabaseService.listSaleEditLog(invoiceId);
     }),
   );
 

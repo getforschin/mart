@@ -2,7 +2,9 @@ import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 import {
   BarcodeResolutionResult,
   CreateInvoicePayload,
+  EditInvoicePayload,
   InventoryRow,
+  ListInvoicesOptions,
   LocalAttendanceRecord,
   LocalOrderInvoice,
   LocalStocktakeSession,
@@ -13,6 +15,7 @@ import {
   PosFacility,
   PosSession,
   ProductSearchHit,
+  SaleEditLogEntry,
   SalesReportSummary,
   SyncStatusEvent,
 } from '../shared/types';
@@ -30,9 +33,14 @@ const posApi: PosApi = {
   searchCustomers: (query: string): Promise<PosCustomer[]> =>
     ipcRenderer.invoke('pos:searchCustomers', query),
   upsertCustomer: (input: {
+    id?: string;
     name: string;
     mobile: string;
     email?: string | null;
+    address?: string | null;
+    city?: string | null;
+    state?: string | null;
+    pincode?: string | null;
   }): Promise<PosCustomer> => ipcRenderer.invoke('pos:upsertCustomer', input),
   resolveBarcode: (barcode: string): Promise<BarcodeResolutionResult> =>
     ipcRenderer.invoke('pos:resolveBarcode', barcode),
@@ -44,12 +52,16 @@ const posApi: PosApi = {
     query?: string,
     options?: { inStockOnly?: boolean; sortBy?: 'name' | 'mrp' | 'qty' },
   ): Promise<InventoryRow[]> => ipcRenderer.invoke('pos:listInventory', query ?? '', options ?? {}),
-  listInvoices: (limit?: number): Promise<LocalOrderInvoice[]> =>
-    ipcRenderer.invoke('pos:listInvoices', limit ?? 100),
+  listInvoices: (limitOrOptions?: number | ListInvoicesOptions): Promise<LocalOrderInvoice[]> =>
+    ipcRenderer.invoke('pos:listInvoices', limitOrOptions ?? 3000),
   listDraftInvoices: (): Promise<LocalOrderInvoice[]> =>
     ipcRenderer.invoke('pos:listDraftInvoices'),
   getInvoice: (invoiceId: string): Promise<LocalOrderInvoice> =>
     ipcRenderer.invoke('pos:getInvoice', invoiceId),
+  editInvoice: (payload: EditInvoicePayload): Promise<LocalOrderInvoice> =>
+    ipcRenderer.invoke('pos:editInvoice', payload),
+  listSaleEditLog: (invoiceId: string): Promise<SaleEditLogEntry[]> =>
+    ipcRenderer.invoke('pos:listSaleEditLog', invoiceId),
   deleteDraftInvoice: (invoiceId: string): Promise<void> =>
     ipcRenderer.invoke('pos:deleteDraftInvoice', invoiceId),
   getSalesReportSummary: (): Promise<SalesReportSummary> =>

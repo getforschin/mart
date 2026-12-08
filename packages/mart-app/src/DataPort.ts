@@ -2,6 +2,8 @@ import type {
   CreateCustomerInput,
   CreatePurchaseInput,
   CreateSaleInput,
+  EditSaleInput,
+  ListSalesOptions,
   MartBarcodeResolution,
   MartCustomer,
   MartDashboard,
@@ -10,6 +12,7 @@ import type {
   MartProduct,
   MartProductSearchHit,
   MartPurchase,
+  MartSaleEditLog,
   MartSaleRow,
   MartSessionInfo,
   MartStockRow,
@@ -113,8 +116,11 @@ export interface DataPort {
   runExpenseSchedules?(asOf?: string): Promise<{ posted: number | MartExpense[] }>;
   getProfitLoss?(from: string, to: string): Promise<Record<string, unknown>>;
 
-  listSales(limit?: number): Promise<MartSaleRow[]>;
+  listSales(limitOrOptions?: number | ListSalesOptions): Promise<MartSaleRow[]>;
+  getSale?(invoiceId: string): Promise<MartSaleRow>;
   createSale?(input: CreateSaleInput): Promise<MartSaleRow>;
+  editSale?(input: EditSaleInput): Promise<MartSaleRow>;
+  listSaleEditLog?(invoiceId: string): Promise<MartSaleEditLog[]>;
 
   /** POS-parity helpers for billing (optional — online port implements these). */
   resolveBarcode?(barcode: string): Promise<MartBarcodeResolution>;

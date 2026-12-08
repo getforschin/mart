@@ -255,7 +255,7 @@ function parseValidationDetails(body: string): Record<string, unknown> | null {
 async function executeSyncCycle(
   unsyncedData: UnsyncedPayload,
   since: string | null,
-  options: { push: boolean; pull: boolean },
+  options: { push: boolean; pull: boolean; hydrateCustomerDirectory?: boolean },
 ): Promise<Record<string, unknown>> {
   const timestamp = new Date().toISOString();
   const errors: string[] = [];
@@ -325,56 +325,41 @@ async function executeSyncCycle(
 
         if (!response.ok) {
           errors.push(`Sync push failed (${response.statusCode}): ${response.body.slice(0, 300)}`);
-          return {
-            type: 'SYNC_ERROR',
-            online: true,
-            acceptedIds: [],
-            errors,
-            timestamp,
-            pushed: false,
-            pulled: false,
-          };
-        }
-
-        pushed = true;
-        try {
-          const parsed = JSON.parse(response.body) as {
-            results?: Array<{ clientEventId: string; status: string; message?: string; eventType?: string }>;
-          };
-          for (const result of parsed.results ?? []) {
-            if (result.status === 'ACCEPTED' || result.status === 'DUPLICATE') {
-              acceptedIds.push(result.clientEventId);
-            } else if (result.status === 'REJECTED') {
-              const label = result.eventType ?? result.clientEventId;
-              const detail = result.message ?? 'rejected by server';
-              errors.push(`Sync rejected ${label}: ${detail}`);
+        } else {
+          pushed = true;
+          try {
+            const parsed = JSON.parse(response.body) as {
+              results?: Array<{ clientEventId: string; status: string; message?: string; eventType?: string }>;
+            };
+            for (const result of parsed.results ?? []) {
+              if (result.status === 'ACCEPTED' || result.status === 'DUPLICATE') {
+                acceptedIds.push(result.clientEventId);
+              } else if (result.status === 'REJECTED') {
+                const label = result.eventType ?? result.clientEventId;
+                const detail = result.message ?? 'rejected by server';
+                errors.push(`Sync rejected ${label}: ${detail}`);
+              }
             }
+          } catch (parseError) {
+            // Never mark the outbox synced on an unparseable body — that permanently
+            // drops invoices/stock/expenses that may never have reached the server.
+            const detail =
+              parseError instanceof Error ? parseError.message : 'invalid JSON body';
+            errors.push(`Sync push response unreadable (${detail}); outbox left pending`);
           }
-        } catch (parseError) {
-          // Never mark the outbox synced on an unparseable body — that permanently
-          // drops invoices/stock/expenses that may never have reached the server.
-          const detail =
-            parseError instanceof Error ? parseError.message : 'invalid JSON body';
-          errors.push(`Sync push response unreadable (${detail}); outbox left pending`);
         }
       } catch (error) {
         errors.push(error instanceof Error ? error.message : 'Unknown sync push error');
-        return {
-          type: 'SYNC_ERROR',
-          online: true,
-          acceptedIds: [],
-          errors,
-          timestamp,
-          pushed: false,
-          pulled: false,
-        };
       }
     }
   }
 
+  const pushFailed = options.push && errors.some((e) => e.startsWith('Sync push failed') || e.startsWith('Unknown sync'));
+
   let pull: Record<string, unknown> | undefined;
   let pulled = false;
-  if (options.pull) {
+  // Skip pull after a hard push failure so stale central stock doesn't clobber local outbox.
+  if (options.pull && !pushFailed) {
     try {
       const pullResponse = await requestAuthed(
         'POST',
@@ -400,11 +385,42 @@ async function executeSyncCycle(
     }
   }
 
+  // Always attempt address hydrate when requested — read-only parties fetch, safe after push failure.
+  let customerDirectory: unknown[] | undefined;
+  let customerDirectoryHydrated = false;
+  if (options.hydrateCustomerDirectory) {
+    try {
+      const directoryResponse = await requestAuthed(
+        'GET',
+        `${config.apiBaseUrl}/api/v1/parties/customers?tenantId=${encodeURIComponent(config.tenantId)}`,
+        undefined,
+        120000,
+      );
+      if (directoryResponse.ok) {
+        const parsed = JSON.parse(directoryResponse.body) as unknown;
+        if (Array.isArray(parsed)) {
+          customerDirectory = parsed;
+          customerDirectoryHydrated = true;
+        } else {
+          errors.push('Customer directory hydrate returned non-array payload');
+        }
+      } else {
+        errors.push(
+          `Customer directory hydrate failed (${directoryResponse.statusCode}): ${directoryResponse.body.slice(0, 300)}`,
+        );
+      }
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : 'Customer directory hydrate failed');
+    }
+  }
+
   return {
-    type: 'SYNC_COMPLETE',
+    type: pushFailed && !customerDirectoryHydrated && !pulled ? 'SYNC_ERROR' : 'SYNC_COMPLETE',
     online: true,
     acceptedIds,
     pull,
+    customerDirectory,
+    customerDirectoryHydrated,
     errors,
     timestamp,
     pushed,
@@ -420,6 +436,7 @@ parentPort?.on(
     since?: string | null;
     push?: boolean;
     pull?: boolean;
+    hydrateCustomerDirectory?: boolean;
   }) => {
     if (message.type === 'START' && !isRunning) {
       isRunning = true;
@@ -456,6 +473,7 @@ parentPort?.on(
       void executeSyncCycle(message.unsyncedData, message.since ?? null, {
         push: message.push !== false,
         pull: Boolean(message.pull),
+        hydrateCustomerDirectory: Boolean(message.hydrateCustomerDirectory),
       })
         .then((result) => {
           parentPort?.postMessage(result);

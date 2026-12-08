@@ -33,6 +33,46 @@ async function api<T>(
   return response.json() as Promise<T>;
 }
 
+function mapSaleRow(r: Record<string, unknown>) {
+  const payload = (r.customerPayload ?? {}) as Record<string, unknown>;
+  const itemsRaw = Array.isArray(r.items) ? (r.items as Array<Record<string, unknown>>) : [];
+  return {
+    id: String(r.id),
+    invoiceNumber: r.invoiceNumber != null ? String(r.invoiceNumber) : undefined,
+    finalPayable: Number(r.finalPayable ?? 0),
+    paymentChannel: String(r.paymentChannel ?? ''),
+    createdAt: String(r.createdAt ?? ''),
+    isSynced: 1,
+    customerName: payload.name ? String(payload.name) : undefined,
+    customerMobile: r.customerMobile != null ? String(r.customerMobile) : payload.phone ? String(payload.phone) : undefined,
+    customerId: payload.id ? String(payload.id) : undefined,
+    saleType: r.saleType != null ? String(r.saleType) : undefined,
+    status: r.status != null ? String(r.status) : undefined,
+    subtotal: r.subtotal != null ? Number(r.subtotal) : undefined,
+    taxTotal: r.taxTotal != null ? Number(r.taxTotal) : undefined,
+    discountTotal: r.discountTotal != null ? Number(r.discountTotal) : undefined,
+    billDiscountPercent: r.billDiscountPercent != null ? Number(r.billDiscountPercent) : undefined,
+    roundOff: r.roundOff != null ? Number(r.roundOff) : undefined,
+    amountTendered: r.amountTendered != null ? Number(r.amountTendered) : undefined,
+    changeDue: r.changeDue != null ? Number(r.changeDue) : undefined,
+    cashierName: r.cashierName != null ? String(r.cashierName) : undefined,
+    items: itemsRaw.map((item) => ({
+      lineId: String(item.id ?? item.lineId ?? ''),
+      productId: String(item.productId ?? ''),
+      lotId: String(item.lotId ?? ''),
+      productName: String(item.productName ?? ''),
+      batchNumber: item.batchNumber != null ? String(item.batchNumber) : undefined,
+      quantity: Number(item.quantity ?? 0),
+      unitPrice: Number(item.unitPrice ?? 0),
+      mrp: item.mrp != null ? Number(item.mrp) : undefined,
+      discountPercent: item.discountPercent != null ? Number(item.discountPercent) : undefined,
+      discountAmount: item.discountAmount != null ? Number(item.discountAmount) : undefined,
+      netAmount: Number(item.netAmount ?? 0),
+      barcode: item.barcode != null ? String(item.barcode) : undefined,
+    })),
+  };
+}
+
 export function createOnlinePort(opts: OnlinePortOptions): DataPort {
   const facilityId = opts.facilityId ?? '00000000-0000-0000-0000-000000000002';
 
@@ -92,6 +132,10 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         name: String(r.name),
         mobile: String(r.mobile),
         email: (r.email as string | null) ?? null,
+        address: (r.address as string | null) ?? null,
+        city: (r.city as string | null) ?? null,
+        state: (r.state as string | null) ?? null,
+        pincode: (r.pincode as string | null) ?? null,
         previousDue: Number(r.outstandingDue ?? 0),
         membershipCard: (r.membershipCard as string | null) ?? null,
         loyaltyPoints: 0,
@@ -109,6 +153,10 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         name: String(row.name),
         mobile: String(row.mobile),
         email: (row.email as string | null) ?? null,
+        address: (row.address as string | null) ?? null,
+        city: (row.city as string | null) ?? null,
+        state: (row.state as string | null) ?? null,
+        pincode: (row.pincode as string | null) ?? null,
         previousDue: Number(row.outstandingDue ?? 0),
         membershipCard: (row.membershipCard as string | null) ?? null,
         loyaltyPoints: 0,
@@ -491,23 +539,71 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       };
     },
 
-    async listSales(limit = 3000) {
+    async listSales(limitOrOptions = 3000) {
+      const options =
+        typeof limitOrOptions === 'number' ? { limit: limitOrOptions } : limitOrOptions ?? {};
+      const limit = options.limit ?? 3000;
+      const params = new URLSearchParams();
+      params.set('limit', String(limit));
+      if (options.from) params.set('from', options.from);
+      if (options.to) params.set('to', options.to);
+      if (options.query) params.set('query', options.query);
+      if (options.sortBy) params.set('sortBy', options.sortBy);
+      if (options.sortDir) params.set('sortDir', options.sortDir);
       const rows = await api<Array<Record<string, unknown>>>(
         opts,
-        `/api/v1/sales?limit=${encodeURIComponent(String(limit))}`,
+        `/api/v1/sales?${params.toString()}`,
       );
-      return rows.slice(0, limit).map((r) => {
-        const payload = (r.customerPayload ?? {}) as Record<string, unknown>;
-        return {
-          id: String(r.id),
-          invoiceNumber: r.invoiceNumber != null ? String(r.invoiceNumber) : undefined,
-          finalPayable: Number(r.finalPayable ?? 0),
-          paymentChannel: String(r.paymentChannel ?? ''),
-          createdAt: String(r.createdAt ?? ''),
-          isSynced: 1,
-          customerName: payload.name ? String(payload.name) : undefined,
-        };
-      });
+      let mapped = rows.map((r) => mapSaleRow(r));
+      if (options.sortBy === 'finalPayable') {
+        mapped = mapped.sort((a, b) =>
+          options.sortDir === 'asc'
+            ? a.finalPayable - b.finalPayable
+            : b.finalPayable - a.finalPayable,
+        );
+      }
+      return mapped.slice(0, limit);
+    },
+
+    async getSale(invoiceId: string) {
+      const row = await api<Record<string, unknown>>(opts, `/api/v1/sales/${encodeURIComponent(invoiceId)}`);
+      return mapSaleRow(row);
+    },
+
+    async editSale(input) {
+      const row = await api<Record<string, unknown>>(
+        opts,
+        `/api/v1/sales/${encodeURIComponent(input.invoiceId)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({
+            facilityId,
+            saleType: input.saleType,
+            paymentChannel: input.paymentChannel,
+            customerName: input.customerName,
+            customerMobile: input.customerMobile,
+            customerId: input.customerId,
+            billDiscountPercent: input.billDiscountPercent ?? 0,
+            discountTotal: input.billDiscountAmount ?? 0,
+            roundOff: input.roundOff ?? 0,
+            amountTendered: input.amountTendered,
+            remark: input.remark,
+            items: input.items.map((i) => ({
+              productId: i.productId,
+              lotId: i.lotId,
+              quantity: i.quantity,
+              unitPrice: i.unitPrice,
+              id: i.lineId,
+              mrp: i.mrp,
+              discountPercent: i.discountPercent,
+              discountAmount: i.discountAmount,
+              barcode: i.barcode,
+              batchNumber: i.batchNumber,
+            })),
+          }),
+        },
+      );
+      return mapSaleRow(row);
     },
 
     async createSale(input) {

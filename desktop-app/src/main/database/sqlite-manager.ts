@@ -48,6 +48,10 @@ const SCHEMA_DDL = `
     name TEXT NOT NULL,
     mobile TEXT NOT NULL UNIQUE,
     email TEXT,
+    address TEXT,
+    city TEXT,
+    state TEXT,
+    pincode TEXT,
     previous_due REAL NOT NULL DEFAULT 0,
     membership_card TEXT,
     loyalty_points INTEGER NOT NULL DEFAULT 0
@@ -362,7 +366,38 @@ function runMigrations(db: Database.Database): void {
       column: 'created_at',
       ddl: 'ALTER TABLE pos_customers ADD COLUMN created_at TEXT NOT NULL DEFAULT \'\'',
     },
+    { table: 'pos_customers', column: 'address', ddl: 'ALTER TABLE pos_customers ADD COLUMN address TEXT' },
+    { table: 'pos_customers', column: 'city', ddl: 'ALTER TABLE pos_customers ADD COLUMN city TEXT' },
+    { table: 'pos_customers', column: 'state', ddl: 'ALTER TABLE pos_customers ADD COLUMN state TEXT' },
+    { table: 'pos_customers', column: 'pincode', ddl: 'ALTER TABLE pos_customers ADD COLUMN pincode TEXT' },
+    {
+      table: 'order_invoices_local',
+      column: 'amend_version',
+      ddl: 'ALTER TABLE order_invoices_local ADD COLUMN amend_version INTEGER NOT NULL DEFAULT 0',
+    },
+    {
+      table: 'order_invoices_local',
+      column: 'sync_client_event_id',
+      ddl: 'ALTER TABLE order_invoices_local ADD COLUMN sync_client_event_id TEXT',
+    },
   ];
+
+  // Sale edit audit trail (manager amendments)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS sale_edit_log (
+      id TEXT PRIMARY KEY NOT NULL,
+      invoice_id TEXT NOT NULL,
+      edited_by_user_id TEXT NOT NULL,
+      edited_by_name TEXT NOT NULL DEFAULT '',
+      edited_at TEXT NOT NULL,
+      remark TEXT,
+      before_json TEXT NOT NULL,
+      after_json TEXT NOT NULL,
+      stock_delta_json TEXT NOT NULL DEFAULT '[]'
+    );
+    CREATE INDEX IF NOT EXISTS idx_sale_edit_log_invoice ON sale_edit_log(invoice_id);
+    CREATE INDEX IF NOT EXISTS idx_sale_edit_log_edited_at ON sale_edit_log(edited_at);
+  `);
 
   // Ensure discard hygiene table exists on upgraded DBs
   db.exec(`
@@ -419,6 +454,23 @@ function runMigrations(db: Database.Database): void {
     );
   } catch {
     /* ignore if table missing on first boot */
+  }
+
+  // One-shot: after address columns land, ask sync to hydrate contacts from
+  // GET /parties/customers (no full stock re-pull).
+  try {
+    const done = db
+      .prepare(`SELECT value FROM pos_config WHERE key = 'customerAddressHydrateDone'`)
+      .get() as { value: string } | undefined;
+    if (!done) {
+      db.prepare(
+        `INSERT INTO pos_config (key, value) VALUES ('customerAddressHydratePending', '1')
+         ON CONFLICT(key) DO UPDATE SET value = '1'`,
+      ).run();
+      logger.info('db', 'Queued customer address hydrate from central parties API');
+    }
+  } catch {
+    /* ignore */
   }
 
   // Demo seed customers used non-UUID ids (cust-001..) before is_synced existed (DEFAULT 0).

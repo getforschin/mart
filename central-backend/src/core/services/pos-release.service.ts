@@ -115,6 +115,104 @@ export class PosReleaseService {
     return safe;
   }
 
+  /** Stream a full upload to disk without buffering the whole body in RAM. */
+  async saveUploadedStream(filename: string, source: NodeJS.ReadableStream): Promise<{ filename: string; bytes: number }> {
+    const safe = this.sanitizeFilename(filename);
+    const dir = this.ensureReleasesDir();
+    const dest = path.join(dir, safe);
+    const tmp = `${dest}.uploading`;
+    await fs.promises.mkdir(dir, { recursive: true });
+    const bytes = await this.pipeToFile(source, tmp);
+    await fs.promises.rename(tmp, dest);
+    return { filename: safe, bytes };
+  }
+
+  /**
+   * Accept one chunk of a large release binary (avoids Railway 502 on 80MB+ bodies).
+   * Parts land as `<file>.partNNNN` and are assembled when the last chunk arrives.
+   */
+  async saveUploadedChunk(
+    filename: string,
+    source: NodeJS.ReadableStream,
+    chunkIndex: number,
+    chunkTotal: number,
+  ): Promise<{ filename: string; bytes: number; complete: boolean }> {
+    if (!Number.isInteger(chunkIndex) || !Number.isInteger(chunkTotal) || chunkTotal < 1) {
+      throw createAppError('Invalid chunk index/total', 400, 'RELEASE_CHUNK_INVALID');
+    }
+    if (chunkIndex < 0 || chunkIndex >= chunkTotal) {
+      throw createAppError('Chunk index out of range', 400, 'RELEASE_CHUNK_INVALID');
+    }
+
+    const safe = this.sanitizeFilename(filename);
+    const dir = this.ensureReleasesDir();
+    await fs.promises.mkdir(dir, { recursive: true });
+    const partPath = path.join(dir, `${safe}.part${String(chunkIndex).padStart(4, '0')}`);
+    const bytes = await this.pipeToFile(source, partPath);
+
+    if (chunkIndex < chunkTotal - 1) {
+      return { filename: safe, bytes, complete: false };
+    }
+
+    // Last chunk — assemble in order (parts are ~4MB; readFile is fine).
+    const dest = path.join(dir, safe);
+    const tmp = `${dest}.assembling`;
+    const out = fs.createWriteStream(tmp);
+    let totalBytes = 0;
+    try {
+      for (let i = 0; i < chunkTotal; i += 1) {
+        const part = path.join(dir, `${safe}.part${String(i).padStart(4, '0')}`);
+        if (!fs.existsSync(part)) {
+          throw createAppError(`Missing chunk ${i} of ${chunkTotal}`, 400, 'RELEASE_CHUNK_MISSING');
+        }
+        // eslint-disable-next-line no-await-in-loop
+        const buf = await fs.promises.readFile(part);
+        totalBytes += buf.length;
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise<void>((resolve, reject) => {
+          out.write(buf, (err) => (err ? reject(err) : resolve()));
+        });
+      }
+      await new Promise<void>((resolve, reject) => {
+        out.end((err?: Error | null) => (err ? reject(err) : resolve()));
+      });
+      await fs.promises.rename(tmp, dest);
+    } catch (error) {
+      out.destroy();
+      await fs.promises.rm(tmp, { force: true }).catch(() => undefined);
+      throw error;
+    }
+
+    for (let i = 0; i < chunkTotal; i += 1) {
+      const part = path.join(dir, `${safe}.part${String(i).padStart(4, '0')}`);
+      // eslint-disable-next-line no-await-in-loop
+      await fs.promises.rm(part, { force: true }).catch(() => undefined);
+    }
+
+    return { filename: safe, bytes: totalBytes, complete: true };
+  }
+
+  private pipeToFile(source: NodeJS.ReadableStream, destPath: string): Promise<number> {
+    return new Promise((resolve, reject) => {
+      let bytes = 0;
+      const out = fs.createWriteStream(destPath);
+      source.on('data', (chunk: Buffer | string) => {
+        bytes += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk);
+      });
+      source.on('error', (err) => {
+        out.destroy();
+        fs.promises.rm(destPath, { force: true }).catch(() => undefined);
+        reject(err);
+      });
+      out.on('error', (err) => {
+        fs.promises.rm(destPath, { force: true }).catch(() => undefined);
+        reject(err);
+      });
+      out.on('finish', () => resolve(bytes));
+      source.pipe(out);
+    });
+  }
+
   assertPublishSecret(secret?: string): void {
     const expected = process.env.RELEASE_PUBLISH_SECRET?.trim() || process.env.IMPORT_SECRET?.trim();
     if (!expected) {

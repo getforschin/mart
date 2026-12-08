@@ -48,7 +48,9 @@ npm run pos:release:win:pack
 2. Edit `releases/CHANGELOG.md` (What’s new / Coming soon).
 3. `npm run pos:release:win:pack`
 4. Smoke-test Setup on a spare PC or VM with a **copy** of a store’s `%APPDATA%\mart-pos-terminal` if possible.
-5. `RELEASE_PUBLISH_SECRET=... PUBLIC_API_BASE_URL=https://… npm run pos:release:publish -- releases/windows/CNP-Mart-POS-v…`
+5. Deploy the API (chunked upload support) to Railway, then:
+   `RELEASE_PUBLISH_SECRET=... PUBLIC_API_BASE_URL=https://… npm run pos:release:publish -- releases/windows/CNP-Mart-POS-v…`
+   Large EXEs upload in 4 MB chunks (avoids Railway 502 on ~80 MB bodies).
 6. Verify:
    - `GET /api/v1/pos/releases/latest`
    - `/pos-releases/latest.yml`

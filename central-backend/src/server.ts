@@ -61,31 +61,61 @@ async function bootstrap(): Promise<void> {
   );
   logInfo('Server', `POS releases static host at /pos-releases → ${releasesDir}`);
 
-  // Binary upload for release publish (Setup.exe, portable, yml, pdf, readme)
+  // Binary upload for release publish (Setup.exe, portable, yml, pdf, readme).
+  // Streams to disk; large files should send X-Chunk-Index / X-Chunk-Total (4–8 MB chunks)
+  // so Railway proxy does not 502 on a single 80MB+ body.
   app.put(
     '/api/v1/admin/releases/files/:filename',
-    express.raw({ type: '*/*', limit: '600mb' }),
     (req: Request, res: Response, next: NextFunction) => {
-      try {
-        const secretHeader =
-          (typeof req.headers['x-release-secret'] === 'string'
-            ? req.headers['x-release-secret']
-            : undefined) ??
-          (typeof req.headers['x-import-secret'] === 'string'
-            ? req.headers['x-import-secret']
-            : undefined);
-        posReleaseService.assertPublishSecret(secretHeader);
-        const filename = String(req.params.filename ?? '');
-        const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from([]);
-        if (body.length === 0) {
-          res.status(400).json({ message: 'Empty upload body' });
-          return;
+      void (async () => {
+        try {
+          const secretHeader =
+            (typeof req.headers['x-release-secret'] === 'string'
+              ? req.headers['x-release-secret']
+              : undefined) ??
+            (typeof req.headers['x-import-secret'] === 'string'
+              ? req.headers['x-import-secret']
+              : undefined);
+          posReleaseService.assertPublishSecret(secretHeader);
+          const filename = String(req.params.filename ?? '');
+          const chunkIndexRaw = req.headers['x-chunk-index'];
+          const chunkTotalRaw = req.headers['x-chunk-total'];
+          const hasChunks =
+            typeof chunkIndexRaw === 'string' &&
+            chunkIndexRaw.length > 0 &&
+            typeof chunkTotalRaw === 'string' &&
+            chunkTotalRaw.length > 0;
+
+          if (hasChunks) {
+            const chunkIndex = Number(chunkIndexRaw);
+            const chunkTotal = Number(chunkTotalRaw);
+            const result = await posReleaseService.saveUploadedChunk(
+              filename,
+              req,
+              chunkIndex,
+              chunkTotal,
+            );
+            res.status(200).json({
+              ok: true,
+              filename: result.filename,
+              bytes: result.bytes,
+              complete: result.complete,
+              chunkIndex,
+              chunkTotal,
+            });
+            return;
+          }
+
+          const result = await posReleaseService.saveUploadedStream(filename, req);
+          if (result.bytes === 0) {
+            res.status(400).json({ message: 'Empty upload body' });
+            return;
+          }
+          res.status(200).json({ ok: true, filename: result.filename, bytes: result.bytes, complete: true });
+        } catch (error) {
+          next(error);
         }
-        const saved = posReleaseService.saveUploadedFile(filename, body);
-        res.status(200).json({ ok: true, filename: saved, bytes: body.length });
-      } catch (error) {
-        next(error);
-      }
+      })();
     },
   );
 

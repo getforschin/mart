@@ -1,6 +1,6 @@
 {
   "name": "mart-pos-terminal",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Offline-First Native POS Terminal",
   "main": "dist/main/index.js",
   "author": "CNP Mart <it@cnpmart.local>",

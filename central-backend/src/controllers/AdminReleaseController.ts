@@ -16,6 +16,7 @@ interface PublishManifestBody {
     setupExe?: string | null;
     portableExe?: string | null;
     pdfGuide?: string | null;
+    featuresPdf?: string | null;
     readme?: string | null;
     latestYml?: string | null;
   };
@@ -80,6 +81,7 @@ export class AdminReleaseController extends Controller {
             setupExe: body.downloads.setupExe ?? null,
             portableExe: body.downloads.portableExe ?? null,
             pdfGuide: body.downloads.pdfGuide ?? null,
+            featuresPdf: body.downloads.featuresPdf ?? null,
             readme: body.downloads.readme ?? null,
             latestYml: body.downloads.latestYml ?? 'latest.yml',
           }

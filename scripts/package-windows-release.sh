@@ -32,6 +32,7 @@ OUT_DIR="$ROOT/releases/windows/$FOLDER_NAME"
 PORTABLE_NAME="CNP-Mart-POS-v${VERSION}-Windows-x64.exe"
 SETUP_NAME="CNP-Mart-POS-v${VERSION}-Setup.exe"
 PDF_NAME="CNP-Mart-POS-Installation-Guide-v${VERSION}.pdf"
+FEATURES_PDF_NAME="CNP-Mart-POS-Feature-Guide-v${VERSION}.pdf"
 API_BASE="${PUBLIC_API_BASE_URL:-https://mart-production-cdeb28ec.up.railway.app}"
 
 echo "▶ Version $VERSION  Build date $BUILD_DATE"
@@ -113,6 +114,12 @@ python3 "$ROOT/scripts/generate-pos-install-pdf.py" \
   --build-date "$BUILD_DATE" \
   --exe-name "$SETUP_NAME"
 
+echo "▶ Generating full feature guide PDF…"
+python3 "$ROOT/scripts/generate-pos-features-pdf.py" \
+  --out "$OUT_DIR/$FEATURES_PDF_NAME" \
+  --version "$VERSION" \
+  --build-date "$BUILD_DATE"
+
 echo "▶ Writing README.txt…"
 cat > "$OUT_DIR/README.txt" <<EOF
 CNP Mart POS — Windows x64
@@ -128,6 +135,11 @@ RECOMMENDED (automatic updates)
 3. Keep the same store login (cashier / manager). Local bills stay on this PC
    because the installer uses the same app id as the portable build.
 4. After Setup, the POS can update itself when a new version is published.
+
+FEATURE GUIDE (all modules)
+---------------------------
+Open: $FEATURES_PDF_NAME
+Or after login: Left menu → Help (search any feature).
 
 EMERGENCY / USB (no auto-update)
 --------------------------------
@@ -164,7 +176,8 @@ node "$ROOT/scripts/write-pos-release-manifest.js" \
   "$SETUP_NAME" \
   "$PORTABLE_NAME" \
   "$PDF_NAME" \
-  "$CHANGELOG_FILE"
+  "$CHANGELOG_FILE" \
+  "$FEATURES_PDF_NAME"
 
 echo "✓ Release folder ready: $OUT_DIR"
 ls -lh "$OUT_DIR"

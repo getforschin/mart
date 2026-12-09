@@ -31,10 +31,11 @@ function main() {
   const portableName = process.argv[6];
   const pdfName = process.argv[7];
   const changelogPath = process.argv[8];
+  const featuresPdfName = process.argv[9] || null;
 
   if (!outDir || !version || !buildDate) {
     console.error(
-      'Usage: write-pos-release-manifest.js <outDir> <version> <buildDate> <setup> <portable> <pdf> <changelog.md>',
+      'Usage: write-pos-release-manifest.js <outDir> <version> <buildDate> <setup> <portable> <pdf> <changelog.md> [featuresPdf]',
     );
     process.exit(1);
   }
@@ -58,16 +59,27 @@ function main() {
     productName: 'CNP Mart POS',
     changelog,
     comingSoon,
-    minSupportedVersion: '1.3.0',
+    minSupportedVersion: '1.4.0',
     mandatory: false,
     downloads: {
       setupExe: setupName,
       portableExe: portableName,
       pdfGuide: pdfName,
+      featuresPdf: featuresPdfName,
       readme: 'README.txt',
       latestYml: 'latest.yml',
     },
     history: [
+      {
+        version: '1.4.0',
+        buildDate: '2026-12-08',
+        changelog: [
+          'NSIS Setup installer with automatic OTA updates (`electron-updater`)',
+          'Admin portal Downloads page (Setup, portable, PDF, README)',
+          'In-app update banner that never interrupts an open bill',
+          'Public release feed at `/pos-releases` + `/api/v1/pos/releases/latest`',
+        ],
+      },
       {
         version: '1.3.0',
         buildDate: '2026-12-07',

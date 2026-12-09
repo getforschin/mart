@@ -7,6 +7,7 @@ interface ReleaseDownloads {
   setupExe: string | null;
   portableExe: string | null;
   pdfGuide: string | null;
+  featuresPdf: string | null;
   readme: string | null;
   latestYml: string | null;
 }
@@ -91,7 +92,7 @@ export function DownloadsPage(): JSX.Element {
       <header className="downloads-page__header">
         <div>
           <h1>POS Downloads</h1>
-          <p>Installer, portable EXE, installation PDF, and release notes for store PCs.</p>
+          <p>Installer, portable EXE, install + feature PDFs, and release notes for store PCs.</p>
         </div>
         <button type="button" className="downloads-page__refresh" onClick={() => void load()} disabled={loading}>
           {loading ? <MartLoader variant="inline" label="Refreshing…" /> : 'Refresh'}
@@ -132,6 +133,11 @@ export function DownloadsPage(): JSX.Element {
               href={release.downloads.pdfGuide}
               label="Installation PDF"
               hint="Step-by-step guide for the store PC."
+            />
+            <DownloadLink
+              href={release.downloads.featuresPdf}
+              label="Feature guide PDF"
+              hint="All modules: billing, packing, stock, reports, sync, Help map."
             />
             <DownloadLink
               href={release.downloads.readme}

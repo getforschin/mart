@@ -2,9 +2,9 @@
  * Single source for POS build identity shown in UI and release packs.
  * Bump `APP_VERSION` together with package.json "version" when publishing Windows.
  */
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.5.0';
 /** ISO date (YYYY-MM-DD) of this Windows publish build. */
-export const APP_BUILD_DATE = '2026-12-08';
+export const APP_BUILD_DATE = '2026-12-09';
 export const APP_PRODUCT_NAME = 'CNP Mart POS';
 
 export interface AppMeta {

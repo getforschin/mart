@@ -6,6 +6,7 @@ export interface PosReleaseDownloads {
   setupExe: string | null;
   portableExe: string | null;
   pdfGuide: string | null;
+  featuresPdf: string | null;
   readme: string | null;
   latestYml: string | null;
 }
@@ -50,6 +51,7 @@ function defaultManifest(): PosReleaseManifest {
       setupExe: null,
       portableExe: null,
       pdfGuide: null,
+      featuresPdf: null,
       readme: null,
       latestYml: 'latest.yml',
     },
@@ -245,6 +247,7 @@ export class PosReleaseService {
         setupExe: withUrl(manifest.downloads.setupExe),
         portableExe: withUrl(manifest.downloads.portableExe),
         pdfGuide: withUrl(manifest.downloads.pdfGuide),
+        featuresPdf: withUrl(manifest.downloads.featuresPdf),
         readme: withUrl(manifest.downloads.readme),
         latestYml: withUrl(manifest.downloads.latestYml ?? 'latest.yml'),
       },
@@ -276,6 +279,7 @@ export class PosReleaseService {
         setupExe: downloads.setupExe ?? null,
         portableExe: downloads.portableExe ?? null,
         pdfGuide: downloads.pdfGuide ?? null,
+        featuresPdf: downloads.featuresPdf ?? null,
         readme: downloads.readme ?? null,
         latestYml: downloads.latestYml ?? 'latest.yml',
       },

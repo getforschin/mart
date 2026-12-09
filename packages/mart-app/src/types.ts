@@ -13,8 +13,86 @@ export type MartModule =
   | 'reports'
   | 'expiry'
   | 'whatsapp'
+  | 'support'
   | 'printers'
   | 'help';
+
+export type SupportTicketCategory =
+  | 'SUGGESTION'
+  | 'BUG'
+  | 'FEATURE'
+  | 'COMPLAINT'
+  | 'OTHER';
+
+export type SupportTicketPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+
+export type SupportTicketStatus =
+  | 'OPEN'
+  | 'IN_PROGRESS'
+  | 'WAITING_ON_CLIENT'
+  | 'RESOLVED'
+  | 'CLOSED';
+
+export interface MartSupportTicket {
+  id: string;
+  tenantId: string;
+  tenantName?: string | null;
+  category: SupportTicketCategory;
+  priority: SupportTicketPriority;
+  status: SupportTicketStatus;
+  subject: string;
+  createdByUserId: string;
+  createdByName: string;
+  createdByRole: string;
+  assigneeUserId: string | null;
+  assigneeName: string | null;
+  closedAt: string | null;
+  closedByUserId: string | null;
+  closeNote: string | null;
+  lastActivityAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  messageCount?: number;
+}
+
+export interface MartSupportMessage {
+  id: string;
+  ticketId: string;
+  authorUserId: string;
+  authorName: string;
+  authorRole: string;
+  body: string;
+  isInternal: boolean;
+  createdAt: string;
+}
+
+export interface MartSupportTicketDetail extends MartSupportTicket {
+  messages: MartSupportMessage[];
+}
+
+export interface MartSupportStats {
+  open: number;
+  inProgress: number;
+  waitingOnClient: number;
+  resolved: number;
+  closed: number;
+  total: number;
+}
+
+export interface CreateSupportTicketInput {
+  category: SupportTicketCategory;
+  priority?: SupportTicketPriority;
+  subject: string;
+  body: string;
+}
+
+export interface ListSupportTicketsOptions {
+  status?: SupportTicketStatus;
+  category?: SupportTicketCategory;
+  query?: string;
+  allTenants?: boolean;
+  filterTenantId?: string;
+}
 
 export type MartProductKind = 'STANDARD' | 'BULK' | 'PACK';
 
@@ -601,6 +679,7 @@ export const MODULE_LABELS: Record<MartModule, string> = {
   reports: 'Reports',
   expiry: 'Expiry',
   whatsapp: 'WhatsApp',
+  support: 'Support',
   printers: 'Printers',
   help: 'Help',
 };

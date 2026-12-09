@@ -31,6 +31,8 @@ import {
   StocktakeLine,
   Expense,
   ExpenseSchedule,
+  SupportTicket,
+  SupportTicketMessage,
 } from '../../models';
 
 dotenv.config();
@@ -83,6 +85,8 @@ const dataSourceOptions: DataSourceOptions = {
     StocktakeLine,
     Expense,
     ExpenseSchedule,
+    SupportTicket,
+    SupportTicketMessage,
   ],
   migrations: ['dist/core/database/migrations/*.js'],
   extra: {

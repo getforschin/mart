@@ -38,6 +38,7 @@ export const DEMO_IDS = {
   cashierId: '00000000-0000-0000-0000-000000000003',
   adminId: '00000000-0000-0000-0000-000000000005',
   managerId: '00000000-0000-0000-0000-000000000006',
+  superAdminId: '00000000-0000-0000-0000-000000000007',
   productMilkId: '00000000-0000-0000-0000-000000000101',
   productRiceId: '00000000-0000-0000-0000-000000000102',
   productOilId: '00000000-0000-0000-0000-000000000103',
@@ -72,6 +73,24 @@ async function seed(): Promise<void> {
 
   if (existingTenant !== null && !force) {
     console.log('Demo data already seeded — skipping. Use --force to reseed.');
+    const passwordHash = await bcrypt.hash('admin123', 10);
+    const existingSuper = await dataSource.getRepository(User).findOne({
+      where: { id: DEMO_IDS.superAdminId },
+    });
+    if (!existingSuper) {
+      await dataSource.getRepository(User).save({
+        id: DEMO_IDS.superAdminId,
+        tenantId: DEMO_IDS.tenantId,
+        email: 'superadmin@demo-mart.local',
+        username: 'superadmin',
+        fullName: 'Platform Super Admin',
+        mobile: '9000000000',
+        passwordHash,
+        role: UserRole.SUPERADMIN,
+        isActive: true,
+      });
+      console.log('Ensured SUPERADMIN user (superadmin / admin123).');
+    }
     await dataSource.destroy();
     return;
   }
@@ -79,7 +98,7 @@ async function seed(): Promise<void> {
   if (force && existingTenant) {
     console.log('Force reseed requested — clearing demo tenant data…');
     await dataSource.query(
-      'TRUNCATE TABLE ecommerce_orders, sms_messages, coupons, account_entries, account_heads, schemes, stock_movements, stock_transfers, purchase_items, purchases, order_items, order_invoices, lot_inventory_stock, product_lots, products, customers, suppliers, financial_sessions, workforce_attendance, sync_event_log, users, facilities, tenants CASCADE',
+      'TRUNCATE TABLE support_ticket_messages, support_tickets, ecommerce_orders, sms_messages, coupons, account_entries, account_heads, schemes, stock_movements, stock_transfers, purchase_items, purchases, order_items, order_invoices, lot_inventory_stock, product_lots, products, customers, suppliers, financial_sessions, workforce_attendance, sync_event_log, users, facilities, tenants CASCADE',
     );
   }
 
@@ -168,6 +187,17 @@ async function seed(): Promise<void> {
         mobile: '9988776655',
         passwordHash: managerHash,
         role: UserRole.STORE_MANAGER,
+        isActive: true,
+      },
+      {
+        id: DEMO_IDS.superAdminId,
+        tenantId: DEMO_IDS.tenantId,
+        email: 'superadmin@demo-mart.local',
+        username: 'superadmin',
+        fullName: 'Platform Super Admin',
+        mobile: '9000000000',
+        passwordHash,
+        role: UserRole.SUPERADMIN,
         isActive: true,
       },
     ]);

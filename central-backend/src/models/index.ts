@@ -28,5 +28,7 @@ export { StocktakeSession } from './stocktake-session.entity';
 export { StocktakeLine } from './stocktake-line.entity';
 export { Expense } from './expense.entity';
 export { ExpenseSchedule } from './expense-schedule.entity';
+export { SupportTicket } from './support-ticket.entity';
+export { SupportTicketMessage } from './support-ticket-message.entity';
 export * from './enums';
 export * from './schemas/tenant-metadata.schema';

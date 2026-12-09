@@ -17,6 +17,7 @@ import { ExpiryPage } from '../pages/ExpiryPage';
 import { BillingPage } from '../pages/BillingPage';
 import { DeadStockPage } from '../pages/DeadStockPage';
 import { HelpPage } from '../pages/HelpPage';
+import { SupportPage } from '../pages/SupportPage';
 
 const NAV_ORDER: MartModule[] = [
   'dashboard',
@@ -32,6 +33,7 @@ const NAV_ORDER: MartModule[] = [
   'sales',
   'reports',
   'expiry',
+  'support',
   'printers',
   'help',
 ];
@@ -75,7 +77,11 @@ export function AppShell({
     setMenuOpen(false);
   }, []);
 
-  const navItems = NAV_ORDER.filter((id) => id !== 'printers' || printersSlot != null);
+  const navItems = NAV_ORDER.filter((id) => {
+    if (id === 'printers') return printersSlot != null;
+    if (id === 'support') return port.mode === 'online';
+    return true;
+  });
 
   const renderModule = (): ReactNode => {
     switch (module) {
@@ -114,6 +120,8 @@ export function AppShell({
             </div>
           )
         );
+      case 'support':
+        return <SupportPage />;
       case 'help':
         return <HelpPage onNavigate={go} hasPrinters={printersSlot != null} />;
       default:

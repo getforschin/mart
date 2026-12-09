@@ -8,6 +8,8 @@ import { WhatsAppController } from './../controllers/WhatsAppController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { SyncController } from './../controllers/SyncController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+import { SupportController } from './../controllers/SupportController';
+// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { StockController } from './../controllers/StockController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { SmsController } from './../controllers/SmsController';
@@ -500,6 +502,130 @@ const models: TsoaRoute.Models = {
             "facilityId": {"dataType":"string","required":true},
             "deviceId": {"dataType":"string","required":true},
             "since": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SupportMessageDto": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "ticketId": {"dataType":"string","required":true},
+            "authorUserId": {"dataType":"string","required":true},
+            "authorName": {"dataType":"string","required":true},
+            "authorRole": {"dataType":"string","required":true},
+            "body": {"dataType":"string","required":true},
+            "isInternal": {"dataType":"boolean","required":true},
+            "createdAt": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SupportTicketCategory": {
+        "dataType": "refEnum",
+        "enums": ["SUGGESTION","BUG","FEATURE","COMPLAINT","OTHER"],
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SupportTicketPriority": {
+        "dataType": "refEnum",
+        "enums": ["LOW","NORMAL","HIGH","URGENT"],
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SupportTicketStatus": {
+        "dataType": "refEnum",
+        "enums": ["OPEN","IN_PROGRESS","WAITING_ON_CLIENT","RESOLVED","CLOSED"],
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SupportTicketDetailDto": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "tenantId": {"dataType":"string","required":true},
+            "tenantName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "category": {"ref":"SupportTicketCategory","required":true},
+            "priority": {"ref":"SupportTicketPriority","required":true},
+            "status": {"ref":"SupportTicketStatus","required":true},
+            "subject": {"dataType":"string","required":true},
+            "createdByUserId": {"dataType":"string","required":true},
+            "createdByName": {"dataType":"string","required":true},
+            "createdByRole": {"dataType":"string","required":true},
+            "assigneeUserId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "assigneeName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "closedAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "closedByUserId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "closeNote": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "lastActivityAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "createdAt": {"dataType":"string","required":true},
+            "updatedAt": {"dataType":"string","required":true},
+            "messageCount": {"dataType":"double"},
+            "messages": {"dataType":"array","array":{"dataType":"refObject","ref":"SupportMessageDto"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CreateTicketBody": {
+        "dataType": "refObject",
+        "properties": {
+            "category": {"ref":"SupportTicketCategory","required":true},
+            "priority": {"ref":"SupportTicketPriority"},
+            "subject": {"dataType":"string","required":true},
+            "body": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SupportTicketDto": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "tenantId": {"dataType":"string","required":true},
+            "tenantName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "category": {"ref":"SupportTicketCategory","required":true},
+            "priority": {"ref":"SupportTicketPriority","required":true},
+            "status": {"ref":"SupportTicketStatus","required":true},
+            "subject": {"dataType":"string","required":true},
+            "createdByUserId": {"dataType":"string","required":true},
+            "createdByName": {"dataType":"string","required":true},
+            "createdByRole": {"dataType":"string","required":true},
+            "assigneeUserId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "assigneeName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "closedAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "closedByUserId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "closeNote": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "lastActivityAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "createdAt": {"dataType":"string","required":true},
+            "updatedAt": {"dataType":"string","required":true},
+            "messageCount": {"dataType":"double"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ReplyBody": {
+        "dataType": "refObject",
+        "properties": {
+            "body": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "UpdateStatusBody": {
+        "dataType": "refObject",
+        "properties": {
+            "status": {"ref":"SupportTicketStatus","required":true},
+            "closeNote": {"dataType":"string"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SupportStatsDto": {
+        "dataType": "refObject",
+        "properties": {
+            "open": {"dataType":"double","required":true},
+            "inProgress": {"dataType":"double","required":true},
+            "waitingOnClient": {"dataType":"double","required":true},
+            "resolved": {"dataType":"double","required":true},
+            "closed": {"dataType":"double","required":true},
+            "total": {"dataType":"double","required":true},
         },
         "additionalProperties": false,
     },
@@ -2001,6 +2127,210 @@ export function RegisterRoutes(app: Router) {
                 next,
                 validatedArgs,
                 successStatus: 200,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsSupportController_createTicket: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"CreateTicketBody"},
+        };
+        app.post('/api/v1/support/tickets',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(SupportController)),
+            ...(fetchMiddlewares<RequestHandler>(SupportController.prototype.createTicket)),
+
+            async function SupportController_createTicket(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsSupportController_createTicket, request, response });
+
+                const controller = new SupportController();
+
+              await templateService.apiHandler({
+                methodName: 'createTicket',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 201,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsSupportController_listTickets: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                status: {"in":"query","name":"status","ref":"SupportTicketStatus"},
+                category: {"in":"query","name":"category","ref":"SupportTicketCategory"},
+                query: {"in":"query","name":"query","dataType":"string"},
+                allTenants: {"in":"query","name":"allTenants","dataType":"boolean"},
+                filterTenantId: {"in":"query","name":"filterTenantId","dataType":"string"},
+        };
+        app.get('/api/v1/support/tickets',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(SupportController)),
+            ...(fetchMiddlewares<RequestHandler>(SupportController.prototype.listTickets)),
+
+            async function SupportController_listTickets(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsSupportController_listTickets, request, response });
+
+                const controller = new SupportController();
+
+              await templateService.apiHandler({
+                methodName: 'listTickets',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsSupportController_getTicket: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                ticketId: {"in":"path","name":"ticketId","required":true,"dataType":"string"},
+        };
+        app.get('/api/v1/support/tickets/:ticketId',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(SupportController)),
+            ...(fetchMiddlewares<RequestHandler>(SupportController.prototype.getTicket)),
+
+            async function SupportController_getTicket(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsSupportController_getTicket, request, response });
+
+                const controller = new SupportController();
+
+              await templateService.apiHandler({
+                methodName: 'getTicket',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsSupportController_addMessage: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                ticketId: {"in":"path","name":"ticketId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"ReplyBody"},
+        };
+        app.post('/api/v1/support/tickets/:ticketId/messages',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(SupportController)),
+            ...(fetchMiddlewares<RequestHandler>(SupportController.prototype.addMessage)),
+
+            async function SupportController_addMessage(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsSupportController_addMessage, request, response });
+
+                const controller = new SupportController();
+
+              await templateService.apiHandler({
+                methodName: 'addMessage',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 201,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsSupportController_updateStatus: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                ticketId: {"in":"path","name":"ticketId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"UpdateStatusBody"},
+        };
+        app.patch('/api/v1/support/tickets/:ticketId/status',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(SupportController)),
+            ...(fetchMiddlewares<RequestHandler>(SupportController.prototype.updateStatus)),
+
+            async function SupportController_updateStatus(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsSupportController_updateStatus, request, response });
+
+                const controller = new SupportController();
+
+              await templateService.apiHandler({
+                methodName: 'updateStatus',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsSupportController_getStats: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                allTenants: {"in":"query","name":"allTenants","dataType":"boolean"},
+        };
+        app.get('/api/v1/support/stats',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(SupportController)),
+            ...(fetchMiddlewares<RequestHandler>(SupportController.prototype.getStats)),
+
+            async function SupportController_getStats(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsSupportController_getStats, request, response });
+
+                const controller = new SupportController();
+
+              await templateService.apiHandler({
+                methodName: 'getStats',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
               });
             } catch (err) {
                 return next(err);

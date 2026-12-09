@@ -1081,5 +1081,46 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         createdAt: String(row.createdAt ?? ''),
       };
     },
+
+    async listSupportTickets(options = {}) {
+      const params = new URLSearchParams();
+      if (options.status) params.set('status', options.status);
+      if (options.category) params.set('category', options.category);
+      if (options.query) params.set('query', options.query);
+      if (options.allTenants) params.set('allTenants', 'true');
+      if (options.filterTenantId) params.set('filterTenantId', options.filterTenantId);
+      const qs = params.toString();
+      return api(opts, `/api/v1/support/tickets${qs ? `?${qs}` : ''}`);
+    },
+
+    async getSupportTicket(ticketId) {
+      return api(opts, `/api/v1/support/tickets/${ticketId}`);
+    },
+
+    async createSupportTicket(input) {
+      return api(opts, '/api/v1/support/tickets', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+    },
+
+    async replySupportTicket(ticketId, body) {
+      return api(opts, `/api/v1/support/tickets/${ticketId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ body }),
+      });
+    },
+
+    async updateSupportTicketStatus(ticketId, status, closeNote) {
+      return api(opts, `/api/v1/support/tickets/${ticketId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, closeNote }),
+      });
+    },
+
+    async getSupportStats(allTenants) {
+      const qs = allTenants ? '?allTenants=true' : '';
+      return api(opts, `/api/v1/support/stats${qs}`);
+    },
   };
 }

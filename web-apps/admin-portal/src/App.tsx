@@ -30,7 +30,7 @@ function readStoredSession(): AuthSession | null {
 
 export default function App(): JSX.Element {
   const [session, setSession] = useState<AuthSession | null>(() => readStoredSession());
-  const [username, setUsername] = useState('admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
@@ -130,7 +130,6 @@ export default function App(): JSX.Element {
               'Sign in'
             )}
           </button>
-          <p className="admin-login__hint">Demo: admin / admin123</p>
         </form>
       </div>
     );

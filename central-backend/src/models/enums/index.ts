@@ -158,3 +158,26 @@ export enum SmsChannel {
   SMS = 'SMS',
   WHATSAPP = 'WHATSAPP',
 }
+
+export enum SupportTicketCategory {
+  SUGGESTION = 'SUGGESTION',
+  BUG = 'BUG',
+  FEATURE = 'FEATURE',
+  COMPLAINT = 'COMPLAINT',
+  OTHER = 'OTHER',
+}
+
+export enum SupportTicketPriority {
+  LOW = 'LOW',
+  NORMAL = 'NORMAL',
+  HIGH = 'HIGH',
+  URGENT = 'URGENT',
+}
+
+export enum SupportTicketStatus {
+  OPEN = 'OPEN',
+  IN_PROGRESS = 'IN_PROGRESS',
+  WAITING_ON_CLIENT = 'WAITING_ON_CLIENT',
+  RESOLVED = 'RESOLVED',
+  CLOSED = 'CLOSED',
+}

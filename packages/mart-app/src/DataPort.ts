@@ -29,6 +29,12 @@ import type {
   MartWhatsAppBroadcast,
   MartWhatsAppMessage,
   MartWhatsAppSettings,
+  MartSupportTicket,
+  MartSupportTicketDetail,
+  MartSupportStats,
+  CreateSupportTicketInput,
+  ListSupportTicketsOptions,
+  SupportTicketStatus,
   StockCorrectInput,
   StockDumpInput,
   SyncStatusSnapshot,
@@ -204,4 +210,16 @@ export interface DataPort {
     notes?: string;
   }): Promise<MartWhatsAppBroadcast>;
   cancelWhatsAppBroadcast?(broadcastId: string): Promise<MartWhatsAppBroadcast>;
+
+  /** Support tickets (online admin only). */
+  listSupportTickets?(options?: ListSupportTicketsOptions): Promise<MartSupportTicket[]>;
+  getSupportTicket?(ticketId: string): Promise<MartSupportTicketDetail>;
+  createSupportTicket?(input: CreateSupportTicketInput): Promise<MartSupportTicketDetail>;
+  replySupportTicket?(ticketId: string, body: string): Promise<MartSupportTicketDetail>;
+  updateSupportTicketStatus?(
+    ticketId: string,
+    status: SupportTicketStatus,
+    closeNote?: string,
+  ): Promise<MartSupportTicketDetail>;
+  getSupportStats?(allTenants?: boolean): Promise<MartSupportStats>;
 }

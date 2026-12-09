@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useBillingAmend } from '../billingAmendContext';
+import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartSaleEditLog, MartSaleRow } from '../types';
 
@@ -153,7 +154,7 @@ export function SalesPage(): JSX.Element {
           }}
         />
         <button type="button" className="mart-btn mart-btn--sm" onClick={() => void load()} disabled={loading}>
-          {loading ? '…' : 'Apply'}
+          {loading ? <MartLoader variant="inline" label="Apply" /> : 'Apply'}
         </button>
         <button
           type="button"
@@ -187,27 +188,36 @@ export function SalesPage(): JSX.Element {
               </tr>
             </thead>
             <tbody>
-              {filteredQueryHint.map((row) => (
-                <tr
-                  key={row.id}
-                  className={selectedId === row.id ? 'sales-row--active' : undefined}
-                  onClick={() => void openDetail(row.id)}
-                >
-                  <td>{row.invoiceNumber ?? row.id.slice(0, 8)}</td>
-                  <td>{row.customerName ?? '—'}</td>
-                  <td>{row.saleType?.replace('_', ' ') ?? '—'}</td>
-                  <td>{money(row.finalPayable)}</td>
-                  <td>{row.paymentChannel}</td>
-                  <td>{String(row.createdAt).replace('T', ' ').slice(0, 19)}</td>
-                  <td>
-                    {row.isSynced === 0 ? (
-                      <span className="mart-badge mart-badge--warn">Pending</span>
-                    ) : (
-                      <span className="mart-badge">Synced</span>
-                    )}
+              {loading && rows.length === 0 ? (
+                <tr>
+                  <td colSpan={7}>
+                    <MartLoader variant="inline" label="Loading sales…" />
                   </td>
                 </tr>
-              ))}
+              ) : null}
+              {!loading || rows.length > 0
+                ? filteredQueryHint.map((row) => (
+                    <tr
+                      key={row.id}
+                      className={selectedId === row.id ? 'sales-row--active' : undefined}
+                      onClick={() => void openDetail(row.id)}
+                    >
+                      <td>{row.invoiceNumber ?? row.id.slice(0, 8)}</td>
+                      <td>{row.customerName ?? '—'}</td>
+                      <td>{row.saleType?.replace('_', ' ') ?? '—'}</td>
+                      <td>{money(row.finalPayable)}</td>
+                      <td>{row.paymentChannel}</td>
+                      <td>{String(row.createdAt).replace('T', ' ').slice(0, 19)}</td>
+                      <td>
+                        {row.isSynced === 0 ? (
+                          <span className="mart-badge mart-badge--warn">Pending</span>
+                        ) : (
+                          <span className="mart-badge">Synced</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                : null}
               {!loading && filteredQueryHint.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="mart-muted">

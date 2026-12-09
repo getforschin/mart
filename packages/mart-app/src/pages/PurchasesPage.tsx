@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartProduct, MartPurchase, MartPurchaseItemInput, MartSupplier } from '../types';
 
@@ -26,22 +27,31 @@ export function PurchasesPage(): JSX.Element {
   const [paidAmount, setPaidAmount] = useState('0');
   const [paymentMode, setPaymentMode] = useState('CASH');
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = async (): Promise<void> => {
-    const [purchases, supplierRows, productRows] = await Promise.all([
-      port.listPurchases(),
-      port.listSuppliers(),
-      port.listProducts(),
-    ]);
-    setRows(purchases);
-    setSuppliers(supplierRows);
-    setProducts(productRows);
-    if (!supplierId && supplierRows[0]) setSupplierId(supplierRows[0].id);
-    if (!productId && productRows[0]) setProductId(productRows[0].id);
+    setLoading(true);
+    try {
+      const [purchases, supplierRows, productRows] = await Promise.all([
+        port.listPurchases(),
+        port.listSuppliers(),
+        port.listProducts(),
+      ]);
+      setRows(purchases);
+      setSuppliers(supplierRows);
+      setProducts(productRows);
+      if (!supplierId && supplierRows[0]) setSupplierId(supplierRows[0].id);
+      if (!productId && productRows[0]) setProductId(productRows[0].id);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    void load().catch((err: unknown) => setError(err instanceof Error ? err.message : 'Load failed'));
+    void load().catch((err: unknown) => {
+      setError(err instanceof Error ? err.message : 'Load failed');
+      setLoading(false);
+    });
   }, [port]);
 
   const selectedSupplier = suppliers.find((s) => s.id === supplierId);
@@ -132,7 +142,12 @@ export function PurchasesPage(): JSX.Element {
         <h2>Purchases</h2>
       </div>
       {error ? <p className="mart-error">{error}</p> : null}
+      {loading && suppliers.length === 0 && rows.length === 0 ? (
+        <MartLoader label="Loading purchases…" />
+      ) : null}
 
+      {(!loading || suppliers.length > 0 || rows.length > 0) && (
+      <>
       <div className="mart-form mart-form--wide">
         <label className="mart-field">
           <span className="mart-field__label">Supplier</span>
@@ -358,6 +373,8 @@ export function PurchasesPage(): JSX.Element {
           </tbody>
         </table>
       </div>
+      </>
+      )}
     </div>
   );
 }

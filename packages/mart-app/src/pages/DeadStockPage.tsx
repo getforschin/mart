@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartDeadStockReport, MartDeadStockRow } from '../types';
 
@@ -32,17 +33,22 @@ export function DeadStockPage(): JSX.Element {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [reason, setReason] = useState('No sales for 3+ months · zero stock');
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async (): Promise<void> => {
     if (!port.listDeadStock) {
       setError('Dead stock is not available on this connection');
+      setLoading(false);
       return;
     }
+    setLoading(true);
     try {
       setError(null);
       setData(await port.listDeadStock(idleDays));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load dead stock');
+    } finally {
+      setLoading(false);
     }
   }, [port, idleDays]);
 
@@ -121,13 +127,21 @@ export function DeadStockPage(): JSX.Element {
             <option value={180}>180d</option>
           </select>
         </label>
-        <button type="button" className="mart-btn mart-btn--ghost mart-btn--sm" onClick={() => void load()}>
-          Refresh
+        <button
+          type="button"
+          className="mart-btn mart-btn--ghost mart-btn--sm"
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          {loading ? '…' : 'Refresh'}
         </button>
       </div>
 
       {error ? <p className="mart-error">{error}</p> : null}
+      {loading && !data ? <MartLoader label="Loading dead stock…" /> : null}
 
+      {(!loading || data) && (
+      <>
       <div className="dead-summary">
         <button
           type="button"
@@ -192,7 +206,7 @@ export function DeadStockPage(): JSX.Element {
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="mart-muted">
-                  {data ? 'Nothing in this bucket.' : 'Loading…'}
+                  Nothing in this bucket.
                 </td>
               </tr>
             ) : (
@@ -242,6 +256,8 @@ export function DeadStockPage(): JSX.Element {
           </tbody>
         </table>
       </div>
+      </>
+      )}
     </div>
   );
 }

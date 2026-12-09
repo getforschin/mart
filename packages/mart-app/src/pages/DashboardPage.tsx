@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type {
   MartDashboard,
@@ -114,12 +115,15 @@ export function DashboardPage(): JSX.Element {
   const port = useDataPort();
   const [data, setData] = useState<MartDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setLoading(true);
     void port
       .getDashboard()
       .then(setData)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to load'));
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to load'))
+      .finally(() => setLoading(false));
   }, [port]);
 
   const todayNet = Number(data?.todayNetSales ?? data?.totalSales ?? data?.salesTotal ?? 0);
@@ -156,7 +160,10 @@ export function DashboardPage(): JSX.Element {
       </div>
 
       {error ? <p className="mart-error">{error}</p> : null}
+      {loading && !data ? <MartLoader label="Loading dashboard…" /> : null}
 
+      {!loading || data ? (
+      <>
       <div className="dash-kpis">
         <article className="dash-kpi dash-kpi--primary">
           <span className="dash-kpi__label">Today&apos;s net sales</span>
@@ -254,6 +261,8 @@ export function DashboardPage(): JSX.Element {
           )}
         </section>
       </div>
+      </>
+      ) : null}
     </div>
   );
 }

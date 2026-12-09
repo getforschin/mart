@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartSupplier } from '../types';
 
@@ -12,12 +13,16 @@ export function SuppliersPage(): JSX.Element {
   const [payMode, setPayMode] = useState('CASH');
   const [ledger, setLedger] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = async (): Promise<void> => {
+    setLoading(true);
     try {
       setRows(await port.listSuppliers());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -121,28 +126,40 @@ export function SuppliersPage(): JSX.Element {
         </pre>
       ) : null}
 
-      <div className="mart-table-wrap">
-        <table className="mart-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Mobile</th>
-              <th>GSTIN</th>
-              <th>Outstanding</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td>{row.name}</td>
-                <td>{row.mobile ?? '—'}</td>
-                <td>{row.gstin ?? '—'}</td>
-                <td>₹{Number(row.outstandingDue ?? 0).toFixed(2)}</td>
+      {loading && rows.length === 0 ? (
+        <MartLoader label="Loading suppliers…" />
+      ) : (
+        <div className="mart-table-wrap">
+          <table className="mart-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Mobile</th>
+                <th>GSTIN</th>
+                <th>Outstanding</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="mart-muted">
+                    No suppliers yet.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.name}</td>
+                    <td>{row.mobile ?? '—'}</td>
+                    <td>{row.gstin ?? '—'}</td>
+                    <td>₹{Number(row.outstandingDue ?? 0).toFixed(2)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartProduct } from '../types';
 
@@ -10,12 +11,16 @@ export function ProductsPage(): JSX.Element {
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = async (): Promise<void> => {
+    setLoading(true);
     try {
       setRows(await port.listProducts(query));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -48,33 +53,50 @@ export function ProductsPage(): JSX.Element {
           Save
         </button>
         <input className="mart-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" />
-        <button type="button" className="mart-btn mart-btn--ghost mart-btn--sm" onClick={() => void load()}>
-          Search
+        <button
+          type="button"
+          className="mart-btn mart-btn--ghost mart-btn--sm"
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          {loading ? '…' : 'Search'}
         </button>
       </div>
       {error ? <p className="mart-error">{error}</p> : null}
-      <div className="mart-table-wrap">
-        <table className="mart-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>SKU</th>
-              <th>Barcode</th>
-              <th>Brand</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td>{row.name}</td>
-                <td>{row.sku}</td>
-                <td>{row.baseBarcode}</td>
-                <td>{row.brand ?? '—'}</td>
+      {loading && rows.length === 0 ? (
+        <MartLoader label="Loading products…" />
+      ) : (
+        <div className="mart-table-wrap">
+          <table className="mart-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>SKU</th>
+                <th>Barcode</th>
+                <th>Brand</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="mart-muted">
+                    No products found.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.name}</td>
+                    <td>{row.sku}</td>
+                    <td>{row.baseBarcode}</td>
+                    <td>{row.brand ?? '—'}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

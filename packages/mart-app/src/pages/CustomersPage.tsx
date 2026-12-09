@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartCustomer } from '../types';
 
@@ -178,9 +179,11 @@ export function CustomersPage(): JSX.Element {
       <div className="mart-page-head cust-hero">
         <h2>Customers</h2>
         <span className="sales-pill">
-          {loading
-            ? '…'
-            : `${stats.total} · due ${money(stats.dueTotal)}${stats.pending ? ` · ${stats.pending} pending` : ''}`}
+          {loading ? (
+            <MartLoader variant="inline" label="Loading…" />
+          ) : (
+            `${stats.total} · due ${money(stats.dueTotal)}${stats.pending ? ` · ${stats.pending} pending` : ''}`
+          )}
         </span>
         <button
           type="button"
@@ -296,11 +299,13 @@ export function CustomersPage(): JSX.Element {
           aria-label="Search customers"
         />
         <span className="mart-muted">
-          {loading
-            ? 'Loading directory…'
-            : normalizedQuery
-              ? `Showing ${rows.length.toLocaleString('en-IN')} of ${stats.total.toLocaleString('en-IN')}`
-              : `${stats.total.toLocaleString('en-IN')} customers`}
+          {loading ? (
+            <MartLoader variant="inline" label="Loading directory…" />
+          ) : normalizedQuery ? (
+            `Showing ${rows.length.toLocaleString('en-IN')} of ${stats.total.toLocaleString('en-IN')}`
+          ) : (
+            `${stats.total.toLocaleString('en-IN')} customers`
+          )}
         </span>
         <button type="button" className="mart-btn mart-btn--ghost" onClick={() => void load()} disabled={loading}>
           Refresh
@@ -323,7 +328,9 @@ export function CustomersPage(): JSX.Element {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={7}>Loading customers…</td>
+                <td colSpan={7}>
+                  <MartLoader variant="inline" label="Loading customers…" />
+                </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>

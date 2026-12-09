@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartExpense, MartExpenseSchedule } from '../types';
 
@@ -9,6 +10,7 @@ export function ExpensesPage(): JSX.Element {
   const [expenses, setExpenses] = useState<MartExpense[]>([]);
   const [schedules, setSchedules] = useState<MartExpenseSchedule[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const [purpose, setPurpose] = useState('');
   const [amount, setAmount] = useState('');
@@ -26,20 +28,29 @@ export function ExpensesPage(): JSX.Element {
   const load = async (): Promise<void> => {
     if (!port.listExpenses) {
       setError('Expenses not available on this port');
+      setLoading(false);
       return;
     }
-    const monthStart = new Date().toISOString().slice(0, 8) + '01';
-    const today = new Date().toISOString().slice(0, 10);
-    const [exp, sched] = await Promise.all([
-      port.listExpenses(monthStart, today),
-      port.listExpenseSchedules?.() ?? Promise.resolve([]),
-    ]);
-    setExpenses(exp);
-    setSchedules(sched);
+    setLoading(true);
+    try {
+      const monthStart = new Date().toISOString().slice(0, 8) + '01';
+      const today = new Date().toISOString().slice(0, 10);
+      const [exp, sched] = await Promise.all([
+        port.listExpenses(monthStart, today),
+        port.listExpenseSchedules?.() ?? Promise.resolve([]),
+      ]);
+      setExpenses(exp);
+      setSchedules(sched);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    void load().catch((err: unknown) => setError(err instanceof Error ? err.message : 'Load failed'));
+    void load().catch((err: unknown) => {
+      setError(err instanceof Error ? err.message : 'Load failed');
+      setLoading(false);
+    });
   }, [port]);
 
   return (
@@ -48,7 +59,12 @@ export function ExpensesPage(): JSX.Element {
         <h2>Expenses</h2>
       </div>
       {error ? <p className="mart-error">{error}</p> : null}
+      {loading && expenses.length === 0 && schedules.length === 0 ? (
+        <MartLoader label="Loading expenses…" />
+      ) : null}
 
+      {(!loading || expenses.length > 0 || schedules.length > 0) && (
+        <>
       <h3>One-time</h3>
       <div className="mart-form">
         <input className="mart-input" placeholder="Purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
@@ -214,6 +230,8 @@ export function ExpensesPage(): JSX.Element {
           </tbody>
         </table>
       </div>
+        </>
+      )}
     </div>
   );
 }

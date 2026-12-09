@@ -2091,3 +2091,91 @@
   font-size: 0.82rem;
   background: #fff;
 }
+
+/* —— Shared fetch loader —— */
+.mart-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  color: #2f6b4f;
+}
+
+.mart-loader--page {
+  flex-direction: column;
+  min-height: 12rem;
+  padding: 2rem 1rem;
+}
+
+.mart-loader--inline {
+  flex-direction: row;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0.35rem 0;
+}
+
+.mart-loader__orbit {
+  position: relative;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+}
+
+.mart-loader--inline .mart-loader__orbit {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.mart-loader__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2.5px solid rgba(47, 107, 79, 0.18);
+  border-top-color: #2f6b4f;
+  border-right-color: #1c3d36;
+  animation: mart-loader-spin 0.85s linear infinite;
+}
+
+.mart-loader--inline .mart-loader__ring {
+  border-width: 2px;
+}
+
+.mart-loader__core {
+  position: absolute;
+  inset: 28%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #5a9a78 0%, #2f6b4f 70%);
+  animation: mart-loader-pulse 1.35s ease-in-out infinite;
+}
+
+.mart-loader--inline .mart-loader__core {
+  inset: 30%;
+}
+
+.mart-loader__label {
+  font-size: 0.9rem;
+  letter-spacing: 0.01em;
+  color: #405048;
+}
+
+.mart-loader--inline .mart-loader__label {
+  font-size: 0.82rem;
+}
+
+@keyframes mart-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes mart-loader-pulse {
+  0%,
+  100% {
+    transform: scale(0.85);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}

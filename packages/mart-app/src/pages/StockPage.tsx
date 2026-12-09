@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartStockRow, MartStocktakeSession } from '../types';
 
@@ -11,8 +12,10 @@ export function StockPage(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [stocktake, setStocktake] = useState<MartStocktakeSession | null>(null);
   const [sessions, setSessions] = useState<MartStocktakeSession[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const load = async (): Promise<void> => {
+    setLoading(true);
     try {
       setRows(await port.listStock(query));
       if (port.listStocktakes) {
@@ -20,6 +23,8 @@ export function StockPage(): JSX.Element {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load stock');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -81,8 +86,13 @@ export function StockPage(): JSX.Element {
       <div className="mart-page-head">
         <h2>Stock</h2>
         <input className="mart-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" />
-        <button type="button" className="mart-btn mart-btn--ghost mart-btn--sm" onClick={() => void load()}>
-          Search
+        <button
+          type="button"
+          className="mart-btn mart-btn--ghost mart-btn--sm"
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          {loading ? '…' : 'Search'}
         </button>
         {port.startStocktake ? (
           <button type="button" className="mart-btn mart-btn--sm" onClick={() => void startStocktake()}>
@@ -236,40 +246,52 @@ export function StockPage(): JSX.Element {
           </button>
         </div>
       ) : null}
-      <div className="mart-table-wrap">
-        <table className="mart-table">
-          <thead>
-            <tr>
-              <th>Product</th>
-              <th>Lot</th>
-              <th>Qty</th>
-              <th>MRP</th>
-              <th>Expiry</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={`${row.lotId}-${row.facilityId}`}>
-                <td>{row.productName}</td>
-                <td>{row.lotBarcode}</td>
-                <td>{row.quantityOnHand}</td>
-                <td>₹{row.mrp.toFixed(2)}</td>
-                <td>{String(row.expiryDate).slice(0, 10)}</td>
-                <td>
-                  <button
-                    type="button"
-                    className="mart-btn mart-btn--ghost"
-                    onClick={() => setSelected(row)}
-                  >
-                    Adjust
-                  </button>
-                </td>
+      {loading && rows.length === 0 ? (
+        <MartLoader label="Loading stock…" />
+      ) : (
+        <div className="mart-table-wrap">
+          <table className="mart-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Lot</th>
+                <th>Qty</th>
+                <th>MRP</th>
+                <th>Expiry</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="mart-muted">
+                    No stock rows found.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((row) => (
+                  <tr key={`${row.lotId}-${row.facilityId}`}>
+                    <td>{row.productName}</td>
+                    <td>{row.lotBarcode}</td>
+                    <td>{row.quantityOnHand}</td>
+                    <td>₹{row.mrp.toFixed(2)}</td>
+                    <td>{String(row.expiryDate).slice(0, 10)}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="mart-btn mart-btn--ghost"
+                        onClick={() => setSelected(row)}
+                      >
+                        Adjust
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

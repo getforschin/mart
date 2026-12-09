@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { MartLoader } from '@mart/app';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 
@@ -93,12 +94,12 @@ export function DownloadsPage(): JSX.Element {
           <p>Installer, portable EXE, installation PDF, and release notes for store PCs.</p>
         </div>
         <button type="button" className="downloads-page__refresh" onClick={() => void load()} disabled={loading}>
-          {loading ? 'Refreshing…' : 'Refresh'}
+          {loading ? <MartLoader variant="inline" label="Refreshing…" /> : 'Refresh'}
         </button>
       </header>
 
       {error ? <p className="downloads-page__error">{error}</p> : null}
-      {loading && !release ? <p className="downloads-page__muted">Loading latest release…</p> : null}
+      {loading && !release ? <MartLoader label="Loading latest release…" /> : null}
 
       {release ? (
         <>

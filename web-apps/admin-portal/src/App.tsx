@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useMemo, useState } from 'react';
-import { AppShell, MartAppProvider, createOnlinePort } from '@mart/app';
+import { AppShell, MartAppProvider, MartLoader, createOnlinePort } from '@mart/app';
 import '@mart/app/styles.css';
 import { DownloadsPage } from './pages/DownloadsPage';
 import './styles/global.css';
@@ -26,6 +26,18 @@ function readStoredSession(): AuthSession | null {
     role: localStorage.getItem('mart_role') ?? 'MART_ADMIN',
     tenantId: localStorage.getItem('mart_tenant_id') ?? TENANT_ID,
   };
+}
+
+function PrintersWebStub(): JSX.Element {
+  return (
+    <div className="mart-page">
+      <h2>Printers</h2>
+      <p className="lead">
+        Thermal receipt and label printer settings are available on the desktop POS terminal. Use{' '}
+        <strong>POS Downloads</strong> above to install the counter app.
+      </p>
+    </div>
+  );
 }
 
 export default function App(): JSX.Element {
@@ -121,8 +133,14 @@ export default function App(): JSX.Element {
             />
           </label>
           {loginError ? <p className="admin-login__error">{loginError}</p> : null}
-          <button type="submit" disabled={loggingIn}>
-            {loggingIn ? 'Signing in…' : 'Sign in'}
+          <button type="submit" disabled={loggingIn} className="admin-login__submit">
+            {loggingIn ? (
+              <>
+                <MartLoader variant="inline" label="Signing in…" />
+              </>
+            ) : (
+              'Sign in'
+            )}
           </button>
           <p className="admin-login__hint">Demo: admin / admin123</p>
         </form>
@@ -133,26 +151,55 @@ export default function App(): JSX.Element {
   return (
     <MartAppProvider port={port}>
       <div className="admin-shell-wrap">
-        <div className="admin-top-actions">
-          <button
-            type="button"
-            className={`admin-nav-btn${view === 'downloads' ? ' admin-nav-btn--active' : ''}`}
-            onClick={() => setView('downloads')}
-          >
-            POS Downloads
-          </button>
-          <button
-            type="button"
-            className={`admin-nav-btn${view === 'app' ? ' admin-nav-btn--active' : ''}`}
-            onClick={() => setView('app')}
-          >
-            Admin app
-          </button>
-          <button type="button" className="admin-logout" onClick={logout}>
-            Sign out
-          </button>
+        <header className="admin-chrome">
+          <div className="admin-chrome__brand">
+            <strong>Mart Admin</strong>
+            <span>Web POS · Online</span>
+          </div>
+
+          <div className="admin-chrome__tabs" role="tablist" aria-label="Admin views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'app'}
+              className={`admin-chrome__tab${view === 'app' ? ' admin-chrome__tab--active' : ''}`}
+              onClick={() => setView('app')}
+            >
+              Admin app
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'downloads'}
+              className={`admin-chrome__tab${view === 'downloads' ? ' admin-chrome__tab--active' : ''}`}
+              onClick={() => setView('downloads')}
+            >
+              POS Downloads
+            </button>
+          </div>
+
+          <div className="admin-chrome__actions">
+            <span className="admin-chrome__user" title={session.role}>
+              {session.displayName}
+            </span>
+            <button type="button" className="admin-chrome__logout" onClick={logout}>
+              Sign out
+            </button>
+          </div>
+        </header>
+
+        <div className="admin-body">
+          {view === 'downloads' ? (
+            <DownloadsPage />
+          ) : (
+            <AppShell
+              brand="Mart Admin"
+              initialModule="billing"
+              onLogout={logout}
+              printersSlot={<PrintersWebStub />}
+            />
+          )}
         </div>
-        {view === 'downloads' ? <DownloadsPage /> : <AppShell brand="Mart Admin" initialModule="billing" />}
       </div>
     </MartAppProvider>
   );

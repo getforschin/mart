@@ -65,9 +65,16 @@ function looksLikeBarcode(value: string): boolean {
   return false;
 }
 
-function looksLikeMobileQuery(value: string): boolean {
-  const digits = value.replace(/\D/g, '');
-  return digits.length >= 3 && /^[\d\s+-]+$/.test(value.trim());
+/** Normalize Indian mobiles: strip +91 / leading 0, keep up to 10 digits. */
+function normalizeIndianMobile(raw: string): string {
+  let digits = raw.replace(/\D/g, '');
+  if (digits.length >= 12 && digits.startsWith('91')) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  return digits.slice(0, 10);
+}
+
+function isValidMobile(mobile: string): boolean {
+  return /^\d{10}$/.test(mobile);
 }
 
 /**
@@ -83,12 +90,19 @@ export function BillingPage(): JSX.Element {
   const [couponCode, setCouponCode] = useState('');
 
   const [customer, setCustomer] = useState<MartCustomer | null>(null);
-  const [customerQuery, setCustomerQuery] = useState('');
+  const [customerMobile, setCustomerMobile] = useState('');
+  const [customerName, setCustomerName] = useState('');
   const [customerHits, setCustomerHits] = useState<MartCustomer[]>([]);
   const [customerOpen, setCustomerOpen] = useState(false);
+  const [customerSearchField, setCustomerSearchField] = useState<'mobile' | 'name'>('mobile');
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newMobile, setNewMobile] = useState('');
+  const [newCustomerError, setNewCustomerError] = useState<string | null>(null);
+  const customerMobileRef = useRef<HTMLInputElement>(null);
+  const customerNameRef = useRef<HTMLInputElement>(null);
+  const newNameRef = useRef<HTMLInputElement>(null);
+  const newMobileRef = useRef<HTMLInputElement>(null);
 
   const [scanInput, setScanInput] = useState('');
   const [searchHits, setSearchHits] = useState<MartProductSearchHit[]>([]);
@@ -163,10 +177,12 @@ export function BillingPage(): JSX.Element {
             isSynced: 1,
           };
           setCustomer(cust);
-          setCustomerQuery(`${cust.name} · ${cust.mobile}`);
+          setCustomerMobile(cust.mobile);
+          setCustomerName(cust.name);
         } else {
           setCustomer(null);
-          setCustomerQuery('');
+          setCustomerMobile('');
+          setCustomerName('');
         }
         setLoadedAmendId(amend.invoiceId);
         setMessage(null);
@@ -407,16 +423,18 @@ export function BillingPage(): JSX.Element {
     }
   };
 
-  const runCustomerSuggest = (value: string): void => {
+  const runCustomerSuggest = (value: string, field: 'mobile' | 'name'): void => {
     if (customerTimer.current) window.clearTimeout(customerTimer.current);
     const trimmed = value.trim();
-    if (trimmed.length < 2) {
+    const query = field === 'mobile' ? normalizeIndianMobile(trimmed) : trimmed;
+    if (query.length < 2) {
       setCustomerHits([]);
       setCustomerOpen(false);
       return;
     }
+    setCustomerSearchField(field);
     customerTimer.current = window.setTimeout(() => {
-      void port.listCustomers(trimmed).then((hits) => {
+      void port.listCustomers(query).then((hits) => {
         setCustomerHits(hits);
         setCustomerOpen(true);
       });
@@ -425,37 +443,111 @@ export function BillingPage(): JSX.Element {
 
   const pickCustomer = (c: MartCustomer): void => {
     setCustomer(c);
-    setCustomerQuery(`${c.name} · ${c.mobile}`);
+    setCustomerMobile(c.mobile);
+    setCustomerName(c.name);
     setCustomerHits([]);
     setCustomerOpen(false);
     setNewCustomerOpen(false);
+    setNewCustomerError(null);
   };
 
   const clearCustomer = (): void => {
     setCustomer(null);
-    setCustomerQuery('');
+    setCustomerMobile('');
+    setCustomerName('');
     setCustomerHits([]);
-  };
-
-  const openNewCustomer = (raw: string): void => {
-    const trimmed = raw.trim();
-    if (looksLikeMobileQuery(trimmed)) {
-      setNewMobile(trimmed.replace(/\D/g, '').slice(0, 10));
-      setNewName('');
-    } else {
-      setNewName(trimmed);
-      setNewMobile('');
-    }
-    setNewCustomerOpen(true);
     setCustomerOpen(false);
   };
 
+  const openNewCustomer = (opts?: { mobile?: string; name?: string }): void => {
+    setNewMobile(normalizeIndianMobile(opts?.mobile ?? customerMobile));
+    setNewName((opts?.name ?? customerName).trim());
+    setNewCustomerError(null);
+    setNewCustomerOpen(true);
+    setCustomerOpen(false);
+    window.setTimeout(() => {
+      const mobile = normalizeIndianMobile(opts?.mobile ?? customerMobile);
+      const name = (opts?.name ?? customerName).trim();
+      if (mobile && !name) newNameRef.current?.focus();
+      else if (name && !mobile) newMobileRef.current?.focus();
+      else newNameRef.current?.focus();
+    }, 0);
+  };
+
   const saveNewCustomer = async (): Promise<void> => {
-    try {
-      pickCustomer(await port.saveCustomer({ name: newName, mobile: newMobile }));
-    } catch (err) {
-      setError(humanizeThrownError(err, 'Could not save customer'));
+    const name = newName.trim();
+    const mobile = normalizeIndianMobile(newMobile);
+    if (!name) {
+      setNewCustomerError('Enter customer name');
+      newNameRef.current?.focus();
+      return;
     }
+    if (!isValidMobile(mobile)) {
+      setNewCustomerError('Enter a valid 10-digit mobile number');
+      newMobileRef.current?.focus();
+      return;
+    }
+    setNewCustomerError(null);
+    try {
+      pickCustomer(await port.saveCustomer({ name, mobile }));
+    } catch (err) {
+      setNewCustomerError(humanizeThrownError(err, 'Could not save customer'));
+    }
+  };
+
+  const onMobileChange = (raw: string): void => {
+    const mobile = normalizeIndianMobile(raw);
+    setCustomerMobile(mobile);
+    if (customer) setCustomer(null);
+    runCustomerSuggest(mobile, 'mobile');
+  };
+
+  const onNameChange = (raw: string): void => {
+    setCustomerName(raw);
+    if (customer) setCustomer(null);
+    runCustomerSuggest(raw, 'name');
+  };
+
+  const onMobileEnter = (): void => {
+    const mobile = normalizeIndianMobile(customerMobile);
+    if (!mobile) {
+      customerNameRef.current?.focus();
+      return;
+    }
+    if (customerHits[0] && customerSearchField === 'mobile') {
+      pickCustomer(customerHits[0]);
+      scanRef.current?.focus();
+      return;
+    }
+    void port.listCustomers(mobile).then((hits) => {
+      if (hits.length > 0) {
+        pickCustomer(hits[0]);
+        scanRef.current?.focus();
+        return;
+      }
+      openNewCustomer({ mobile, name: customerName });
+    });
+  };
+
+  const onNameEnter = (): void => {
+    const name = customerName.trim();
+    if (!name) {
+      customerMobileRef.current?.focus();
+      return;
+    }
+    if (customerHits[0] && customerSearchField === 'name') {
+      pickCustomer(customerHits[0]);
+      scanRef.current?.focus();
+      return;
+    }
+    void port.listCustomers(name).then((hits) => {
+      if (hits.length > 0) {
+        pickCustomer(hits[0]);
+        scanRef.current?.focus();
+        return;
+      }
+      openNewCustomer({ mobile: customerMobile, name });
+    });
   };
 
   const clearBill = (): void => {
@@ -566,34 +658,60 @@ export function BillingPage(): JSX.Element {
   };
 
   const customerBlock = (
-    <label className="pos-reg__field pos-reg__field--customer">
-      Customer
-      <div className="pos-reg__customer-row">
-        <input
-          value={customerQuery}
-          placeholder="Type mobile or name…"
-          autoComplete="off"
-          onChange={(e) => {
-            setCustomerQuery(e.target.value);
-            if (customer) setCustomer(null);
-            runCustomerSuggest(e.target.value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (customerHits[0]) pickCustomer(customerHits[0]);
-              else if (customerQuery.trim()) openNewCustomer(customerQuery);
-            }
-          }}
-          onBlur={() => window.setTimeout(() => setCustomerOpen(false), 150)}
-        />
-        {(customer || customerQuery) && (
-          <button type="button" className="pos-reg__ghost" onClick={clearCustomer}>
-            ✕
-          </button>
-        )}
+    <div className="pos-reg__field pos-reg__field--customer">
+      <div className="pos-reg__customer-fields">
+        <label className="pos-reg__customer-mobile">
+          Mobile
+          <div className="pos-reg__customer-row">
+            <input
+              ref={customerMobileRef}
+              value={customerMobile}
+              placeholder="10-digit mobile"
+              inputMode="numeric"
+              autoComplete="off"
+              onChange={(e) => onMobileChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  onMobileEnter();
+                }
+              }}
+              onBlur={() => window.setTimeout(() => setCustomerOpen(false), 150)}
+            />
+          </div>
+        </label>
+        <label className="pos-reg__customer-name">
+          Name
+          <div className="pos-reg__customer-row">
+            <input
+              ref={customerNameRef}
+              value={customerName}
+              placeholder="Customer name"
+              autoComplete="off"
+              onChange={(e) => onNameChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  onNameEnter();
+                }
+              }}
+              onBlur={() => window.setTimeout(() => setCustomerOpen(false), 150)}
+            />
+            {(customer || customerMobile || customerName) && (
+              <button type="button" className="pos-reg__ghost" onClick={clearCustomer} title="Clear customer">
+                ✕
+              </button>
+            )}
+          </div>
+        </label>
       </div>
-      {customerOpen && (
+      {customer ? (
+        <p className="pos-reg__customer-selected">
+          Selected · {customer.name} · {customer.mobile}
+          {customer.previousDue > 0 ? ` · due ₹${customer.previousDue.toFixed(2)}` : ''}
+        </p>
+      ) : null}
+      {customerOpen && !customer && (
         <ul className="pos-reg__suggest">
           {customerHits.length > 0 ? (
             customerHits.map((hit) => (
@@ -609,14 +727,25 @@ export function BillingPage(): JSX.Element {
             ))
           ) : (
             <li>
-              <button type="button" onMouseDown={() => openNewCustomer(customerQuery)}>
-                Add new customer “{customerQuery.trim()}”
+              <button
+                type="button"
+                onMouseDown={() =>
+                  openNewCustomer({
+                    mobile: customerMobile,
+                    name: customerName,
+                  })
+                }
+              >
+                Add new customer
+                {customerMobile || customerName
+                  ? ` — ${[customerName.trim(), customerMobile].filter(Boolean).join(' · ')}`
+                  : ''}
               </button>
             </li>
           )}
         </ul>
       )}
-    </label>
+    </div>
   );
 
   const scanBlock = (
@@ -757,22 +886,24 @@ export function BillingPage(): JSX.Element {
       ) : (
         <div className="pos-reg__shortcuts">
           <span>Scan barcode or type product name</span>
-          <span>Customer: mobile or name → Enter</span>
+          <span>Customer: Mobile + Name (Enter to find / add)</span>
         </div>
       )}
 
       <section className="pos-reg__toolbar">
-        <div className="pos-reg__sale-types">
+        <div className="pos-reg__sale-types" role="tablist" aria-label="Sale type">
           {(
             [
-              ['CASH_SALE', 'Cash Sale'],
-              ['CREDIT_SALE', 'Credit Sale'],
-              ['RETURN', 'Return / Credit Note'],
+              ['CASH_SALE', 'Cash Sale', 'Cash'],
+              ['CREDIT_SALE', 'Credit Sale', 'Credit'],
+              ['RETURN', 'Return / Credit Note', 'Return'],
             ] as const
-          ).map(([type, label]) => (
+          ).map(([type, label, shortLabel]) => (
             <button
               key={type}
               type="button"
+              role="tab"
+              aria-selected={saleType === type}
               className={saleType === type ? 'active' : undefined}
               onClick={() => {
                 setSaleType(type);
@@ -780,13 +911,14 @@ export function BillingPage(): JSX.Element {
                 if (type === 'CASH_SALE' && paymentChannel === 'CREDIT') setPaymentChannel('CASH');
               }}
             >
-              {label}
+              <span className="pos-reg__sale-label--full">{label}</span>
+              <span className="pos-reg__sale-label--short">{shortLabel}</span>
             </button>
           ))}
         </div>
         <div className="pos-reg__fields">
           {customerBlock}
-          <label className="pos-reg__field">
+          <label className="pos-reg__field pos-reg__field--mode">
             Mode
             <input readOnly value={port.mode === 'online' ? 'Admin (online)' : 'POS (local)'} />
           </label>
@@ -797,7 +929,7 @@ export function BillingPage(): JSX.Element {
 
       <div className="pos-reg__main">
         <div className="pos-reg__left">
-          {scanBlock}
+          <div className="pos-reg__scan-sticky">{scanBlock}</div>
 
           {/* Mobile cards */}
           <div className="pos-reg__cards">
@@ -820,14 +952,30 @@ export function BillingPage(): JSX.Element {
                     </button>
                   </header>
                   <div className="pos-reg__card-grid">
-                    <label>
+                    <label className="pos-reg__qty-field">
                       Qty
-                      <input
-                        type="number"
-                        min={1}
-                        value={line.quantity}
-                        onChange={(e) => updateQty(line.lineId, Number(e.target.value))}
-                      />
+                      <div className="pos-reg__stepper">
+                        <button
+                          type="button"
+                          aria-label="Decrease quantity"
+                          onClick={() => updateQty(line.lineId, line.quantity - 1)}
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          min={1}
+                          value={line.quantity}
+                          onChange={(e) => updateQty(line.lineId, Number(e.target.value))}
+                        />
+                        <button
+                          type="button"
+                          aria-label="Increase quantity"
+                          onClick={() => updateQty(line.lineId, line.quantity + 1)}
+                        >
+                          +
+                        </button>
+                      </div>
                     </label>
                     <label>
                       Disc %
@@ -932,8 +1080,40 @@ export function BillingPage(): JSX.Element {
         <aside className="pos-reg__right">{summaryBlock}</aside>
       </div>
 
-      {/* Mobile sticky summary (hidden on desktop) */}
-      <div className="pos-reg__mobile-summary">{summaryBlock}</div>
+      {/* Mobile sticky checkout (hidden on desktop) */}
+      <div className="pos-reg__mobile-dock">
+        <div className="pos-reg__mobile-dock__pay">
+          {(['CASH', 'CARD', 'UPI', 'CREDIT'] as const).map((ch) => (
+            <button
+              key={ch}
+              type="button"
+              className={paymentChannel === ch ? 'active' : undefined}
+              disabled={saleType === 'CREDIT_SALE' && ch !== 'CREDIT'}
+              onClick={() => setPaymentChannel(ch)}
+            >
+              {ch}
+            </button>
+          ))}
+        </div>
+        <div className="pos-reg__mobile-dock__bar">
+          <div className="pos-reg__mobile-dock__total">
+            <span>{cart.length} item{cart.length === 1 ? '' : 's'}</span>
+            <strong>₹{totals.netPay.toFixed(2)}</strong>
+          </div>
+          <button
+            type="button"
+            className="pos-reg__btn pos-reg__btn--success"
+            disabled={processing || cart.length === 0}
+            onClick={() => void completeSale()}
+          >
+            {processing ? 'Saving…' : amend ? 'Save amend' : 'Save bill'}
+          </button>
+        </div>
+        <details className="pos-reg__mobile-more">
+          <summary>Bill details &amp; options</summary>
+          <div className="pos-reg__mobile-summary">{summaryBlock}</div>
+        </details>
+      </div>
 
       {lotModal && (
         <div className="pos-reg__modal" role="dialog">
@@ -967,25 +1147,84 @@ export function BillingPage(): JSX.Element {
       )}
 
       {newCustomerOpen && (
-        <div className="pos-reg__modal" role="dialog">
-          <div className="pos-reg__modal-card">
-            <h3>New customer</h3>
-            <label>
-              Name
-              <input value={newName} onChange={(e) => setNewName(e.target.value)} />
-            </label>
-            <label>
-              Mobile
-              <input value={newMobile} onChange={(e) => setNewMobile(e.target.value)} />
-            </label>
-            <div className="pos-reg__modal-actions">
-              <button type="button" className="pos-reg__btn pos-reg__btn--primary" onClick={() => void saveNewCustomer()}>
-                Save
+        <div
+          className="pos-reg__modal cust-sheet-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-cust-title"
+        >
+          <div className="cust-sheet">
+            <header className="cust-sheet__head">
+              <div className="cust-sheet__badge" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85">
+                  <circle cx="12" cy="8" r="3.2" />
+                  <path d="M5 19c1.4-3.5 3.8-5.2 7-5.2s5.6 1.7 7 5.2" strokeLinecap="round" />
+                </svg>
+              </div>
+              <div className="cust-sheet__titles">
+                <h3 id="new-cust-title">New customer</h3>
+                <p>No match found. Add name and mobile to continue billing.</p>
+              </div>
+              <button
+                type="button"
+                className="cust-sheet__close"
+                aria-label="Close"
+                onClick={() => {
+                  setNewCustomerOpen(false);
+                  setNewCustomerError(null);
+                }}
+              >
+                ×
               </button>
-              <button type="button" className="pos-reg__btn pos-reg__btn--ghost" onClick={() => setNewCustomerOpen(false)}>
+            </header>
+            <div className="cust-sheet__body">
+              <label className="cust-sheet__field">
+                <span>Full name</span>
+                <input
+                  ref={newNameRef}
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="e.g. Rahul Sharma"
+                  autoComplete="off"
+                />
+              </label>
+              <label className="cust-sheet__field">
+                <span>Mobile number</span>
+                <div className="cust-sheet__mobile">
+                  <span className="cust-sheet__prefix">+91</span>
+                  <input
+                    ref={newMobileRef}
+                    value={newMobile}
+                    onChange={(e) => setNewMobile(normalizeIndianMobile(e.target.value))}
+                    placeholder="9876543210"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={10}
+                  />
+                </div>
+                <em className="cust-sheet__hint">10 digits · used for credit dues and WhatsApp bills</em>
+              </label>
+              {newCustomerError ? <p className="cust-sheet__error">{newCustomerError}</p> : null}
+            </div>
+            <footer className="cust-sheet__footer">
+              <button
+                type="button"
+                className="cust-sheet__btn cust-sheet__btn--ghost"
+                onClick={() => {
+                  setNewCustomerOpen(false);
+                  setNewCustomerError(null);
+                }}
+              >
                 Cancel
               </button>
-            </div>
+              <button
+                type="button"
+                className="cust-sheet__btn cust-sheet__btn--primary"
+                onClick={() => void saveNewCustomer()}
+              >
+                Save &amp; use
+              </button>
+            </footer>
           </div>
         </div>
       )}

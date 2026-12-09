@@ -9,6 +9,7 @@ export {
 export { MartAppProvider, useDataPort, useSyncStatus } from './context';
 export { AppShell } from './components/AppShell';
 export type { AppShellProps } from './components/AppShell';
+export { BrandMark } from './components/BrandMark';
 export { MartLoader } from './components/MartLoader';
 export type { MartLoaderProps } from './components/MartLoader';
 export { SyncStatusHeader } from './components/SyncStatusHeader';

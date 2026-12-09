@@ -19,13 +19,11 @@ interface PosBillingPageProps {
   embedded?: boolean;
 }
 
-function formatCustomerLabel(customer: PosCustomer): string {
-  return `${customer.name} · ${customer.mobile}`;
-}
-
-function looksLikeMobileQuery(value: string): boolean {
-  const digits = value.replace(/\D/g, '');
-  return digits.length >= 3 && /^[\d\s+-]+$/.test(value.trim());
+function normalizeIndianMobile(raw: string): string {
+  let digits = raw.replace(/\D/g, '');
+  if (digits.length >= 12 && digits.startsWith('91')) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  return digits.slice(0, 10);
 }
 
 export function PosBillingPage({ session, onLogout, embedded = false }: PosBillingPageProps): JSX.Element {
@@ -33,25 +31,30 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
   const [barcodeInput, setBarcodeInput] = useState('');
   const [searchHits, setSearchHits] = useState<ProductSearchHit[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [customerQuery, setCustomerQuery] = useState('');
+  const [customerMobileInput, setCustomerMobileInput] = useState('');
+  const [customerNameInput, setCustomerNameInput] = useState('');
   const [customerHits, setCustomerHits] = useState<PosCustomer[]>([]);
   const [customerSuggestOpen, setCustomerSuggestOpen] = useState(false);
+  const [customerSearchField, setCustomerSearchField] = useState<'mobile' | 'name'>('mobile');
   const [customerModal, setCustomerModal] = useState<{
     name: string;
     mobile: string;
   } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const customerInputRef = useRef<HTMLInputElement>(null);
+  const customerMobileRef = useRef<HTMLInputElement>(null);
+  const customerNameRef = useRef<HTMLInputElement>(null);
   const searchTimer = useRef<number | null>(null);
   const customerTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (billing.customer) {
-      setCustomerQuery(formatCustomerLabel(billing.customer));
+      setCustomerMobileInput(billing.customer.mobile);
+      setCustomerNameInput(billing.customer.name);
       setCustomerHits([]);
       setCustomerSuggestOpen(false);
     } else if (!billing.customerMobile && !billing.customerName) {
-      setCustomerQuery('');
+      setCustomerMobileInput('');
+      setCustomerNameInput('');
     }
   }, [billing.customer, billing.customerMobile, billing.customerName]);
 
@@ -77,8 +80,8 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
       }
       if (event.key === 'F3') {
         event.preventDefault();
-        customerInputRef.current?.focus();
-        customerInputRef.current?.select();
+        customerMobileRef.current?.focus();
+        customerMobileRef.current?.select();
         return;
       }
       if (event.key === 'F4') {
@@ -171,37 +174,31 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
     }, 180);
   };
 
-  const runCustomerSuggest = (value: string): void => {
+  const runCustomerSuggest = (value: string, field: 'mobile' | 'name'): void => {
     if (customerTimer.current !== null) {
       window.clearTimeout(customerTimer.current);
     }
     const trimmed = value.trim();
-    if (trimmed.length < 2) {
+    const query = field === 'mobile' ? normalizeIndianMobile(trimmed) : trimmed;
+    if (query.length < 2) {
       setCustomerHits([]);
       setCustomerSuggestOpen(false);
       return;
     }
+    setCustomerSearchField(field);
     customerTimer.current = window.setTimeout(() => {
-      void billing.searchCustomers(trimmed).then((hits) => {
+      void billing.searchCustomers(query).then((hits) => {
         setCustomerHits(hits);
         setCustomerSuggestOpen(true);
       });
     }, 180);
   };
 
-  const openNewCustomerModal = (raw: string): void => {
-    const trimmed = raw.trim();
-    if (looksLikeMobileQuery(trimmed)) {
-      setCustomerModal({
-        name: '',
-        mobile: trimmed.replace(/\D/g, '').slice(0, 10),
-      });
-    } else {
-      setCustomerModal({
-        name: trimmed,
-        mobile: '',
-      });
-    }
+  const openNewCustomerModal = (opts?: { name?: string; mobile?: string }): void => {
+    setCustomerModal({
+      name: (opts?.name ?? customerNameInput).trim(),
+      mobile: normalizeIndianMobile(opts?.mobile ?? customerMobileInput),
+    });
     setCustomerSuggestOpen(false);
   };
 
@@ -250,59 +247,61 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
 
   const pickCustomer = (selected: PosCustomer): void => {
     billing.applyCustomer(selected);
-    setCustomerQuery(formatCustomerLabel(selected));
+    setCustomerMobileInput(selected.mobile);
+    setCustomerNameInput(selected.name);
     setCustomerHits([]);
     setCustomerSuggestOpen(false);
     setCustomerModal(null);
   };
 
-  const handleCustomerQueryChange = (value: string): void => {
-    setCustomerQuery(value);
-    if (billing.customer) {
-      billing.clearCustomer();
-    }
-    runCustomerSuggest(value);
+  const handleMobileChange = (value: string): void => {
+    const mobile = normalizeIndianMobile(value);
+    setCustomerMobileInput(mobile);
+    if (billing.customer) billing.clearCustomer();
+    runCustomerSuggest(mobile, 'mobile');
   };
 
-  const handleCustomerEnter = async (): Promise<void> => {
-    const trimmed = customerQuery.trim();
-    if (!trimmed) return;
+  const handleNameChange = (value: string): void => {
+    setCustomerNameInput(value);
+    if (billing.customer) billing.clearCustomer();
+    runCustomerSuggest(value, 'name');
+  };
+
+  const handleCustomerEnter = async (field: 'mobile' | 'name'): Promise<void> => {
+    const query =
+      field === 'mobile'
+        ? normalizeIndianMobile(customerMobileInput)
+        : customerNameInput.trim();
+    if (!query) {
+      if (field === 'mobile') customerNameRef.current?.focus();
+      else customerMobileRef.current?.focus();
+      return;
+    }
 
     const hits =
-      customerHits.length > 0 ? customerHits : await billing.searchCustomers(trimmed);
+      customerHits.length > 0 && customerSearchField === field
+        ? customerHits
+        : await billing.searchCustomers(query);
 
     if (hits.length > 0) {
       pickCustomer(hits[0]);
+      inputRef.current?.focus();
       return;
     }
 
-    openNewCustomerModal(trimmed);
-  };
-
-  const handleCustomerKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void handleCustomerEnter();
-      return;
-    }
-    if (event.key === 'Escape') {
-      setCustomerSuggestOpen(false);
-      if (billing.customer) {
-        setCustomerQuery(formatCustomerLabel(billing.customer));
-      }
-    }
-    if (event.key === 'ArrowDown' && customerHits.length > 0) {
-      event.preventDefault();
-      setCustomerSuggestOpen(true);
-    }
+    openNewCustomerModal({
+      mobile: customerMobileInput,
+      name: customerNameInput,
+    });
   };
 
   const handleClearCustomer = (): void => {
     billing.clearCustomer();
-    setCustomerQuery('');
+    setCustomerMobileInput('');
+    setCustomerNameInput('');
     setCustomerHits([]);
     setCustomerSuggestOpen(false);
-    customerInputRef.current?.focus();
+    customerMobileRef.current?.focus();
   };
 
   const handleDeleteDraft = (): void => {
@@ -317,7 +316,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
       {!embedded && (
         <header className="billing-topbar">
           <div className="billing-topbar__left">
-            <strong>{billing.config?.shopName ?? 'Mart POS'}</strong>
+            <strong>{billing.config?.shopName ?? 'CNP Mart POS'}</strong>
             <span>{session.facility.name}</span>
             <span className={`status-pill ${billing.isOnline ? 'online' : 'offline'}`}>
               {billing.isOnline ? 'Online' : 'Offline'}
@@ -447,37 +446,71 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
               </button>
             )}
           </div>
-          <label className="billing-field--suggest billing-field--customer">
-            Customer
-            <div className="customer-search-row">
-              <input
-                ref={customerInputRef}
-                value={customerQuery}
-                onChange={(e) => handleCustomerQueryChange(e.target.value)}
-                onKeyDown={handleCustomerKeyDown}
-                onBlur={() => {
-                  window.setTimeout(() => setCustomerSuggestOpen(false), 150);
-                }}
-                onFocus={() => {
-                  if (customerQuery.trim().length >= 2) {
-                    runCustomerSuggest(customerQuery);
-                  }
-                }}
-                placeholder="Type mobile or name…"
-                autoComplete="off"
-              />
-              {(billing.customer || customerQuery) && (
-                <button
-                  type="button"
-                  className="btn btn--ghost customer-clear-btn"
-                  onClick={handleClearCustomer}
-                  title="Clear customer"
-                >
-                  ✕
-                </button>
-              )}
+          <div className="billing-field--suggest billing-field--customer">
+            <div className="customer-dual-fields">
+              <label>
+                Mobile
+                <input
+                  ref={customerMobileRef}
+                  value={customerMobileInput}
+                  onChange={(e) => handleMobileChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleCustomerEnter('mobile');
+                    }
+                    if (e.key === 'Escape') setCustomerSuggestOpen(false);
+                  }}
+                  onBlur={() => {
+                    window.setTimeout(() => setCustomerSuggestOpen(false), 150);
+                  }}
+                  placeholder="10-digit mobile"
+                  inputMode="numeric"
+                  autoComplete="off"
+                />
+              </label>
+              <label>
+                Name
+                <div className="customer-search-row">
+                  <input
+                    ref={customerNameRef}
+                    value={customerNameInput}
+                    onChange={(e) => handleNameChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleCustomerEnter('name');
+                      }
+                      if (e.key === 'Escape') setCustomerSuggestOpen(false);
+                    }}
+                    onBlur={() => {
+                      window.setTimeout(() => setCustomerSuggestOpen(false), 150);
+                    }}
+                    placeholder="Customer name"
+                    autoComplete="off"
+                  />
+                  {(billing.customer || customerMobileInput || customerNameInput) && (
+                    <button
+                      type="button"
+                      className="btn btn--ghost customer-clear-btn"
+                      onClick={handleClearCustomer}
+                      title="Clear customer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </label>
             </div>
-            {customerSuggestOpen && (
+            {billing.customer ? (
+              <p className="customer-selected-note">
+                Selected · {billing.customer.name} · {billing.customer.mobile}
+                {billing.customer.previousDue > 0
+                  ? ` · due ₹${billing.customer.previousDue.toFixed(2)}`
+                  : ''}
+              </p>
+            ) : null}
+            {customerSuggestOpen && !billing.customer && (
               <ul className="product-suggest customer-suggest">
                 {customerHits.length > 0 ? (
                   customerHits.map((hit) => (
@@ -498,18 +531,25 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                     <button
                       type="button"
                       className="customer-suggest__new"
-                      onMouseDown={() => openNewCustomerModal(customerQuery)}
+                      onMouseDown={() =>
+                        openNewCustomerModal({
+                          mobile: customerMobileInput,
+                          name: customerNameInput,
+                        })
+                      }
                     >
-                      <span className="product-suggest__name">
-                        Add new customer “{customerQuery.trim()}”
+                      <span className="product-suggest__name">Add new customer</span>
+                      <span className="product-suggest__meta">
+                        {[customerNameInput.trim(), customerMobileInput]
+                          .filter(Boolean)
+                          .join(' · ') || 'Enter name + 10-digit mobile'}
                       </span>
-                      <span className="product-suggest__meta">Press Enter to create</span>
                     </button>
                   </li>
                 )}
               </ul>
             )}
-          </label>
+          </div>
           <label>
             Employee
             <input readOnly value={session.user.displayName} />

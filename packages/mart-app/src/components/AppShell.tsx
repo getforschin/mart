@@ -3,6 +3,8 @@ import { MODULE_LABELS, type MartModule, type MartSessionInfo } from '../types';
 import { useDataPort } from '../context';
 import { BillingAmendProvider } from '../billingAmendContext';
 import { SyncStatusHeader } from './SyncStatusHeader';
+import { BrandMark } from './BrandMark';
+import { NavIcon } from './NavIcon';
 import { DashboardPage } from '../pages/DashboardPage';
 import { CustomersPage } from '../pages/CustomersPage';
 import { SuppliersPage } from '../pages/SuppliersPage';
@@ -52,7 +54,7 @@ export interface AppShellProps {
 }
 
 export function AppShell({
-  brand = 'Mart',
+  brand = 'CNP Mart',
   onLogout,
   billingSlot,
   printersSlot,
@@ -140,8 +142,11 @@ export function AppShell({
       >
         <aside className="mart-sidebar">
           <div className="mart-brand">
-            <strong>{brand}</strong>
-            <span>{port.mode === 'offline' ? 'POS · Offline-first' : 'Admin · Online'}</span>
+            <BrandMark size={40} />
+            <div className="mart-brand__text">
+              <strong>{brand}</strong>
+              <span>{port.mode === 'offline' ? 'POS · Offline-first' : 'Admin · Online'}</span>
+            </div>
           </div>
           <nav className="mart-nav">
             {navItems.map((id) => (
@@ -151,10 +156,15 @@ export function AppShell({
                 className={module === id ? 'active' : undefined}
                 onClick={() => go(id)}
               >
-                {MODULE_LABELS[id]}
+                <NavIcon module={id} />
+                <span>{MODULE_LABELS[id]}</span>
               </button>
             ))}
           </nav>
+          <footer className="mart-sidebar-footer">
+            <span>Developed by Sachin Kumar</span>
+            <a href="tel:9540067481">9540067481</a>
+          </footer>
         </aside>
 
         {menuOpen ? (
@@ -198,6 +208,15 @@ export function AppShell({
             </div>
           </header>
           <div className="mart-content">{renderModule()}</div>
+          {!mobileFirst ? (
+            <footer className="mart-app-footer">
+              <span>CNP Mart</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Developed by Sachin Kumar · <a href="tel:9540067481">9540067481</a>
+              </span>
+            </footer>
+          ) : null}
         </div>
 
         {mobileFirst ? (
@@ -209,10 +228,12 @@ export function AppShell({
                 className={module === id ? 'active' : undefined}
                 onClick={() => go(id)}
               >
+                <NavIcon module={id} />
                 <span className="mart-bottom-nav__label">{MODULE_LABELS[id].split(' ')[0]}</span>
               </button>
             ))}
             <button type="button" onClick={() => setMenuOpen(true)}>
+              <NavIcon module="more" />
               <span className="mart-bottom-nav__label">More</span>
             </button>
           </nav>

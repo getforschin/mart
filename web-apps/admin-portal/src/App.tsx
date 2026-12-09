@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useMemo, useState } from 'react';
-import { AppShell, MartAppProvider, MartLoader, createOnlinePort } from '@mart/app';
+import { AppShell, BrandMark, MartAppProvider, MartLoader, createOnlinePort } from '@mart/app';
 import '@mart/app/styles.css';
 import { DownloadsPage } from './pages/DownloadsPage';
 import './styles/global.css';
@@ -89,7 +89,7 @@ export default function App(): JSX.Element {
       getToken: () => localStorage.getItem('mart_token') ?? session.token,
       session: {
         displayName: session.displayName,
-        facilityName: 'Central Admin',
+        facilityName: 'CNP Mart',
         role: session.role,
       },
     });
@@ -98,39 +98,59 @@ export default function App(): JSX.Element {
   if (!session || !port) {
     return (
       <div className="admin-login">
-        <form className="admin-login__card" onSubmit={(e) => void onLogin(e)}>
-          <h1>Mart Admin</h1>
-          <p>Sign in with your operator account</p>
-          <label>
-            Username or email
-            <input
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-              required
-            />
-          </label>
-          <label>
-            Password
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-            />
-          </label>
-          {loginError ? <p className="admin-login__error">{loginError}</p> : null}
-          <button type="submit" disabled={loggingIn} className="admin-login__submit">
-            {loggingIn ? (
-              <>
-                <MartLoader variant="inline" label="Signing in…" />
-              </>
-            ) : (
-              'Sign in'
-            )}
-          </button>
-        </form>
+        <div className="admin-login__scene" aria-hidden="true">
+          <div className="admin-login__glow admin-login__glow--a" />
+          <div className="admin-login__glow admin-login__glow--b" />
+          <div className="admin-login__glow admin-login__glow--c" />
+          <div className="admin-login__mesh" />
+          <div className="admin-login__shelves" />
+          <div className="admin-login__leaf admin-login__leaf--1" />
+          <div className="admin-login__leaf admin-login__leaf--2" />
+          <div className="admin-login__leaf admin-login__leaf--3" />
+        </div>
+        <div className="admin-login__panel">
+          <form className="admin-login__card" onSubmit={(e) => void onLogin(e)}>
+            <div className="admin-login__brand">
+              <BrandMark size={56} />
+              <div>
+                <h1>CNP Mart</h1>
+                <p>Sign in with your operator account</p>
+              </div>
+            </div>
+            <label>
+              Username or email
+              <input
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+                required
+              />
+            </label>
+            <label>
+              Password
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+              />
+            </label>
+            {loginError ? <p className="admin-login__error">{loginError}</p> : null}
+            <button type="submit" disabled={loggingIn} className="admin-login__submit">
+              {loggingIn ? (
+                <>
+                  <MartLoader variant="inline" label="Signing in…" />
+                </>
+              ) : (
+                'Sign in'
+              )}
+            </button>
+          </form>
+          <p className="admin-login__credit">
+            Developed by Sachin Kumar · <a href="tel:9540067481">9540067481</a>
+          </p>
+        </div>
       </div>
     );
   }
@@ -140,8 +160,11 @@ export default function App(): JSX.Element {
       <div className="admin-shell-wrap">
         <header className="admin-chrome">
           <div className="admin-chrome__brand">
-            <strong>Mart Admin</strong>
-            <span>Web POS · Online</span>
+            <BrandMark size={28} />
+            <div>
+              <strong>CNP Mart</strong>
+              <span>Web Admin · Online</span>
+            </div>
           </div>
 
           <div className="admin-chrome__tabs" role="tablist" aria-label="Admin views">
@@ -179,9 +202,12 @@ export default function App(): JSX.Element {
           {view === 'downloads' ? (
             <DownloadsPage />
           ) : (
-            <AppShell brand="Mart Admin" initialModule="billing" onLogout={logout} />
+            <AppShell brand="CNP Mart" initialModule="billing" onLogout={logout} />
           )}
         </div>
+        <footer className="admin-credit-footer">
+          Developed by Sachin Kumar · <a href="tel:9540067481">9540067481</a>
+        </footer>
       </div>
     </MartAppProvider>
   );

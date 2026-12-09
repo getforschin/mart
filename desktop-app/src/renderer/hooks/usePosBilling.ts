@@ -447,7 +447,7 @@ export function usePosBilling(session: PosSession) {
           customer.id.startsWith('walkin-') ||
           customer.id.startsWith('draft-cust-'))
       ) {
-        setScanError('Credit sale requires a saved customer (lookup by mobile first)');
+        setScanError('Credit sale requires a saved customer (enter mobile + name)');
         return null;
       }
 

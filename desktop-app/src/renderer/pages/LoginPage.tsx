@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BrandMark } from '@mart/app';
 import { AppMetaInfo, PosConfig, PosFacility, PosSession } from '../../shared/types';
 
 interface LoginPageProps {
@@ -50,8 +51,11 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
     <div className="login-page">
       <div className="login-card">
         <div className="login-brand">
-          <h1>{config?.shopName ?? 'Mart POS'}</h1>
-          <p>Point of Sale — Easy Retail For You</p>
+          <BrandMark size={52} />
+          <div>
+            <h1>{config?.shopName ?? 'CNP Mart POS'}</h1>
+            <p>Point of Sale — Easy Retail For You</p>
+          </div>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="login-form">

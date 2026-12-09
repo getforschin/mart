@@ -28,7 +28,7 @@ export default function App(): JSX.Element {
   if (booting) {
     return (
       <div className="boot-screen">
-        <p>Loading Mart POS…</p>
+        <p>Loading CNP Mart POS…</p>
       </div>
     );
   }

@@ -31,6 +31,28 @@ export function PurchasesPage(): JSX.Element {
   const [loading, setLoading] = useState(true);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [lookupHint, setLookupHint] = useState<string | null>(null);
+  const [rateHint, setRateHint] = useState<string | null>(null);
+
+  const applyProductRates = useCallback((product: MartProduct | undefined): void => {
+    if (!product) {
+      setRateHint(null);
+      return;
+    }
+    const currentMrp = Number(product.mrp ?? 0);
+    const currentSale = Number(product.saleRate ?? 0);
+    const currentCost = Number(product.purchaseRate ?? 0);
+    if (currentMrp > 0) setMrp(String(currentMrp));
+    if (currentSale > 0) setSaleRate(String(currentSale));
+    else if (currentMrp > 0) setSaleRate(String(currentMrp));
+    if (currentCost > 0) setRate(String(currentCost));
+    setRateHint(
+      currentMrp > 0
+        ? `Current catalog: MRP ₹${currentMrp.toFixed(2)}${
+            currentCost > 0 ? ` · last cost ₹${currentCost.toFixed(2)}` : ''
+          }. Change MRP only if the carton shows a new price (new lot).`
+        : 'No current MRP on file — enter rates from the supplier invoice.',
+    );
+  }, []);
 
   const load = async (): Promise<void> => {
     setLoading(true);
@@ -44,7 +66,13 @@ export function PurchasesPage(): JSX.Element {
       setSuppliers(supplierRows);
       setProducts(productRows);
       if (!supplierId && supplierRows[0]) setSupplierId(supplierRows[0].id);
-      if (!productId && productRows[0]) setProductId(productRows[0].id);
+      const nextProductId = productId && productRows.some((p) => p.id === productId)
+        ? productId
+        : productRows[0]?.id ?? '';
+      if (nextProductId) {
+        setProductId(nextProductId);
+        applyProductRates(productRows.find((p) => p.id === nextProductId));
+      }
     } finally {
       setLoading(false);
     }
@@ -84,6 +112,21 @@ export function PurchasesPage(): JSX.Element {
       if (result.source === 'local' && result.productId) {
         setMode('existing');
         setProductId(result.productId);
+        const catalog = products.find((p) => p.id === result.productId);
+        applyProductRates(
+          catalog ?? {
+            id: result.productId,
+            name: result.name ?? '',
+            sku: result.sku ?? '',
+            baseBarcode: result.barcode,
+            brand: result.brand ?? null,
+            category: result.category ?? null,
+            hsnCode: result.hsnCode ?? null,
+            mrp: result.mrp ?? undefined,
+            saleRate: result.saleRate ?? undefined,
+            purchaseRate: result.purchaseRate ?? undefined,
+          },
+        );
         setLookupHint(
           result.message ??
             'Already in your catalog — switched to Existing product. Adjust qty/rates and add line.',
@@ -99,7 +142,7 @@ export function PurchasesPage(): JSX.Element {
     } finally {
       setLookupBusy(false);
     }
-  }, [newBarcode, port, rate, saleRate]);
+  }, [applyProductRates, newBarcode, port, products, rate, saleRate]);
 
   const selectedSupplier = suppliers.find((s) => s.id === supplierId);
   const grandTotal = useMemo(
@@ -119,6 +162,12 @@ export function PurchasesPage(): JSX.Element {
       if (!product) {
         setError('Select a product');
         return;
+      }
+      const catalogMrp = Number(product.mrp ?? 0);
+      if (catalogMrp > 0 && mrpValue > 0 && Math.abs(catalogMrp - mrpValue) > 0.001) {
+        setRateHint(
+          `MRP changed ₹${catalogMrp.toFixed(2)} → ₹${mrpValue.toFixed(2)}. Will stock as a separate lot; product current MRP becomes ₹${mrpValue.toFixed(2)}.`,
+        );
       }
       setLines((prev) => [
         ...prev,
@@ -228,14 +277,20 @@ export function PurchasesPage(): JSX.Element {
         <button
           type="button"
           className={`mart-btn ${mode === 'existing' ? '' : 'mart-btn--ghost'}`}
-          onClick={() => setMode('existing')}
+          onClick={() => {
+            setMode('existing');
+            applyProductRates(products.find((p) => p.id === productId));
+          }}
         >
           Existing product
         </button>
         <button
           type="button"
           className={`mart-btn ${mode === 'new' ? '' : 'mart-btn--ghost'}`}
-          onClick={() => setMode('new')}
+          onClick={() => {
+            setMode('new');
+            setRateHint(null);
+          }}
         >
           New product
         </button>
@@ -245,10 +300,19 @@ export function PurchasesPage(): JSX.Element {
         {mode === 'existing' ? (
           <label className="mart-field">
             <span className="mart-field__label">Product</span>
-            <select className="mart-select" value={productId} onChange={(e) => setProductId(e.target.value)}>
+            <select
+              className="mart-select"
+              value={productId}
+              onChange={(e) => {
+                const id = e.target.value;
+                setProductId(id);
+                applyProductRates(products.find((p) => p.id === id));
+              }}
+            >
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
+                  {Number(p.mrp ?? 0) > 0 ? ` · MRP ₹${Number(p.mrp).toFixed(0)}` : ''}
                 </option>
               ))}
             </select>
@@ -308,6 +372,7 @@ export function PurchasesPage(): JSX.Element {
           </>
         )}
         {lookupHint ? <p className="mart-muted">{lookupHint}</p> : null}
+        {mode === 'existing' && rateHint ? <p className="mart-muted">{rateHint}</p> : null}
         <label className="mart-field">
           <span className="mart-field__label">Qty</span>
           <input className="mart-input" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} />

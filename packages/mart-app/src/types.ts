@@ -89,6 +89,12 @@ export interface MartProduct {
   brand: string | null;
   category: string | null;
   hsnCode: string | null;
+  /** Current catalog MRP (latest purchase) — prefills Purchases. */
+  mrp?: number;
+  /** Current sell rate. */
+  saleRate?: number;
+  /** Last purchase / cost rate. */
+  purchaseRate?: number;
 }
 
 export interface MartStockRow {

@@ -49,6 +49,7 @@ interface LotRow {
   quantity_on_hand: number;
   aisle_shelf_location: string | null;
   facility_id: string;
+  updated_at?: string;
 }
 
 export class PosDatabaseService {
@@ -1129,20 +1130,25 @@ export class PosDatabaseService {
           productId = productId || uuidv4();
         }
 
-        const existingLot = productId
+        // Reuse lot only when MRP + cost match; otherwise create a new multi-MRP lot.
+        const matchingLot = productId
           ? (getDatabase()
               .prepare(
                 `SELECT id FROM product_lots_local
                  WHERE product_id = @product_id AND facility_id = @facility_id
+                   AND mrp = @mrp AND cost_price = @cost
                  ORDER BY updated_at DESC LIMIT 1`,
               )
-              .get({ product_id: productId, facility_id: config.facilityId }) as
-              | { id: string }
-              | undefined)
+              .get({
+                product_id: productId,
+                facility_id: config.facilityId,
+                mrp: item.mrp,
+                cost: item.purchaseRate,
+              }) as { id: string } | undefined)
           : undefined;
 
-        const useLotId = existingLot?.id ?? uuidv4();
-        if (!existingLot) {
+        const useLotId = matchingLot?.id ?? uuidv4();
+        if (!matchingLot) {
           const sku = (item.sku || item.barcode || item.productName).slice(0, 24);
           const barcode = (item.barcode || sku).slice(0, 32);
           const lotBarcode = this.allocateUniqueLotBarcode(`LOT-${useLotId.replace(/-/g, '')}`);
@@ -1176,11 +1182,16 @@ export class PosDatabaseService {
           getDatabase()
             .prepare(
               `UPDATE product_lots_local
-               SET quantity_on_hand = quantity_on_hand + @qty, updated_at = datetime('now')
+               SET quantity_on_hand = quantity_on_hand + @qty,
+                   sale_rate = @sale,
+                   updated_at = datetime('now')
                WHERE id = @id`,
             )
-            .run({ id: useLotId, qty: item.quantity });
+            .run({ id: useLotId, qty: item.quantity, sale: item.saleRate });
         }
+
+        // Keep sibling lots' "current" sale context: bump updated_at on this lot as latest purchase.
+        // listProducts uses latest-updated lot as current MRP/sale/cost.
 
         insertItem.run({
           id: uuidv4(),
@@ -3297,6 +3308,7 @@ export class PosDatabaseService {
       lotBarcode: row.lot_barcode,
       quantityOnHand: row.quantity_on_hand,
       aisleShelfLocation: row.aisle_shelf_location,
+      updatedAt: row.updated_at,
     };
   }
 

@@ -117,6 +117,8 @@ export interface LocalProductLot {
   lotBarcode: string;
   quantityOnHand: number;
   aisleShelfLocation: string | null;
+  /** Used to pick current catalog MRP after multi-MRP purchases. */
+  updatedAt?: string;
 }
 
 export interface BarcodeResolutionResult {

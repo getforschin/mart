@@ -342,6 +342,9 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         brand: (r.brand as string | null) ?? null,
         category: (r.category as string | null) ?? null,
         hsnCode: (r.hsnCode as string | null) ?? null,
+        mrp: Number(r.mrp ?? 0),
+        saleRate: Number(r.saleRate ?? 0),
+        purchaseRate: Number(r.purchaseRate ?? 0),
       }));
     },
 
@@ -358,6 +361,9 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         brand: (row.brand as string | null) ?? null,
         category: (row.category as string | null) ?? null,
         hsnCode: (row.hsnCode as string | null) ?? null,
+        mrp: Number(row.mrp ?? 0),
+        saleRate: Number(row.saleRate ?? 0),
+        purchaseRate: Number(row.purchaseRate ?? 0),
       };
     },
 

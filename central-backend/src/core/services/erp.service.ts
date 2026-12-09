@@ -746,26 +746,42 @@ export class ErpService {
       if (saved.status === PurchaseStatus.COMPLETED) {
         for (const item of saved.items) {
           const product = await manager.findOneOrFail(Product, { where: { id: item.productId, tenantId } });
+          const lineMrp = num(item.mrp);
+          const lineCost = num(item.purchaseRate);
+          const lineSale = num(item.saleRate) > 0 ? num(item.saleRate) : lineMrp;
+
+          // Same barcode can change printed MRP over time: reuse lot only when MRP+cost match.
           let lot = await manager
             .getRepository(ProductLot)
             .createQueryBuilder('lot')
             .where('lot.productId = :productId', { productId: product.id })
+            .andWhere('lot.isActive = true')
+            .andWhere('lot.mrp = :mrp', { mrp: lineMrp })
+            .andWhere('lot.costPrice = :cost', { cost: lineCost })
             .orderBy('lot.createdAt', 'DESC')
             .getOne();
+
           if (!lot) {
             lot = await manager.save(
               manager.create(ProductLot, {
                 productId: product.id,
-                batchNumber: `PUR-${saved.invoiceNumber ?? saved.id.slice(0, 8)}`,
-                costPrice: item.purchaseRate,
-                mrp: item.mrp,
+                batchNumber: `PUR-${saved.invoiceNumber ?? saved.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
+                costPrice: lineCost,
+                mrp: lineMrp,
                 manufactureDate: new Date(),
                 expiryDate: new Date(Date.now() + 365 * 24 * 3600 * 1000),
-                lotBarcode: `LOT-${product.sku}-${Date.now()}`,
+                lotBarcode: `LOT-${product.sku.slice(0, 24)}-${Date.now()}`,
                 isActive: true,
               }),
             );
           }
+
+          // Product row holds current catalog rates for the next purchase entry.
+          product.mrp = lineMrp;
+          product.saleRate = lineSale;
+          product.purchaseRate = lineCost;
+          await manager.save(product);
+
           let stock = await manager.findOne(LotInventoryStock, {
             where: { lotId: lot.id, facilityId: payload.facilityId },
           });

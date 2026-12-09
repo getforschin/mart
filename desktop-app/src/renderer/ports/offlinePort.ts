@@ -183,9 +183,17 @@ export function createOfflinePort(): DataPort {
 
     async listProducts(query) {
       const rows = await api().listInventory(query ?? '', { inStockOnly: false });
+      // Prefer the latest-touched lot as "current" catalog rates (after MRP-change purchases).
       const byProduct = new Map<string, (typeof rows)[number]>();
       for (const row of rows) {
-        if (!byProduct.has(row.productId)) byProduct.set(row.productId, row);
+        const prev = byProduct.get(row.productId);
+        if (!prev) {
+          byProduct.set(row.productId, row);
+          continue;
+        }
+        const prevTs = Date.parse(String(prev.updatedAt ?? '')) || 0;
+        const nextTs = Date.parse(String(row.updatedAt ?? '')) || 0;
+        if (nextTs >= prevTs) byProduct.set(row.productId, row);
       }
       return [...byProduct.values()].map((r) => ({
         id: r.productId,
@@ -195,6 +203,9 @@ export function createOfflinePort(): DataPort {
         brand: r.company || null,
         category: null,
         hsnCode: r.hsnCode || null,
+        mrp: Number(r.mrp ?? 0),
+        saleRate: Number(r.saleRate ?? r.mrp ?? 0),
+        purchaseRate: Number(r.costPrice ?? 0),
       }));
     },
 

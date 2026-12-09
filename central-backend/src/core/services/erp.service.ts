@@ -19,6 +19,8 @@ import {
   SmsMessage,
   StockMovement,
   StockTransfer,
+  PackingOrder,
+  PackingOrderLine,
   StocktakeLine,
   StocktakeSession,
   Supplier,
@@ -29,7 +31,10 @@ import {
   ExpenseCategory,
   ExpenseSchedule,
   GstMode,
+  PackingLineDirection,
+  PackingOrderStatus,
   PartyType,
+  ProductKind,
   PurchasePaymentStatus,
   PurchaseStatus,
   SchemeType,
@@ -319,6 +324,45 @@ export class ErpService {
     if (!product) {
       product = repo.create({ tenantId, isActive: true });
     }
+    const productKind = payload.productKind ?? product.productKind ?? ProductKind.STANDARD;
+    const packInputProductId =
+      productKind === ProductKind.PACK
+        ? (payload.packInputProductId ?? product.packInputProductId ?? null)
+        : null;
+    const packInputQtyPerOutput =
+      productKind === ProductKind.PACK
+        ? (payload.packInputQtyPerOutput ?? product.packInputQtyPerOutput ?? null)
+        : null;
+    const packWastagePercent =
+      productKind === ProductKind.PACK
+        ? num(payload.packWastagePercent ?? product.packWastagePercent ?? 0)
+        : 0;
+
+    if (productKind === ProductKind.PACK) {
+      if (!packInputProductId) {
+        throw Object.assign(new Error('PACK products require packInputProductId (bulk SKU)'), {
+          status: 400,
+        });
+      }
+      if (packInputQtyPerOutput == null || num(packInputQtyPerOutput) <= 0) {
+        throw Object.assign(new Error('PACK products require packInputQtyPerOutput > 0'), {
+          status: 400,
+        });
+      }
+      if (packInputProductId === (payload.id ?? product.id)) {
+        throw Object.assign(new Error('Pack cannot use itself as bulk input'), { status: 400 });
+      }
+      const bulk = await repo.findOne({ where: { id: packInputProductId, tenantId } });
+      if (!bulk) {
+        throw Object.assign(new Error('Bulk input product not found'), { status: 404 });
+      }
+      if (bulk.productKind !== ProductKind.BULK && bulk.productKind !== ProductKind.STANDARD) {
+        throw Object.assign(new Error('packInputProductId must be a BULK (or STANDARD) product'), {
+          status: 400,
+        });
+      }
+    }
+
     Object.assign(product, {
       name: payload.name,
       sku: payload.sku,
@@ -330,7 +374,7 @@ export class ErpService {
       category: payload.category ?? product.category ?? null,
       brand: payload.brand ?? product.brand ?? null,
       subCategory: payload.subCategory ?? product.subCategory ?? null,
-      unit: payload.unit ?? product.unit ?? 'PCS',
+      unit: payload.unit ?? product.unit ?? (productKind === ProductKind.BULK ? 'KG' : 'PCS'),
       gstPercent: payload.gstPercent ?? product.gstPercent ?? 0,
       saleRate: payload.saleRate ?? product.saleRate ?? 0,
       mrp: payload.mrp ?? product.mrp ?? 0,
@@ -340,6 +384,10 @@ export class ErpService {
       description: payload.description ?? product.description ?? null,
       imageUrl: payload.imageUrl ?? product.imageUrl ?? null,
       showOnEcommerce: payload.showOnEcommerce ?? product.showOnEcommerce ?? false,
+      productKind,
+      packInputProductId,
+      packInputQtyPerOutput,
+      packWastagePercent,
       isActive: payload.isActive ?? true,
       discardedAt: payload.isActive === false ? product.discardedAt ?? new Date() : null,
       discardReason:
@@ -972,8 +1020,10 @@ export class ErpService {
       productId: s.lot.product.id,
       productName: s.lot.product.name,
       sku: s.lot.product.sku,
+      productKind: s.lot.product.productKind,
       category: s.lot.product.category,
       brand: s.lot.product.brand,
+      unit: s.lot.product.unit,
       minStock: s.lot.product.minStock,
       maxStock: s.lot.product.maxStock,
       lastSoldAt: lastSold.get(s.lot.product.id)?.toISOString() ?? null,
@@ -1116,6 +1166,295 @@ export class ErpService {
       ]);
 
       return transfer;
+    });
+  }
+
+  async listPackingOrders(tenantId: string, facilityId?: string): Promise<PackingOrder[]> {
+    const where: { tenantId: string; facilityId?: string } = { tenantId };
+    if (facilityId) where.facilityId = facilityId;
+    return getDataSource()
+      .getRepository(PackingOrder)
+      .find({ where, relations: ['lines'], order: { createdAt: 'DESC' }, take: 100 });
+  }
+
+  /**
+   * Bulk → pack conversion at a warehouse facility.
+   * Consumes bulk lots (FIFO or preferred lot), creates/increases pack lots with rolled cost,
+   * and posts paired CONVERSION stock movements referenced by the packing order id.
+   */
+  async createPackingConversion(
+    tenantId: string,
+    payload: {
+      facilityId: string;
+      bulkProductId: string;
+      bulkLotId?: string;
+      outputs: Array<{
+        productId: string;
+        quantity: number;
+        mrp?: number;
+        saleRate?: number;
+      }>;
+      remark?: string;
+      createdBy?: string;
+    },
+  ): Promise<PackingOrder> {
+    await assertFacilityInTenant(tenantId, payload.facilityId);
+    if (!payload.outputs?.length) {
+      throw Object.assign(new Error('Packing requires at least one output pack line'), { status: 400 });
+    }
+
+    const ds = getDataSource();
+    return ds.transaction(async (manager) => {
+      const bulkProduct = await manager.findOne(Product, {
+        where: { id: payload.bulkProductId, tenantId, isActive: true },
+      });
+      if (!bulkProduct) {
+        throw Object.assign(new Error('Bulk product not found'), { status: 404 });
+      }
+      if (bulkProduct.productKind === ProductKind.PACK) {
+        throw Object.assign(new Error('Cannot pack from a PACK product — choose BULK/STANDARD'), {
+          status: 400,
+        });
+      }
+
+      type PlannedOutput = {
+        product: Product;
+        quantity: number;
+        bulkNeeded: number;
+        mrp: number;
+        saleRate: number;
+        unitCost: number;
+      };
+      const planned: PlannedOutput[] = [];
+      let totalBulkNeeded = 0;
+
+      for (const line of payload.outputs) {
+        const qty = num(line.quantity);
+        if (!Number.isFinite(qty) || qty <= 0) {
+          throw Object.assign(new Error('Output pack quantity must be > 0'), { status: 400 });
+        }
+        const packProduct = await manager.findOne(Product, {
+          where: { id: line.productId, tenantId, isActive: true },
+        });
+        if (!packProduct) {
+          throw Object.assign(new Error(`Pack product not found: ${line.productId}`), { status: 404 });
+        }
+        if (packProduct.productKind !== ProductKind.PACK) {
+          throw Object.assign(
+            new Error(`Product ${packProduct.sku} is not a PACK SKU — set productKind=PACK and recipe`),
+            { status: 400 },
+          );
+        }
+        if (packProduct.packInputProductId !== payload.bulkProductId) {
+          throw Object.assign(
+            new Error(
+              `Pack ${packProduct.sku} recipe uses a different bulk product than selected`,
+            ),
+            { status: 400 },
+          );
+        }
+        const perOut = num(packProduct.packInputQtyPerOutput);
+        if (perOut <= 0) {
+          throw Object.assign(new Error(`Pack ${packProduct.sku} has invalid packInputQtyPerOutput`), {
+            status: 400,
+          });
+        }
+        const wastage = Math.max(0, num(packProduct.packWastagePercent));
+        const bulkNeeded = qty * perOut * (1 + wastage / 100);
+        totalBulkNeeded += bulkNeeded;
+        const mrp = line.mrp != null ? num(line.mrp) : num(packProduct.mrp);
+        const saleRate =
+          line.saleRate != null
+            ? num(line.saleRate)
+            : num(packProduct.saleRate) > 0
+              ? num(packProduct.saleRate)
+              : mrp;
+        planned.push({
+          product: packProduct,
+          quantity: qty,
+          bulkNeeded,
+          mrp,
+          saleRate,
+          unitCost: 0,
+        });
+      }
+
+      if (totalBulkNeeded <= 0) {
+        throw Object.assign(new Error('Computed bulk consumption is zero'), { status: 400 });
+      }
+
+      // Load candidate bulk lots at facility (preferred lot first, else FIFO by createdAt).
+      const stockRows = await manager
+        .getRepository(LotInventoryStock)
+        .createQueryBuilder('s')
+        .innerJoinAndSelect('s.lot', 'lot')
+        .where('s.facilityId = :facilityId', { facilityId: payload.facilityId })
+        .andWhere('lot.productId = :productId', { productId: payload.bulkProductId })
+        .andWhere('lot.isActive = true')
+        .andWhere('s.quantityOnHand > 0')
+        .orderBy('lot.createdAt', 'ASC')
+        .getMany();
+
+      if (payload.bulkLotId) {
+        const preferred = stockRows.find((s) => s.lotId === payload.bulkLotId);
+        if (!preferred) {
+          throw Object.assign(new Error('Selected bulk lot has no stock at this facility'), {
+            status: 400,
+          });
+        }
+        const rest = stockRows.filter((s) => s.lotId !== payload.bulkLotId);
+        stockRows.splice(0, stockRows.length, preferred, ...rest);
+      }
+
+      const available = stockRows.reduce((sum, s) => sum + num(s.quantityOnHand), 0);
+      if (available + 1e-9 < totalBulkNeeded) {
+        throw Object.assign(
+          new Error(
+            `Insufficient bulk stock: need ${totalBulkNeeded.toFixed(4)}, have ${available.toFixed(4)}`,
+          ),
+          { status: 400 },
+        );
+      }
+
+      const packingOrder = await manager.save(
+        manager.create(PackingOrder, {
+          tenantId,
+          facilityId: payload.facilityId,
+          bulkProductId: payload.bulkProductId,
+          status: PackingOrderStatus.COMPLETED,
+          totalBulkConsumed: totalBulkNeeded,
+          remark: payload.remark ?? null,
+          createdBy: payload.createdBy ?? null,
+        }),
+      );
+
+      // Consume bulk FIFO and accumulate weighted cost.
+      let remaining = totalBulkNeeded;
+      let totalBulkCost = 0;
+      const inputLines: PackingOrderLine[] = [];
+      const movements: StockMovement[] = [];
+
+      for (const stock of stockRows) {
+        if (remaining <= 1e-9) break;
+        const onHand = num(stock.quantityOnHand);
+        const take = Math.min(onHand, remaining);
+        if (take <= 0) continue;
+        stock.quantityOnHand = onHand - take;
+        await manager.save(stock);
+        const unitCost = num(stock.lot.costPrice);
+        totalBulkCost += take * unitCost;
+        remaining -= take;
+
+        inputLines.push(
+          manager.create(PackingOrderLine, {
+            packingOrderId: packingOrder.id,
+            direction: PackingLineDirection.IN,
+            productId: payload.bulkProductId,
+            lotId: stock.lotId,
+            quantity: take,
+            unitCost,
+          }),
+        );
+        movements.push(
+          manager.create(StockMovement, {
+            tenantId,
+            facilityId: payload.facilityId,
+            productId: payload.bulkProductId,
+            lotId: stock.lotId,
+            movementType: StockMovementType.CONVERSION,
+            quantity: -take,
+            remark: payload.remark ?? `Packing ${packingOrder.id.slice(0, 8)}`,
+            referenceId: packingOrder.id,
+          }),
+        );
+      }
+
+      if (remaining > 1e-6) {
+        throw Object.assign(new Error('Failed to allocate bulk lots for packing'), { status: 500 });
+      }
+
+      const avgBulkCost = totalBulkNeeded > 0 ? totalBulkCost / totalBulkNeeded : 0;
+
+      // Produce pack lots with cost proportional to bulk consumed by each output line.
+      const outputLines: PackingOrderLine[] = [];
+      for (const out of planned) {
+        const lineCost = out.bulkNeeded * avgBulkCost;
+        const unitCost = out.quantity > 0 ? lineCost / out.quantity : 0;
+        out.unitCost = unitCost;
+
+        let lot = await manager
+          .getRepository(ProductLot)
+          .createQueryBuilder('lot')
+          .where('lot.productId = :productId', { productId: out.product.id })
+          .andWhere('lot.isActive = true')
+          .andWhere('lot.mrp = :mrp', { mrp: out.mrp })
+          .andWhere('lot.costPrice = :cost', { cost: Number(unitCost.toFixed(2)) })
+          .orderBy('lot.createdAt', 'DESC')
+          .getOne();
+
+        if (!lot) {
+          lot = await manager.save(
+            manager.create(ProductLot, {
+              productId: out.product.id,
+              batchNumber: `PACK-${packingOrder.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
+              costPrice: Number(unitCost.toFixed(2)),
+              mrp: out.mrp,
+              manufactureDate: new Date(),
+              expiryDate: new Date(Date.now() + 365 * 24 * 3600 * 1000),
+              lotBarcode: `LOT-${out.product.sku.slice(0, 24)}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              isActive: true,
+            }),
+          );
+        }
+
+        out.product.mrp = out.mrp;
+        out.product.saleRate = out.saleRate;
+        out.product.purchaseRate = Number(unitCost.toFixed(2));
+        await manager.save(out.product);
+
+        let packStock = await manager.findOne(LotInventoryStock, {
+          where: { lotId: lot.id, facilityId: payload.facilityId },
+        });
+        if (!packStock) {
+          packStock = manager.create(LotInventoryStock, {
+            lotId: lot.id,
+            facilityId: payload.facilityId,
+            quantityOnHand: 0,
+            aisleShelfLocation: null,
+          });
+        }
+        packStock.quantityOnHand = num(packStock.quantityOnHand) + out.quantity;
+        await manager.save(packStock);
+
+        outputLines.push(
+          manager.create(PackingOrderLine, {
+            packingOrderId: packingOrder.id,
+            direction: PackingLineDirection.OUT,
+            productId: out.product.id,
+            lotId: lot.id,
+            quantity: out.quantity,
+            unitCost: Number(unitCost.toFixed(4)),
+          }),
+        );
+        movements.push(
+          manager.create(StockMovement, {
+            tenantId,
+            facilityId: payload.facilityId,
+            productId: out.product.id,
+            lotId: lot.id,
+            movementType: StockMovementType.CONVERSION,
+            quantity: out.quantity,
+            remark: payload.remark ?? `Packing ${packingOrder.id.slice(0, 8)}`,
+            referenceId: packingOrder.id,
+          }),
+        );
+      }
+
+      await manager.save([...inputLines, ...outputLines]);
+      await manager.save(movements);
+
+      packingOrder.lines = [...inputLines, ...outputLines];
+      return packingOrder;
     });
   }
 

@@ -74,6 +74,56 @@ function mapSaleRow(r: Record<string, unknown>) {
   };
 }
 
+function mapStockRows(
+  rows: Array<Record<string, unknown>>,
+  query?: string,
+): Array<{
+  lotId: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  batchNumber: string;
+  mrp: number;
+  saleRate: number;
+  costPrice: number;
+  quantityOnHand: number;
+  lotBarcode: string;
+  facilityId: string;
+  expiryDate: string;
+  aisleShelfLocation: string | null;
+  productKind: 'STANDARD' | 'BULK' | 'PACK' | undefined;
+  unit: string | null;
+  lastSoldAt: string | null;
+}> {
+  const mapped = rows.map((r) => ({
+    lotId: String(r.lotId),
+    productId: String(r.productId),
+    productName: String(r.productName),
+    sku: String(r.sku ?? ''),
+    batchNumber: String(r.batchNumber ?? ''),
+    mrp: Number(r.mrp ?? 0),
+    saleRate: Number(r.saleRate ?? r.mrp ?? 0),
+    costPrice: Number(r.costPrice ?? 0),
+    quantityOnHand: Number(r.quantityOnHand ?? 0),
+    lotBarcode: String(r.lotBarcode ?? ''),
+    facilityId: String(r.facilityId),
+    expiryDate: String(r.expiryDate ?? ''),
+    aisleShelfLocation: (r.aisleShelfLocation as string | null) ?? null,
+    productKind: (r.productKind as 'STANDARD' | 'BULK' | 'PACK' | undefined) ?? undefined,
+    unit: (r.unit as string | null) ?? null,
+    lastSoldAt: r.lastSoldAt ? String(r.lastSoldAt) : null,
+  }));
+  if (!query) return mapped;
+  const q = query.toLowerCase();
+  return mapped.filter(
+    (r) =>
+      r.productName.toLowerCase().includes(q) ||
+      r.lotBarcode.toLowerCase().includes(q) ||
+      r.sku.toLowerCase().includes(q) ||
+      (r.aisleShelfLocation ?? '').toLowerCase().includes(q),
+  );
+}
+
 export function createOnlinePort(opts: OnlinePortOptions): DataPort {
   const facilityId = opts.facilityId ?? '00000000-0000-0000-0000-000000000002';
 
@@ -345,11 +395,17 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         category: (r.category as string | null) ?? null,
         subCategory: (r.subCategory as string | null) ?? null,
         size: (r.size as string | null) ?? null,
+        unit: (r.unit as string | null) ?? null,
         hsnCode: (r.hsnCode as string | null) ?? null,
         gstPercent: Number(r.gstPercent ?? 0),
         mrp: Number(r.mrp ?? 0),
         saleRate: Number(r.saleRate ?? 0),
         purchaseRate: Number(r.purchaseRate ?? 0),
+        productKind: (r.productKind as 'STANDARD' | 'BULK' | 'PACK' | undefined) ?? 'STANDARD',
+        packInputProductId: (r.packInputProductId as string | null) ?? null,
+        packInputQtyPerOutput:
+          r.packInputQtyPerOutput != null ? Number(r.packInputQtyPerOutput) : null,
+        packWastagePercent: Number(r.packWastagePercent ?? 0),
         aisleShelfLocation: (r.aisleShelfLocation as string | null) ?? null,
         lastSoldAt: r.lastSoldAt ? String(r.lastSoldAt) : null,
       }));
@@ -367,11 +423,26 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         baseBarcode: String(row.baseBarcode),
         brand: (row.brand as string | null) ?? null,
         category: (row.category as string | null) ?? null,
+        unit: (row.unit as string | null) ?? null,
         hsnCode: (row.hsnCode as string | null) ?? null,
         mrp: Number(row.mrp ?? 0),
         saleRate: Number(row.saleRate ?? 0),
         purchaseRate: Number(row.purchaseRate ?? 0),
+        productKind: (row.productKind as 'STANDARD' | 'BULK' | 'PACK' | undefined) ?? 'STANDARD',
+        packInputProductId: (row.packInputProductId as string | null) ?? null,
+        packInputQtyPerOutput:
+          row.packInputQtyPerOutput != null ? Number(row.packInputQtyPerOutput) : null,
+        packWastagePercent: Number(row.packWastagePercent ?? 0),
       };
+    },
+
+    async listFacilities() {
+      const rows = await api<Array<Record<string, unknown>>>(opts, '/api/v1/catalog/facilities');
+      return rows.map((r) => ({
+        id: String(r.id),
+        name: String(r.name ?? ''),
+        type: String(r.type ?? ''),
+      }));
     },
 
     async listDeadStock(idleDays = 90) {
@@ -458,35 +529,185 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
     },
 
     async listStock(query?: string) {
+      return mapStockRows(
+        await api<Array<Record<string, unknown>>>(
+          opts,
+          `/api/v1/stock?facilityId=${encodeURIComponent(facilityId)}`,
+        ),
+        query,
+      );
+    },
+
+    async listStockAtFacility(atFacilityId: string, query?: string) {
+      return mapStockRows(
+        await api<Array<Record<string, unknown>>>(
+          opts,
+          `/api/v1/stock?facilityId=${encodeURIComponent(atFacilityId)}`,
+        ),
+        query,
+      );
+    },
+
+    async listStockAll(query?: string) {
+      return mapStockRows(
+        await api<Array<Record<string, unknown>>>(opts, '/api/v1/stock'),
+        query,
+      );
+    },
+
+    async listLocationStock(query?: string) {
+      const [facs, stock] = await Promise.all([
+        api<Array<Record<string, unknown>>>(opts, '/api/v1/catalog/facilities'),
+        mapStockRows(await api<Array<Record<string, unknown>>>(opts, '/api/v1/stock'), query),
+      ]);
+      const warehouseIds = new Set(
+        facs.filter((f) => String(f.type) === 'WAREHOUSE').map((f) => String(f.id)),
+      );
+      const storeIds = new Set(
+        facs.filter((f) => String(f.type) === 'RETAIL_STORE').map((f) => String(f.id)),
+      );
+      const warehouseId = [...warehouseIds][0] ?? null;
+      const storeId = [...storeIds][0] ?? null;
+
+      const byLot = new Map<
+        string,
+        {
+          lotId: string;
+          productId: string;
+          productName: string;
+          sku: string;
+          lotBarcode: string;
+          batchNumber: string;
+          mrp: number;
+          costPrice: number;
+          warehouseQty: number;
+          storeQty: number;
+          productKind?: 'STANDARD' | 'BULK' | 'PACK';
+        }
+      >();
+
+      for (const row of stock) {
+        let agg = byLot.get(row.lotId);
+        if (!agg) {
+          agg = {
+            lotId: row.lotId,
+            productId: row.productId,
+            productName: row.productName,
+            sku: row.sku,
+            lotBarcode: row.lotBarcode,
+            batchNumber: row.batchNumber,
+            mrp: row.mrp,
+            costPrice: row.costPrice,
+            warehouseQty: 0,
+            storeQty: 0,
+            productKind: row.productKind,
+          };
+          byLot.set(row.lotId, agg);
+        }
+        if (warehouseIds.has(row.facilityId)) {
+          agg.warehouseQty += row.quantityOnHand;
+        } else if (storeIds.has(row.facilityId)) {
+          agg.storeQty += row.quantityOnHand;
+        } else {
+          // Unknown facility type: count toward store (sellable) if only one facility exists
+          if (storeIds.size === 0) agg.storeQty += row.quantityOnHand;
+        }
+      }
+
+      return [...byLot.values()]
+        .map((r) => ({
+          ...r,
+          totalQty: r.warehouseQty + r.storeQty,
+          warehouseFacilityId: warehouseId,
+          storeFacilityId: storeId,
+        }))
+        .filter((r) => r.totalQty > 0)
+        .sort((a, b) => a.productName.localeCompare(b.productName));
+    },
+
+    async listPackingOrders(atFacilityId?: string) {
       const rows = await api<Array<Record<string, unknown>>>(
         opts,
-        `/api/v1/stock?facilityId=${facilityId}`,
+        atFacilityId
+          ? `/api/v1/stock/packing?facilityId=${encodeURIComponent(atFacilityId)}`
+          : '/api/v1/stock/packing',
       );
-      const mapped = rows.map((r) => ({
-        lotId: String(r.lotId),
-        productId: String(r.productId),
-        productName: String(r.productName),
-        sku: String(r.sku ?? ''),
-        batchNumber: String(r.batchNumber ?? ''),
-        mrp: Number(r.mrp ?? 0),
-        saleRate: Number(r.saleRate ?? r.mrp ?? 0),
-        costPrice: Number(r.costPrice ?? 0),
-        quantityOnHand: Number(r.quantityOnHand ?? 0),
-        lotBarcode: String(r.lotBarcode ?? ''),
+      return rows.map((r) => ({
+        id: String(r.id),
         facilityId: String(r.facilityId),
-        expiryDate: String(r.expiryDate ?? ''),
-        aisleShelfLocation: (r.aisleShelfLocation as string | null) ?? null,
-        lastSoldAt: r.lastSoldAt ? String(r.lastSoldAt) : null,
+        bulkProductId: String(r.bulkProductId),
+        status: String(r.status ?? ''),
+        totalBulkConsumed: Number(r.totalBulkConsumed ?? 0),
+        remark: (r.remark as string | null) ?? null,
+        createdAt: String(r.createdAt ?? ''),
+        lines: ((r.lines as Array<Record<string, unknown>>) ?? []).map((line) => ({
+          id: String(line.id),
+          direction: String(line.direction) as 'IN' | 'OUT',
+          productId: String(line.productId),
+          lotId: String(line.lotId),
+          quantity: Number(line.quantity ?? 0),
+          unitCost: Number(line.unitCost ?? 0),
+        })),
       }));
-      if (!query) return mapped;
-      const q = query.toLowerCase();
-      return mapped.filter(
-        (r) =>
-          r.productName.toLowerCase().includes(q) ||
-          r.lotBarcode.toLowerCase().includes(q) ||
-          r.sku.toLowerCase().includes(q) ||
-          (r.aisleShelfLocation ?? '').toLowerCase().includes(q),
-      );
+    },
+
+    async createPacking(input) {
+      const row = await api<Record<string, unknown>>(opts, '/api/v1/stock/packing', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      return {
+        id: String(row.id),
+        facilityId: String(row.facilityId),
+        bulkProductId: String(row.bulkProductId),
+        status: String(row.status ?? ''),
+        totalBulkConsumed: Number(row.totalBulkConsumed ?? 0),
+        remark: (row.remark as string | null) ?? null,
+        createdAt: String(row.createdAt ?? ''),
+        lines: ((row.lines as Array<Record<string, unknown>>) ?? []).map((line) => ({
+          id: String(line.id),
+          direction: String(line.direction) as 'IN' | 'OUT',
+          productId: String(line.productId),
+          lotId: String(line.lotId),
+          quantity: Number(line.quantity ?? 0),
+          unitCost: Number(line.unitCost ?? 0),
+        })),
+      };
+    },
+
+    async listTransfers() {
+      const rows = await api<Array<Record<string, unknown>>>(opts, '/api/v1/stock/transfers');
+      return rows.map((r) => ({
+        id: String(r.id),
+        fromFacilityId: String(r.fromFacilityId),
+        toFacilityId: String(r.toFacilityId),
+        productId: String(r.productId),
+        lotId: (r.lotId as string | null) ?? null,
+        quantity: Number(r.quantity ?? 0),
+        status: String(r.status ?? ''),
+        transportDetail: (r.transportDetail as string | null) ?? null,
+        remark: (r.remark as string | null) ?? null,
+        createdAt: String(r.createdAt ?? ''),
+      }));
+    },
+
+    async createTransfer(input) {
+      const row = await api<Record<string, unknown>>(opts, '/api/v1/stock/transfers', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      return {
+        id: String(row.id),
+        fromFacilityId: String(row.fromFacilityId),
+        toFacilityId: String(row.toFacilityId),
+        productId: String(row.productId),
+        lotId: (row.lotId as string | null) ?? null,
+        quantity: Number(row.quantity ?? 0),
+        status: String(row.status ?? ''),
+        transportDetail: (row.transportDetail as string | null) ?? null,
+        remark: (row.remark as string | null) ?? null,
+        createdAt: String(row.createdAt ?? ''),
+      };
     },
 
     async dumpStock(input) {
@@ -544,13 +765,15 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
     },
 
     async createPurchase(input) {
+      const receiveFacilityId = input.facilityId?.trim() || facilityId;
+      const { facilityId: _ignored, ...rest } = input;
       const row = await api<Record<string, unknown>>(opts, '/api/v1/purchases', {
         method: 'POST',
-        body: JSON.stringify({ ...input, facilityId, status: 'COMPLETED' }),
+        body: JSON.stringify({ ...rest, facilityId: receiveFacilityId, status: 'COMPLETED' }),
       });
       return {
         id: String(row.id),
-        facilityId: String(row.facilityId ?? facilityId),
+        facilityId: String(row.facilityId ?? receiveFacilityId),
         supplierId: String(row.supplierId ?? input.supplierId),
         invoiceNumber: (row.invoiceNumber as string | null) ?? null,
         invoiceDate: String(row.invoiceDate ?? input.invoiceDate),

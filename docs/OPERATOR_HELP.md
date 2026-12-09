@@ -14,9 +14,12 @@ In-app guide: open **Help** in the left menu (POS or Admin). Search a feature, r
 | Sales history | Left → Sales | Find bills by date / search |
 | Customers | Left → Customers | Add/search parties; see dues |
 | Suppliers | Left → Suppliers | Vendors for purchase bills |
-| Purchases | Left → Purchases | Stock in from supplier |
-| Products | Left → Products | Catalog, SKU, barcode |
+| Purchases | Left → Purchases | Stock in; choose Receive into Warehouse or Store |
+| Packing | Left → Packing | Convert bulk KG → barcode packs |
+| Products | Left → Products | Catalog; Standard / Bulk / Pack + recipe |
 | View stock | Stock → View stock | Browse lots; fix one qty |
+| Locations | Stock → Locations | Warehouse vs store qty; put on shelf / return |
+| Transfer | Stock → Transfer | Move packs Warehouse → Store |
 | Physical count | Stock → Physical count | Full shelf stocktake |
 | Unused items | Left → Unused items | Hide non-selling products from billing |
 | Expiry | Left → Expiry | Near-expiry lots & actions |

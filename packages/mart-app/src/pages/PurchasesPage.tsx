@@ -2,7 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { humanizeThrownError } from '../apiErrors';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
-import type { MartProduct, MartPurchase, MartPurchaseItemInput, MartSupplier } from '../types';
+import type {
+  MartFacility,
+  MartProduct,
+  MartPurchase,
+  MartPurchaseItemInput,
+  MartSupplier,
+} from '../types';
 
 interface DraftLine extends MartPurchaseItemInput {
   key: string;
@@ -13,6 +19,8 @@ export function PurchasesPage(): JSX.Element {
   const [rows, setRows] = useState<MartPurchase[]>([]);
   const [suppliers, setSuppliers] = useState<MartSupplier[]>([]);
   const [products, setProducts] = useState<MartProduct[]>([]);
+  const [facilities, setFacilities] = useState<MartFacility[]>([]);
+  const [receiveFacilityId, setReceiveFacilityId] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [lines, setLines] = useState<DraftLine[]>([]);
@@ -57,15 +65,21 @@ export function PurchasesPage(): JSX.Element {
   const load = async (): Promise<void> => {
     setLoading(true);
     try {
-      const [purchases, supplierRows, productRows] = await Promise.all([
+      const [purchases, supplierRows, productRows, facilityRows] = await Promise.all([
         port.listPurchases(),
         port.listSuppliers(),
         port.listProducts(),
+        port.listFacilities?.() ?? Promise.resolve([]),
       ]);
       setRows(purchases);
       setSuppliers(supplierRows);
       setProducts(productRows);
+      setFacilities(facilityRows);
       if (!supplierId && supplierRows[0]) setSupplierId(supplierRows[0].id);
+      if (!receiveFacilityId && facilityRows.length > 0) {
+        const warehouse = facilityRows.find((f) => f.type === 'WAREHOUSE');
+        setReceiveFacilityId((warehouse ?? facilityRows[0]).id);
+      }
       const nextProductId = productId && productRows.some((p) => p.id === productId)
         ? productId
         : productRows[0]?.id ?? '';
@@ -77,6 +91,12 @@ export function PurchasesPage(): JSX.Element {
       setLoading(false);
     }
   };
+
+  const facilityNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of facilities) map.set(f.id, `${f.name} (${f.type})`);
+    return map;
+  }, [facilities]);
 
   useEffect(() => {
     void load().catch((err: unknown) => {
@@ -221,6 +241,7 @@ export function PurchasesPage(): JSX.Element {
         invoiceDate: new Date().toISOString().slice(0, 10),
         paidAmount: paid,
         paymentMode: paid > 0 ? paymentMode : undefined,
+        facilityId: receiveFacilityId || undefined,
         items: lines.map(({ key: _key, ...item }) => item),
       });
       setInvoiceNumber('');
@@ -245,6 +266,25 @@ export function PurchasesPage(): JSX.Element {
       {(!loading || suppliers.length > 0 || rows.length > 0) && (
       <>
       <div className="mart-form mart-form--wide">
+        <label className="mart-field">
+          <span className="mart-field__label">Receive into</span>
+          <select
+            className="mart-select"
+            value={receiveFacilityId}
+            onChange={(e) => setReceiveFacilityId(e.target.value)}
+            disabled={facilities.length === 0}
+          >
+            {facilities.length === 0 ? <option value="">Session facility</option> : null}
+            {facilities.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name} ({f.type === 'WAREHOUSE' ? 'Warehouse' : f.type === 'RETAIL_STORE' ? 'Store' : f.type})
+              </option>
+            ))}
+          </select>
+          <span className="mart-muted" style={{ fontSize: 12 }}>
+            Prefer Warehouse for back stock (soup, Diwali). Then use Stock → Locations to put qty on shelf.
+          </span>
+        </label>
         <label className="mart-field">
           <span className="mart-field__label">Supplier</span>
           <select className="mart-select" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
@@ -480,6 +520,7 @@ export function PurchasesPage(): JSX.Element {
           <thead>
             <tr>
               <th>Invoice</th>
+              <th>Received at</th>
               <th>Date</th>
               <th>Total</th>
               <th>Paid</th>
@@ -492,6 +533,7 @@ export function PurchasesPage(): JSX.Element {
             {rows.map((row) => (
               <tr key={row.id}>
                 <td>{row.invoiceNumber ?? row.id.slice(0, 8)}</td>
+                <td>{facilityNameById.get(row.facilityId) ?? row.facilityId.slice(0, 8)}</td>
                 <td>{row.invoiceDate}</td>
                 <td>₹{Number(row.grandTotal).toFixed(2)}</td>
                 <td>₹{Number(row.paidAmount ?? 0).toFixed(2)}</td>

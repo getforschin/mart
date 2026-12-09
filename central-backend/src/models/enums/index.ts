@@ -20,6 +20,23 @@ export enum FacilityType {
   RETAIL_STORE = 'RETAIL_STORE',
 }
 
+/** Catalog role for bulk→pack conversion. STANDARD = normal buy/sell SKU. */
+export enum ProductKind {
+  STANDARD = 'STANDARD',
+  BULK = 'BULK',
+  PACK = 'PACK',
+}
+
+export enum PackingOrderStatus {
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum PackingLineDirection {
+  IN = 'IN',
+  OUT = 'OUT',
+}
+
 export enum PaymentChannel {
   CASH = 'CASH',
   CARD = 'CARD',

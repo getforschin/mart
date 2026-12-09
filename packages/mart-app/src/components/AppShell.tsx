@@ -9,6 +9,7 @@ import { SuppliersPage } from '../pages/SuppliersPage';
 import { PurchasesPage } from '../pages/PurchasesPage';
 import { ExpensesPage } from '../pages/ExpensesPage';
 import { StockPage } from '../pages/StockPage';
+import { PackingPage } from '../pages/PackingPage';
 import { ProductsPage } from '../pages/ProductsPage';
 import { SalesPage } from '../pages/SalesPage';
 import { ReportsPage } from '../pages/ReportsPage';
@@ -26,6 +27,7 @@ const NAV_ORDER: MartModule[] = [
   'purchases',
   'expenses',
   'stock',
+  'packing',
   'products',
   'deadStock',
   'sales',
@@ -93,6 +95,8 @@ export function AppShell({
         return <ExpensesPage />;
       case 'stock':
         return <StockPage />;
+      case 'packing':
+        return <PackingPage />;
       case 'products':
         return <ProductsPage />;
       case 'deadStock':

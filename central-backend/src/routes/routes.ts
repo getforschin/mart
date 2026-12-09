@@ -589,6 +589,50 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PackingOrderStatus": {
+        "dataType": "refEnum",
+        "enums": ["COMPLETED","CANCELLED"],
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PackingLineDirection": {
+        "dataType": "refEnum",
+        "enums": ["IN","OUT"],
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PackingOrder": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "tenantId": {"dataType":"string","required":true},
+            "facilityId": {"dataType":"string","required":true},
+            "bulkProductId": {"dataType":"string","required":true},
+            "status": {"ref":"PackingOrderStatus","required":true},
+            "totalBulkConsumed": {"dataType":"double","required":true},
+            "remark": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "createdBy": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "createdAt": {"dataType":"datetime","required":true},
+            "updatedAt": {"dataType":"datetime","required":true},
+            "lines": {"dataType":"array","array":{"dataType":"refObject","ref":"PackingOrderLine"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PackingOrderLine": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "packingOrderId": {"dataType":"string","required":true},
+            "direction": {"ref":"PackingLineDirection","required":true},
+            "productId": {"dataType":"string","required":true},
+            "lotId": {"dataType":"string","required":true},
+            "quantity": {"dataType":"double","required":true},
+            "unitCost": {"dataType":"double","required":true},
+            "createdAt": {"dataType":"datetime","required":true},
+            "packingOrder": {"ref":"PackingOrder","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "SchemeType": {
         "dataType": "refEnum",
         "enums": ["FREE_ITEM","DISCOUNT_ITEM","BILL_DISCOUNT","PERCENT_OFF"],
@@ -802,6 +846,11 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ProductKind": {
+        "dataType": "refEnum",
+        "enums": ["STANDARD","BULK","PACK"],
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ProductLot": {
         "dataType": "refObject",
         "properties": {
@@ -831,6 +880,10 @@ const models: TsoaRoute.Models = {
             "sku": {"dataType":"string","required":true},
             "baseBarcode": {"dataType":"string","required":true},
             "name": {"dataType":"string","required":true},
+            "productKind": {"ref":"ProductKind","required":true},
+            "packInputProductId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "packInputQtyPerOutput": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}],"required":true},
+            "packWastagePercent": {"dataType":"double","required":true},
             "company": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "size": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "color": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
@@ -1377,6 +1430,10 @@ const models: TsoaRoute.Models = {
             "imageUrl": {"dataType":"string"},
             "showOnEcommerce": {"dataType":"boolean"},
             "isActive": {"dataType":"boolean"},
+            "productKind": {"ref":"ProductKind"},
+            "packInputProductId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "packInputQtyPerOutput": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
+            "packWastagePercent": {"dataType":"double"},
         },
         "additionalProperties": false,
     },
@@ -2321,6 +2378,70 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'createTransfer',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 201,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsStockController_listPacking: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                facilityId: {"in":"query","name":"facilityId","dataType":"string"},
+        };
+        app.get('/api/v1/stock/packing',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(StockController)),
+            ...(fetchMiddlewares<RequestHandler>(StockController.prototype.listPacking)),
+
+            async function StockController_listPacking(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsStockController_listPacking, request, response });
+
+                const controller = new StockController();
+
+              await templateService.apiHandler({
+                methodName: 'listPacking',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsStockController_createPacking: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"createdBy":{"dataType":"string"},"remark":{"dataType":"string"},"outputs":{"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"saleRate":{"dataType":"double"},"mrp":{"dataType":"double"},"quantity":{"dataType":"double","required":true},"productId":{"dataType":"string","required":true}}},"required":true},"bulkLotId":{"dataType":"string"},"bulkProductId":{"dataType":"string","required":true},"facilityId":{"dataType":"string","required":true}}},
+        };
+        app.post('/api/v1/stock/packing',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(StockController)),
+            ...(fetchMiddlewares<RequestHandler>(StockController.prototype.createPacking)),
+
+            async function StockController_createPacking(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsStockController_createPacking, request, response });
+
+                const controller = new StockController();
+
+              await templateService.apiHandler({
+                methodName: 'createPacking',
                 controller,
                 response,
                 next,

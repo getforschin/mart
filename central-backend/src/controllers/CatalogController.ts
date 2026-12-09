@@ -4,7 +4,7 @@ import {
   type BarcodeLookupResult,
 } from '../core/services/barcode-lookup.service';
 import { erpService } from '../core/services/erp.service';
-import { Product, UserRole } from '../models';
+import { Product, ProductKind, UserRole } from '../models';
 
 interface ProductBody {
   id?: string;
@@ -27,6 +27,10 @@ interface ProductBody {
   imageUrl?: string;
   showOnEcommerce?: boolean;
   isActive?: boolean;
+  productKind?: ProductKind;
+  packInputProductId?: string | null;
+  packInputQtyPerOutput?: number | null;
+  packWastagePercent?: number;
 }
 
 interface OperatorBody {

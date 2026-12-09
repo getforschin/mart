@@ -6,6 +6,7 @@ export type MartModule =
   | 'purchases'
   | 'expenses'
   | 'stock'
+  | 'packing'
   | 'products'
   | 'deadStock'
   | 'sales'
@@ -14,6 +15,47 @@ export type MartModule =
   | 'whatsapp'
   | 'printers'
   | 'help';
+
+export type MartProductKind = 'STANDARD' | 'BULK' | 'PACK';
+
+export interface MartFacility {
+  id: string;
+  name: string;
+  type: 'WAREHOUSE' | 'RETAIL_STORE' | string;
+}
+
+export interface MartPackingOrderLine {
+  id: string;
+  direction: 'IN' | 'OUT';
+  productId: string;
+  lotId: string;
+  quantity: number;
+  unitCost: number;
+}
+
+export interface MartPackingOrder {
+  id: string;
+  facilityId: string;
+  bulkProductId: string;
+  status: string;
+  totalBulkConsumed: number;
+  remark: string | null;
+  createdAt: string;
+  lines: MartPackingOrderLine[];
+}
+
+export interface MartStockTransfer {
+  id: string;
+  fromFacilityId: string;
+  toFacilityId: string;
+  productId: string;
+  lotId: string | null;
+  quantity: number;
+  status: string;
+  transportDetail: string | null;
+  remark: string | null;
+  createdAt: string;
+}
 
 export type DeadStockLabel = 'DISCARD_CANDIDATE' | 'DEAD_WITH_STOCK' | 'DISCARDED' | 'ACTIVE';
 
@@ -128,6 +170,7 @@ export interface MartProduct {
   category: string | null;
   subCategory?: string | null;
   size?: string | null;
+  unit?: string | null;
   hsnCode: string | null;
   gstPercent?: number;
   /** Current catalog MRP (latest purchase) — prefills Purchases. */
@@ -136,6 +179,10 @@ export interface MartProduct {
   saleRate?: number;
   /** Last purchase / cost rate. */
   purchaseRate?: number;
+  productKind?: MartProductKind;
+  packInputProductId?: string | null;
+  packInputQtyPerOutput?: number | null;
+  packWastagePercent?: number;
   /** Shelf / aisle location(s) where this product is kept. */
   aisleShelfLocation?: string | null;
   /** Last completed sale invoice date (ISO). Null = never billed. */
@@ -156,6 +203,8 @@ export interface MartStockRow {
   facilityId: string;
   expiryDate: string;
   aisleShelfLocation: string | null;
+  productKind?: MartProductKind;
+  unit?: string | null;
   /** Last completed sale invoice date for this product (ISO). Null = never billed. */
   lastSoldAt: string | null;
 }
@@ -414,7 +463,27 @@ export interface CreatePurchaseInput {
   remark?: string;
   paidAmount?: number;
   paymentMode?: string;
+  /** Receive stock into this facility (Warehouse or Store). Defaults to session facility. */
+  facilityId?: string;
   items: MartPurchaseItemInput[];
+}
+
+/** Lot stock split across warehouse vs retail store. */
+export interface MartLocationStockRow {
+  lotId: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  lotBarcode: string;
+  batchNumber: string;
+  mrp: number;
+  costPrice: number;
+  warehouseQty: number;
+  storeQty: number;
+  totalQty: number;
+  warehouseFacilityId: string | null;
+  storeFacilityId: string | null;
+  productKind?: MartProductKind;
 }
 
 export interface StockDumpInput {
@@ -522,6 +591,7 @@ export const MODULE_LABELS: Record<MartModule, string> = {
   purchases: 'Purchases',
   expenses: 'Expenses',
   stock: 'Stock',
+  packing: 'Packing',
   products: 'Products',
   deadStock: 'Unused items',
   sales: 'Sales',

@@ -1,10 +1,17 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
-import type { MartStockRow, MartStocktakeSession } from '../types';
+import type {
+  MartFacility,
+  MartLocationStockRow,
+  MartStockRow,
+  MartStockTransfer,
+  MartStocktakeSession,
+} from '../types';
 
-type Mode = 'browse' | 'count';
+type Mode = 'browse' | 'count' | 'transfer' | 'locations';
 type CountFilter = 'all' | 'pending' | 'mismatch';
+type LocationAction = 'put' | 'return';
 
 function formatWhen(value: string): string {
   const d = new Date(value);
@@ -41,6 +48,8 @@ function statusClass(status: string): string {
 export function StockPage(): JSX.Element {
   const port = useDataPort();
   const canCount = Boolean(port.startStocktake);
+  const canTransfer = Boolean(port.createTransfer && port.listFacilities);
+  const canLocations = Boolean(port.listLocationStock && port.createTransfer);
 
   const [mode, setMode] = useState<Mode>('browse');
   const [rows, setRows] = useState<MartStockRow[]>([]);
@@ -56,6 +65,23 @@ export function StockPage(): JSX.Element {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
+  const [facilities, setFacilities] = useState<MartFacility[]>([]);
+  const [transfers, setTransfers] = useState<MartStockTransfer[]>([]);
+  const [fromFacilityId, setFromFacilityId] = useState('');
+  const [toFacilityId, setToFacilityId] = useState('');
+  const [transferStock, setTransferStock] = useState<MartStockRow[]>([]);
+  const [transferLotId, setTransferLotId] = useState('');
+  const [transferQty, setTransferQty] = useState('1');
+  const [transferRemark, setTransferRemark] = useState('');
+
+  const [locationRows, setLocationRows] = useState<MartLocationStockRow[]>([]);
+  const [locationQuery, setLocationQuery] = useState('');
+  const [locationAction, setLocationAction] = useState<{
+    row: MartLocationStockRow;
+    action: LocationAction;
+  } | null>(null);
+  const [locationQty, setLocationQty] = useState('1');
+
   const load = async (search = query): Promise<void> => {
     setLoading(true);
     setError(null);
@@ -64,8 +90,24 @@ export function StockPage(): JSX.Element {
       if (port.listStocktakes) {
         setSessions(await port.listStocktakes());
       }
+      if (port.listLocationStock) {
+        setLocationRows(await port.listLocationStock(locationQuery || undefined));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load stock');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadLocations = async (search = locationQuery): Promise<void> => {
+    if (!port.listLocationStock) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setLocationRows(await port.listLocationStock(search || undefined));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load locations');
     } finally {
       setLoading(false);
     }
@@ -77,7 +119,150 @@ export function StockPage(): JSX.Element {
 
   useEffect(() => {
     if (!canCount && mode === 'count') setMode('browse');
-  }, [canCount, mode]);
+    if (!canTransfer && mode === 'transfer') setMode('browse');
+    if (!canLocations && mode === 'locations') setMode('browse');
+  }, [canCount, canTransfer, canLocations, mode]);
+
+  useEffect(() => {
+    if ((!canTransfer && !canLocations) || !port.listFacilities) return;
+    void (async () => {
+      try {
+        const facs = await port.listFacilities!();
+        setFacilities(facs);
+        const warehouse = facs.find((f) => f.type === 'WAREHOUSE');
+        const store = facs.find((f) => f.type === 'RETAIL_STORE');
+        if (warehouse && !fromFacilityId) setFromFacilityId(warehouse.id);
+        if (store && !toFacilityId) setToFacilityId(store.id);
+        if (port.listTransfers) setTransfers(await port.listTransfers());
+      } catch {
+        /* transfer UI optional */
+      }
+    })();
+  }, [canTransfer, canLocations, port]);
+
+  useEffect(() => {
+    if (mode !== 'transfer' || !fromFacilityId || !port.listStockAtFacility) return;
+    void (async () => {
+      try {
+        const stock = await port.listStockAtFacility!(fromFacilityId);
+        setTransferStock(stock.filter((s) => s.quantityOnHand > 0));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load source stock');
+      }
+    })();
+  }, [mode, fromFacilityId, port]);
+
+  const transferLot = useMemo(
+    () => transferStock.find((s) => s.lotId === transferLotId) ?? null,
+    [transferStock, transferLotId],
+  );
+
+  const submitTransfer = async (): Promise<void> => {
+    if (!port.createTransfer || !transferLot) return;
+    const quantity = Number(transferQty);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setError('Enter a transfer quantity greater than 0');
+      return;
+    }
+    if (!fromFacilityId || !toFacilityId || fromFacilityId === toFacilityId) {
+      setError('Choose different from/to facilities');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await port.createTransfer({
+        fromFacilityId,
+        toFacilityId,
+        productId: transferLot.productId,
+        lotId: transferLot.lotId,
+        quantity,
+        remark: transferRemark.trim() || undefined,
+      });
+      setInfo(`Transferred ${quantity} of ${transferLot.productName} to store.`);
+      setTransferLotId('');
+      setTransferQty('1');
+      setTransferRemark('');
+      if (port.listTransfers) setTransfers(await port.listTransfers());
+      const stock = await port.listStockAtFacility?.(fromFacilityId);
+      if (stock) setTransferStock(stock.filter((s) => s.quantityOnHand > 0));
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Transfer failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openLocationAction = (row: MartLocationStockRow, action: LocationAction): void => {
+    const max = action === 'put' ? row.warehouseQty : row.storeQty;
+    if (max <= 0) {
+      setError(
+        action === 'put'
+          ? 'No warehouse qty to put on shelf'
+          : 'No store qty to return to warehouse',
+      );
+      return;
+    }
+    setLocationAction({ row, action });
+    setLocationQty(String(Math.min(max, max >= 20 ? 20 : max)));
+    setError(null);
+    setInfo(null);
+  };
+
+  const submitLocationAction = async (): Promise<void> => {
+    if (!port.createTransfer || !locationAction) return;
+    const { row, action } = locationAction;
+    const quantity = Number(locationQty);
+    const max = action === 'put' ? row.warehouseQty : row.storeQty;
+    const fromId =
+      action === 'put' ? row.warehouseFacilityId : row.storeFacilityId;
+    const toId = action === 'put' ? row.storeFacilityId : row.warehouseFacilityId;
+    if (!fromId || !toId) {
+      setError('Warehouse and store facilities are required');
+      return;
+    }
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > max) {
+      setError(`Enter a quantity between 1 and ${max}`);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await port.createTransfer({
+        fromFacilityId: fromId,
+        toFacilityId: toId,
+        productId: row.productId,
+        lotId: row.lotId,
+        quantity,
+        remark: action === 'put' ? 'Put on shelf' : 'Return to warehouse',
+      });
+      setInfo(
+        action === 'put'
+          ? `Put ${quantity} of ${row.productName} on store shelf (WH ${row.warehouseQty - quantity} · Store ${row.storeQty + quantity}).`
+          : `Returned ${quantity} of ${row.productName} to warehouse (WH ${row.warehouseQty + quantity} · Store ${row.storeQty - quantity}).`,
+      );
+      setLocationAction(null);
+      if (port.listTransfers) setTransfers(await port.listTransfers());
+      await loadLocations();
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Location move failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const filteredLocationRows = useMemo(() => {
+    if (!locationQuery.trim()) return locationRows;
+    const q = locationQuery.toLowerCase();
+    return locationRows.filter(
+      (r) =>
+        r.productName.toLowerCase().includes(q) ||
+        r.sku.toLowerCase().includes(q) ||
+        r.lotBarcode.toLowerCase().includes(q),
+    );
+  }, [locationRows, locationQuery]);
 
   const openCounts = useMemo(
     () => sessions.filter((s) => s.status === 'IN_PROGRESS'),
@@ -276,12 +461,21 @@ export function StockPage(): JSX.Element {
     <div className="mart-page stock-page mart-page--fill">
       <div className="mart-page-head stock-head">
         <h2>Stock</h2>
-        {mode === 'browse' ? (
-          <form className="stock-search" onSubmit={onSearch}>
+        {mode === 'browse' || mode === 'locations' ? (
+          <form
+            className="stock-search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (mode === 'locations') void loadLocations(locationQuery);
+              else void onSearch(e);
+            }}
+          >
             <input
               className="mart-input"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              value={mode === 'locations' ? locationQuery : query}
+              onChange={(e) =>
+                mode === 'locations' ? setLocationQuery(e.target.value) : setQuery(e.target.value)
+              }
               placeholder="Search product, barcode, lot"
               aria-label="Search stock"
             />
@@ -301,12 +495,31 @@ export function StockPage(): JSX.Element {
           onClick={() => {
             setMode('browse');
             setInfo(null);
+            setLocationAction(null);
           }}
         >
           <span>View stock</span>
           <strong>{rows.length}</strong>
           <em>Browse lots · fix one item</em>
         </button>
+        {canLocations ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'locations'}
+            className={`stock-mode ${mode === 'locations' ? 'is-active' : ''}`}
+            onClick={() => {
+              setMode('locations');
+              setSelected(null);
+              setInfo(null);
+              void loadLocations();
+            }}
+          >
+            <span>Locations</span>
+            <strong>{locationRows.length}</strong>
+            <em>Warehouse vs store · put on shelf</em>
+          </button>
+        ) : null}
         {canCount ? (
           <button
             type="button"
@@ -317,6 +530,7 @@ export function StockPage(): JSX.Element {
               setMode('count');
               setSelected(null);
               setInfo(null);
+              setLocationAction(null);
             }}
           >
             <span>Physical count</span>
@@ -324,12 +538,270 @@ export function StockPage(): JSX.Element {
             <em>Count shelves · update many items</em>
           </button>
         ) : null}
+        {canTransfer ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'transfer'}
+            className={`stock-mode ${mode === 'transfer' ? 'is-active' : ''}`}
+            onClick={() => {
+              setMode('transfer');
+              setSelected(null);
+              setInfo(null);
+              setLocationAction(null);
+            }}
+          >
+            <span>Transfer</span>
+            <strong>{transfers.length}</strong>
+            <em>Warehouse → store packs</em>
+          </button>
+        ) : null}
       </div>
 
       {error ? <p className="mart-error">{error}</p> : null}
       {info ? <p className="stock-info">{info}</p> : null}
 
-      {mode === 'browse' ? (
+      {mode === 'locations' ? (
+        <div>
+          <p className="stock-hint stock-hint--block">
+            Same product/barcode can sit in <strong>Warehouse</strong> (back stock) and{' '}
+            <strong>Store</strong> (shelf / POS). Example: buy 100 soup into warehouse, put 20 on
+            shelf. After Diwali, return leftover lights/candles to warehouse.
+          </p>
+
+          {locationAction ? (
+            <div className="stock-adjust" role="region" aria-label="Move between locations">
+              <div className="stock-adjust__copy">
+                <strong>
+                  {locationAction.action === 'put' ? 'Put on shelf' : 'Return to warehouse'} —{' '}
+                  {locationAction.row.productName}
+                </strong>
+                <span className="mart-muted">
+                  WH {locationAction.row.warehouseQty} · Store {locationAction.row.storeQty} · Lot{' '}
+                  {locationAction.row.lotBarcode || locationAction.row.batchNumber}
+                </span>
+              </div>
+              <label className="stock-adjust__qty">
+                Quantity
+                <input
+                  className="mart-input"
+                  value={locationQty}
+                  onChange={(e) => setLocationQty(e.target.value)}
+                  inputMode="numeric"
+                  type="number"
+                  min={1}
+                  max={
+                    locationAction.action === 'put'
+                      ? locationAction.row.warehouseQty
+                      : locationAction.row.storeQty
+                  }
+                />
+              </label>
+              <div className="stock-adjust__actions">
+                <button
+                  type="button"
+                  className="mart-btn"
+                  disabled={busy}
+                  onClick={() => void submitLocationAction()}
+                >
+                  {busy
+                    ? 'Moving…'
+                    : locationAction.action === 'put'
+                      ? 'Confirm put on shelf'
+                      : 'Confirm return to warehouse'}
+                </button>
+                <button
+                  type="button"
+                  className="mart-btn mart-btn--ghost"
+                  onClick={() => setLocationAction(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {loading && locationRows.length === 0 ? (
+            <MartLoader label="Loading locations…" />
+          ) : (
+            <div className="mart-table-wrap stock-table-wrap">
+              <table className="mart-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Lot</th>
+                    <th>Warehouse</th>
+                    <th>Store</th>
+                    <th>Total</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredLocationRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="mart-muted">
+                        No stock across warehouse/store. Receive purchases into Warehouse first.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredLocationRows.map((row) => (
+                      <tr key={row.lotId}>
+                        <td>
+                          <div className="stock-name">
+                            {row.productName}
+                            {row.sku ? <span>{row.sku}</span> : null}
+                          </div>
+                        </td>
+                        <td>{row.lotBarcode || row.batchNumber || '—'}</td>
+                        <td>{row.warehouseQty}</td>
+                        <td>{row.storeQty}</td>
+                        <td>
+                          <strong>{row.totalQty}</strong>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="mart-btn mart-btn--sm"
+                              disabled={row.warehouseQty <= 0 || busy}
+                              onClick={() => openLocationAction(row, 'put')}
+                            >
+                              Put on shelf
+                            </button>
+                            <button
+                              type="button"
+                              className="mart-btn mart-btn--ghost mart-btn--sm"
+                              disabled={row.storeQty <= 0 || busy}
+                              onClick={() => openLocationAction(row, 'return')}
+                            >
+                              Return to WH
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : mode === 'transfer' ? (
+        <div style={{ display: 'grid', gap: 12, maxWidth: 720 }}>
+          <p className="stock-hint stock-hint--block">
+            Move packed lots from warehouse to retail store. Same barcode/lot — stock location changes.
+          </p>
+          <label>
+            From facility
+            <select
+              className="mart-input"
+              value={fromFacilityId}
+              onChange={(e) => {
+                setFromFacilityId(e.target.value);
+                setTransferLotId('');
+              }}
+            >
+              <option value="">Select…</option>
+              {facilities.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name} ({f.type})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            To facility
+            <select
+              className="mart-input"
+              value={toFacilityId}
+              onChange={(e) => setToFacilityId(e.target.value)}
+            >
+              <option value="">Select…</option>
+              {facilities.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name} ({f.type})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Lot to transfer
+            <select
+              className="mart-input"
+              value={transferLotId}
+              onChange={(e) => {
+                setTransferLotId(e.target.value);
+                const lot = transferStock.find((s) => s.lotId === e.target.value);
+                if (lot) setTransferQty(String(Math.min(lot.quantityOnHand, Number(transferQty) || 1)));
+              }}
+            >
+              <option value="">Select lot…</option>
+              {transferStock.map((s) => (
+                <option key={s.lotId} value={s.lotId}>
+                  {s.productName} · {s.lotBarcode} · qty {s.quantityOnHand}
+                  {s.productKind ? ` · ${s.productKind}` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Quantity
+            <input
+              className="mart-input"
+              type="number"
+              min={0}
+              step="any"
+              value={transferQty}
+              onChange={(e) => setTransferQty(e.target.value)}
+            />
+          </label>
+          <label>
+            Remark
+            <input
+              className="mart-input"
+              value={transferRemark}
+              onChange={(e) => setTransferRemark(e.target.value)}
+              placeholder="Optional"
+            />
+          </label>
+          <button
+            type="button"
+            className="mart-btn"
+            disabled={busy || !transferLot}
+            onClick={() => void submitTransfer()}
+          >
+            {busy ? 'Transferring…' : 'Transfer stock'}
+          </button>
+
+          <h3>Recent transfers</h3>
+          {transfers.length === 0 ? (
+            <p className="mart-muted">No transfers yet.</p>
+          ) : (
+            <div className="mart-table-wrap">
+              <table className="mart-table">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Qty</th>
+                    <th>Status</th>
+                    <th>Remark</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {transfers.slice(0, 30).map((t) => (
+                    <tr key={t.id}>
+                      <td>{formatWhen(t.createdAt)}</td>
+                      <td>{t.quantity}</td>
+                      <td>{t.status}</td>
+                      <td>{t.remark ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : mode === 'browse' ? (
         <>
           {selected ? (
             <div className="stock-adjust" role="region" aria-label="Fix one item">

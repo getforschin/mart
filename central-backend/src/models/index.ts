@@ -14,6 +14,8 @@ export { Purchase } from './purchase.entity';
 export { PurchaseItem } from './purchase-item.entity';
 export { StockTransfer } from './stock-transfer.entity';
 export { StockMovement } from './stock-movement.entity';
+export { PackingOrder } from './packing-order.entity';
+export { PackingOrderLine } from './packing-order-line.entity';
 export { Scheme } from './scheme.entity';
 export { AccountHead } from './account-head.entity';
 export { AccountEntry } from './account-entry.entity';

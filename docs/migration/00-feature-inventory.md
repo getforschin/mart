@@ -28,7 +28,8 @@ Mark store-specific overrides in the "Notes" column during the kickoff meeting.
 | Dump / correction | Must | Ready — Stock page | |
 | Stocktake (physical count) | Nice | Ready | |
 | Batch / expiry | Nice | Synthetic `OPENING-{id}` + far expiry on import | Replace on real purchases |
-| Inter-facility transfer | Drop (phase 2) | API exists | Single facility go-live |
+| Inter-facility transfer | Nice | Ready — Stock → Transfer UI + packing flow | Warehouse → store for packs |
+| Bulk → pack conversion | Nice | Ready — Packing page + CONVERSION movements | See docs/WAREHOUSE_PACKING.md |
 | Dead / discard workflow | Nice | Ready | |
 
 ## Parties

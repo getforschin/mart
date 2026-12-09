@@ -21,6 +21,11 @@ import type {
   MartStocktakeSession,
   MartExpense,
   MartExpenseSchedule,
+  MartFacility,
+  MartLocationStockRow,
+  MartPackingOrder,
+  MartProductKind,
+  MartStockTransfer,
   MartWhatsAppBroadcast,
   MartWhatsAppMessage,
   MartWhatsAppSettings,
@@ -55,9 +60,17 @@ export interface DataPort {
     brand?: string;
     category?: string;
     hsnCode?: string;
+    unit?: string;
+    productKind?: MartProductKind;
+    packInputProductId?: string | null;
+    packInputQtyPerOutput?: number | null;
+    packWastagePercent?: number;
+    mrp?: number;
+    saleRate?: number;
   }): Promise<MartProduct>;
   /** Autofill product fields from Mart catalog or public barcode DB. */
   lookupBarcodeProduct?(barcode: string): Promise<MartBarcodeLookup>;
+  listFacilities?(): Promise<MartFacility[]>;
 
   listDeadStock?(idleDays?: number): Promise<MartDeadStockReport>;
   discardProduct?(productId: string, reason?: string): Promise<MartProduct & {
@@ -72,6 +85,12 @@ export interface DataPort {
   }>;
 
   listStock(query?: string): Promise<MartStockRow[]>;
+  /** List stock at a specific facility (packing / transfer). Falls back to session facility. */
+  listStockAtFacility?(facilityId: string, query?: string): Promise<MartStockRow[]>;
+  /** All facilities — used for warehouse vs store locations pivot. */
+  listStockAll?(query?: string): Promise<MartStockRow[]>;
+  /** Aggregated warehouse / store qty per lot. */
+  listLocationStock?(query?: string): Promise<MartLocationStockRow[]>;
   dumpStock(input: StockDumpInput): Promise<void>;
   correctStock(input: StockCorrectInput): Promise<void>;
   startStocktake?(remark?: string): Promise<MartStocktakeSession>;
@@ -85,6 +104,26 @@ export interface DataPort {
   }): Promise<MartStocktakeSession>;
   commitStocktake?(sessionId: string): Promise<MartStocktakeSession>;
   cancelStocktake?(sessionId: string): Promise<MartStocktakeSession>;
+
+  listPackingOrders?(facilityId?: string): Promise<MartPackingOrder[]>;
+  createPacking?(input: {
+    facilityId: string;
+    bulkProductId: string;
+    bulkLotId?: string;
+    outputs: Array<{ productId: string; quantity: number; mrp?: number; saleRate?: number }>;
+    remark?: string;
+  }): Promise<MartPackingOrder>;
+
+  listTransfers?(): Promise<MartStockTransfer[]>;
+  createTransfer?(input: {
+    fromFacilityId: string;
+    toFacilityId: string;
+    productId: string;
+    lotId: string;
+    quantity: number;
+    transportDetail?: string;
+    remark?: string;
+  }): Promise<MartStockTransfer>;
 
   listPurchases(): Promise<MartPurchase[]>;
   createPurchase(input: CreatePurchaseInput): Promise<MartPurchase>;

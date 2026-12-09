@@ -10,6 +10,7 @@ import {
   UpdateDateColumn,
   Unique,
 } from 'typeorm';
+import { ProductKind } from './enums';
 import { Tenant } from './tenant.entity';
 import { ProductLot } from './product-lot.entity';
 import { OrderItem } from './order-item.entity';
@@ -18,6 +19,7 @@ import { OrderItem } from './order-item.entity';
 @Unique('uq_products_tenant_sku', ['tenantId', 'sku'])
 @Index('idx_products_tenant_id', ['tenantId'])
 @Index('idx_products_base_barcode', ['baseBarcode'])
+@Index('idx_products_product_kind', ['productKind'])
 export class Product {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -33,6 +35,22 @@ export class Product {
 
   @Column({ type: 'varchar', length: 512 })
   name!: string;
+
+  /** STANDARD = normal SKU; BULK = warehouse raw; PACK = sellable pack with recipe. */
+  @Column({ type: 'enum', enum: ProductKind, default: ProductKind.STANDARD })
+  productKind!: ProductKind;
+
+  /** For PACK: bulk product consumed when packing this SKU. */
+  @Column({ type: 'uuid', nullable: true })
+  packInputProductId!: string | null;
+
+  /** For PACK: bulk qty (usually KG) consumed per 1 output pack. */
+  @Column({ type: 'decimal', precision: 12, scale: 4, nullable: true })
+  packInputQtyPerOutput!: number | null;
+
+  /** For PACK: extra bulk % lost during packing (default 0). */
+  @Column({ type: 'decimal', precision: 5, scale: 2, default: 0 })
+  packWastagePercent!: number;
 
   @Column({ type: 'varchar', length: 128, nullable: true })
   company!: string | null;

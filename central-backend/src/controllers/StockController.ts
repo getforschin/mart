@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Path, Post, Query, Route, Security, SuccessResponse, Tags } from 'tsoa';
 import { erpService } from '../core/services/erp.service';
-import { StockMovement, StockTransfer, StocktakeSession } from '../models';
+import { PackingOrder, StockMovement, StockTransfer, StocktakeSession } from '../models';
 
 @Route('api/v1/stock')
 @Tags('Stock')
@@ -119,5 +119,42 @@ export class StockController extends Controller {
   ): Promise<StockTransfer> {
     this.setStatus(201);
     return erpService.createTransfer(tenantId, body);
+  }
+
+  @Get('packing')
+  @Security('tenantHeader')
+  public async listPacking(
+    @Query() tenantId: string,
+    @Query() facilityId?: string,
+  ): Promise<PackingOrder[]> {
+    return erpService.listPackingOrders(tenantId, facilityId);
+  }
+
+  /**
+   * Convert bulk warehouse stock into pack SKUs (recipe-driven).
+   * Posts CONVERSION movements and leaves packs at the same facility for transfer to store.
+   */
+  @Post('packing')
+  @Security('tenantHeader')
+  @SuccessResponse(201, 'Created')
+  public async createPacking(
+    @Query() tenantId: string,
+    @Body()
+    body: {
+      facilityId: string;
+      bulkProductId: string;
+      bulkLotId?: string;
+      outputs: Array<{
+        productId: string;
+        quantity: number;
+        mrp?: number;
+        saleRate?: number;
+      }>;
+      remark?: string;
+      createdBy?: string;
+    },
+  ): Promise<PackingOrder> {
+    this.setStatus(201);
+    return erpService.createPackingConversion(tenantId, body);
   }
 }

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { humanizeThrownError } from '../apiErrors';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
-import type { MartProduct } from '../types';
+import type { MartProduct, MartProductKind } from '../types';
 
 function formatLastInvoice(value: string | null | undefined): string {
   if (!value) return 'Never billed';
@@ -19,10 +19,20 @@ export function ProductsPage(): JSX.Element {
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
   const [brand, setBrand] = useState('');
+  const [productKind, setProductKind] = useState<MartProductKind>('STANDARD');
+  const [unit, setUnit] = useState('PCS');
+  const [packInputProductId, setPackInputProductId] = useState('');
+  const [packInputQtyPerOutput, setPackInputQtyPerOutput] = useState('');
+  const [packWastagePercent, setPackWastagePercent] = useState('0');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [lookupHint, setLookupHint] = useState<string | null>(null);
+
+  const bulkOptions = useMemo(
+    () => rows.filter((r) => r.productKind === 'BULK' || r.productKind === 'STANDARD'),
+    [rows],
+  );
 
   const load = async (): Promise<void> => {
     setLoading(true);
@@ -70,6 +80,41 @@ export function ProductsPage(): JSX.Element {
     }
   }, [barcode, port]);
 
+  const resetForm = (): void => {
+    setName('');
+    setSku('');
+    setBarcode('');
+    setBrand('');
+    setProductKind('STANDARD');
+    setUnit('PCS');
+    setPackInputProductId('');
+    setPackInputQtyPerOutput('');
+    setPackWastagePercent('0');
+    setLookupHint(null);
+  };
+
+  const onSave = async (): Promise<void> => {
+    setError(null);
+    try {
+      await port.saveProduct({
+        name,
+        sku: sku || barcode || name.slice(0, 32),
+        baseBarcode: barcode || `INT-${Date.now().toString(36)}`,
+        brand: brand || undefined,
+        unit: productKind === 'BULK' ? unit || 'KG' : unit || 'PCS',
+        productKind,
+        packInputProductId: productKind === 'PACK' ? packInputProductId || null : null,
+        packInputQtyPerOutput:
+          productKind === 'PACK' ? Number(packInputQtyPerOutput) || null : null,
+        packWastagePercent: productKind === 'PACK' ? Number(packWastagePercent) || 0 : 0,
+      });
+      resetForm();
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Save failed');
+    }
+  };
+
   return (
     <div className="mart-page mart-page--fill">
       <div className="mart-page-head">
@@ -100,6 +145,28 @@ export function ProductsPage(): JSX.Element {
           value={brand}
           onChange={(e) => setBrand(e.target.value)}
         />
+        <select
+          className="mart-input"
+          value={productKind}
+          onChange={(e) => {
+            const kind = e.target.value as MartProductKind;
+            setProductKind(kind);
+            if (kind === 'BULK') setUnit('KG');
+            if (kind === 'PACK' || kind === 'STANDARD') setUnit('PCS');
+          }}
+          aria-label="Product kind"
+        >
+          <option value="STANDARD">Standard (buy/sell)</option>
+          <option value="BULK">Bulk (warehouse raw)</option>
+          <option value="PACK">Pack (sellable, from bulk)</option>
+        </select>
+        <input
+          className="mart-input"
+          placeholder="Unit"
+          value={unit}
+          onChange={(e) => setUnit(e.target.value)}
+          style={{ maxWidth: 88 }}
+        />
         <button
           type="button"
           className="mart-btn mart-btn--ghost mart-btn--sm"
@@ -108,28 +175,7 @@ export function ProductsPage(): JSX.Element {
         >
           {lookupBusy ? '…' : 'Lookup'}
         </button>
-        <button
-          type="button"
-          className="mart-btn mart-btn--sm"
-          onClick={() =>
-            void port
-              .saveProduct({
-                name,
-                sku: sku || barcode || name.slice(0, 32),
-                baseBarcode: barcode,
-                brand: brand || undefined,
-              })
-              .then(() => {
-                setName('');
-                setSku('');
-                setBarcode('');
-                setBrand('');
-                setLookupHint(null);
-                return load();
-              })
-              .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Save failed'))
-          }
-        >
+        <button type="button" className="mart-btn mart-btn--sm" onClick={() => void onSave()}>
           Save
         </button>
         <input className="mart-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" />
@@ -142,6 +188,40 @@ export function ProductsPage(): JSX.Element {
           {loading ? '…' : 'Search'}
         </button>
       </div>
+
+      {productKind === 'PACK' ? (
+        <div className="mart-page-head" style={{ marginTop: 0 }}>
+          <select
+            className="mart-input"
+            value={packInputProductId}
+            onChange={(e) => setPackInputProductId(e.target.value)}
+            aria-label="Bulk input product"
+          >
+            <option value="">Bulk input product…</option>
+            {bulkOptions.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {p.sku}
+              </option>
+            ))}
+          </select>
+          <input
+            className="mart-input"
+            placeholder="KG per pack (e.g. 0.5)"
+            value={packInputQtyPerOutput}
+            onChange={(e) => setPackInputQtyPerOutput(e.target.value)}
+            inputMode="decimal"
+          />
+          <input
+            className="mart-input"
+            placeholder="Wastage %"
+            value={packWastagePercent}
+            onChange={(e) => setPackWastagePercent(e.target.value)}
+            inputMode="decimal"
+            style={{ maxWidth: 100 }}
+          />
+        </div>
+      ) : null}
+
       {lookupHint ? <p className="mart-muted">{lookupHint}</p> : null}
       {error ? <p className="mart-error">{error}</p> : null}
       {loading && rows.length === 0 ? (
@@ -152,14 +232,14 @@ export function ProductsPage(): JSX.Element {
             <thead>
               <tr>
                 <th>Name</th>
+                <th>Kind</th>
                 <th>SKU</th>
                 <th>Barcode</th>
+                <th>Unit</th>
+                <th>Recipe</th>
                 <th>Category</th>
                 <th>Where seen</th>
                 <th>Last invoice</th>
-                <th>Size</th>
-                <th>HSN</th>
-                <th>GST%</th>
                 <th>Brand</th>
               </tr>
             </thead>
@@ -174,8 +254,15 @@ export function ProductsPage(): JSX.Element {
                 rows.map((row) => (
                   <tr key={row.id}>
                     <td>{row.name}</td>
+                    <td>{row.productKind ?? 'STANDARD'}</td>
                     <td>{row.sku}</td>
                     <td>{row.baseBarcode}</td>
+                    <td>{row.unit ?? '—'}</td>
+                    <td>
+                      {row.productKind === 'PACK'
+                        ? `${row.packInputQtyPerOutput ?? '?'} +${row.packWastagePercent ?? 0}% waste`
+                        : '—'}
+                    </td>
                     <td>
                       {row.category
                         ? `${row.category}${row.subCategory ? ` › ${row.subCategory}` : ''}`
@@ -185,9 +272,6 @@ export function ProductsPage(): JSX.Element {
                     <td className={!row.lastSoldAt ? 'mart-muted' : undefined}>
                       {formatLastInvoice(row.lastSoldAt)}
                     </td>
-                    <td>{row.size ?? '—'}</td>
-                    <td>{row.hsnCode ?? '—'}</td>
-                    <td>{row.gstPercent != null && row.gstPercent > 0 ? row.gstPercent : row.hsnCode ? '0' : '—'}</td>
                     <td>{row.brand ?? '—'}</td>
                   </tr>
                 ))

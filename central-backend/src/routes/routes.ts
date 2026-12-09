@@ -1278,6 +1278,34 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "BarcodeLookupSource": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["local"]},{"dataType":"enum","enums":["openfoodfacts"]},{"dataType":"enum","enums":["openproducts"]},{"dataType":"enum","enums":["openbeauty"]},{"dataType":"enum","enums":[null]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "BarcodeLookupResult": {
+        "dataType": "refObject",
+        "properties": {
+            "found": {"dataType":"boolean","required":true},
+            "source": {"ref":"BarcodeLookupSource","required":true},
+            "barcode": {"dataType":"string","required":true},
+            "productId": {"dataType":"string"},
+            "name": {"dataType":"string"},
+            "brand": {"dataType":"string"},
+            "category": {"dataType":"string"},
+            "sku": {"dataType":"string"},
+            "imageUrl": {"dataType":"string"},
+            "mrp": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
+            "saleRate": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
+            "purchaseRate": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
+            "hsnCode": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "gstPercent": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
+            "unit": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "message": {"dataType":"string"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ProductBody": {
         "dataType": "refObject",
         "properties": {
@@ -3042,6 +3070,38 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'listProducts',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_lookupBarcode: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                barcode: {"in":"path","name":"barcode","required":true,"dataType":"string"},
+        };
+        app.get('/api/v1/catalog/barcode-lookup/:barcode',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.lookupBarcode)),
+
+            async function CatalogController_lookupBarcode(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_lookupBarcode, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'lookupBarcode',
                 controller,
                 response,
                 next,

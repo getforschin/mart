@@ -4,6 +4,7 @@ import type {
   CreateSaleInput,
   EditSaleInput,
   ListSalesOptions,
+  MartBarcodeLookup,
   MartBarcodeResolution,
   MartCustomer,
   MartDashboard,
@@ -52,6 +53,8 @@ export interface DataPort {
     category?: string;
     hsnCode?: string;
   }): Promise<MartProduct>;
+  /** Autofill product fields from Mart catalog or public barcode DB. */
+  lookupBarcodeProduct?(barcode: string): Promise<MartBarcodeLookup>;
 
   listDeadStock?(idleDays?: number): Promise<MartDeadStockReport>;
   discardProduct?(productId: string, reason?: string): Promise<MartProduct & {

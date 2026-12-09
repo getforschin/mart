@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartProduct, MartPurchase, MartPurchaseItemInput, MartSupplier } from '../types';
@@ -28,6 +28,8 @@ export function PurchasesPage(): JSX.Element {
   const [paymentMode, setPaymentMode] = useState('CASH');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [lookupHint, setLookupHint] = useState<string | null>(null);
 
   const load = async (): Promise<void> => {
     setLoading(true);
@@ -53,6 +55,50 @@ export function PurchasesPage(): JSX.Element {
       setLoading(false);
     });
   }, [port]);
+
+  const lookupBarcode = useCallback(async (): Promise<void> => {
+    const code = newBarcode.trim();
+    if (!code || !port.lookupBarcodeProduct) {
+      setLookupHint(null);
+      return;
+    }
+    setLookupBusy(true);
+    setLookupHint(null);
+    setError(null);
+    try {
+      const result = await port.lookupBarcodeProduct(code);
+      if (!result.found) {
+        setLookupHint(result.message ?? 'No match — enter name and MRP manually.');
+        return;
+      }
+      if (result.name) setNewName(result.name);
+      if (result.sku) setNewSku(result.sku);
+      if (result.mrp != null && result.mrp > 0) {
+        setMrp(String(result.mrp));
+        if (!Number(saleRate) || saleRate === '0') setSaleRate(String(result.saleRate ?? result.mrp));
+      }
+      if (result.purchaseRate != null && result.purchaseRate > 0 && (!Number(rate) || rate === '0')) {
+        setRate(String(result.purchaseRate));
+      }
+      if (result.source === 'local' && result.productId) {
+        setMode('existing');
+        setProductId(result.productId);
+        setLookupHint(
+          result.message ??
+            'Already in your catalog — switched to Existing product. Adjust qty/rates and add line.',
+        );
+      } else {
+        setLookupHint(
+          result.message ??
+            `Filled from ${result.source ?? 'lookup'}. Confirm MRP / purchase rate before adding.`,
+        );
+      }
+    } catch (err) {
+      setLookupHint(err instanceof Error ? err.message : 'Barcode lookup failed');
+    } finally {
+      setLookupBusy(false);
+    }
+  }, [newBarcode, port, rate, saleRate]);
 
   const selectedSupplier = suppliers.find((s) => s.id === supplierId);
   const grandTotal = useMemo(
@@ -230,13 +276,37 @@ export function PurchasesPage(): JSX.Element {
               <span className="mart-field__label">Barcode</span>
               <input
                 className="mart-input"
-                placeholder="Optional"
+                placeholder="Scan / type then Lookup"
                 value={newBarcode}
-                onChange={(e) => setNewBarcode(e.target.value)}
+                onChange={(e) => {
+                  setNewBarcode(e.target.value);
+                  setLookupHint(null);
+                }}
+                onBlur={() => {
+                  if (newBarcode.trim().length >= 8) void lookupBarcode();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void lookupBarcode();
+                  }
+                }}
               />
             </label>
+            <div className="mart-field mart-field--action">
+              <span className="mart-field__label">&nbsp;</span>
+              <button
+                type="button"
+                className="mart-btn mart-btn--ghost"
+                disabled={lookupBusy || !newBarcode.trim() || !port.lookupBarcodeProduct}
+                onClick={() => void lookupBarcode()}
+              >
+                {lookupBusy ? <MartLoader variant="inline" label="Lookup…" /> : 'Lookup'}
+              </button>
+            </div>
           </>
         )}
+        {lookupHint ? <p className="mart-muted">{lookupHint}</p> : null}
         <label className="mart-field">
           <span className="mart-field__label">Qty</span>
           <input className="mart-input" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} />

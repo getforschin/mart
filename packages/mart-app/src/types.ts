@@ -421,6 +421,26 @@ export interface MartBarcodeResolution {
   fifoRecommendation: MartBarcodeLot | null;
 }
 
+/** Autofill draft from catalog or public barcode databases (Purchases / Products). */
+export interface MartBarcodeLookup {
+  found: boolean;
+  source: 'local' | 'openfoodfacts' | 'openproducts' | 'openbeauty' | null;
+  barcode: string;
+  productId?: string;
+  name?: string;
+  brand?: string;
+  category?: string;
+  sku?: string;
+  imageUrl?: string;
+  mrp?: number | null;
+  saleRate?: number | null;
+  purchaseRate?: number | null;
+  hsnCode?: string | null;
+  gstPercent?: number | null;
+  unit?: string | null;
+  message?: string;
+}
+
 export interface MartProductSearchHit {
   productId: string;
   productName: string;

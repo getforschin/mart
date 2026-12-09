@@ -651,6 +651,11 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       };
     },
 
+    async lookupBarcodeProduct(barcode) {
+      const encoded = encodeURIComponent(barcode.trim());
+      return api(opts, `/api/v1/catalog/barcode-lookup/${encoded}`);
+    },
+
     async resolveBarcode(barcode) {
       const encoded = encodeURIComponent(barcode.trim());
       const result = await api<Record<string, unknown>>(

@@ -221,6 +221,35 @@ def is_fishy_name(name: str) -> bool:
     return False
 
 
+def has_digit_in_name(name: str) -> bool:
+    return bool(re.search(r"\d", name or ""))
+
+
+def title_case_name(name: str) -> str:
+    """First character of each word capital (Aaditya Ji, Bd Bhatt Ji)."""
+
+    def fix_token(tok: str) -> str:
+        if not tok:
+            return tok
+        m = re.match(r"^([A-Za-z]+)(.*)$", tok)
+        if not m:
+            return tok[:1].upper() + tok[1:].lower() if tok else tok
+        body, rest = m.group(1), m.group(2)
+        return body[:1].upper() + body[1:].lower() + rest
+
+    parts: list[str] = []
+    for w in re.split(r"(\s+)", (name or "").strip()):
+        if not w or w.isspace():
+            parts.append(w)
+            continue
+        if "." in w and not w.startswith("."):
+            segs = w.split(".")
+            parts.append(".".join(fix_token(seg) if seg else "" for seg in segs))
+        else:
+            parts.append(fix_token(w))
+    return re.sub(r"\s+", " ", "".join(parts)).strip()
+
+
 def valid_gstin(raw: str | None) -> str:
     g = clip(raw, LIMITS["gstin"]).upper()
     if not g or g in {"0", "NA", "N/A", "-"}:
@@ -268,9 +297,14 @@ def build_customers(records: list[dict[str, str]]) -> tuple[list[dict], list[str
         if is_fishy_name(name):
             skips.append(f"cust#{idx}: fishy name {name!r}")
             continue
+        if has_digit_in_name(name):
+            skips.append(f"cust#{idx}: digit in name {name!r}")
+            continue
         if not is_valid_in_mobile(mobile):
             skips.append(f"cust#{idx}: bad/fishy mobile {mobile!r} ({name})")
             continue
+
+        name = title_case_name(name)
 
         # Prefer SNo as legacy id when present
         sno = (rec.get("SNo.") or rec.get("SNo") or "").strip() or mobile

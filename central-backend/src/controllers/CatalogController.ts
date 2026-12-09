@@ -1,4 +1,8 @@
 import { Body, Controller, Get, Path, Post, Query, Route, Security, SuccessResponse, Tags } from 'tsoa';
+import {
+  barcodeLookupService,
+  type BarcodeLookupResult,
+} from '../core/services/barcode-lookup.service';
 import { erpService } from '../core/services/erp.service';
 import { Product, UserRole } from '../models';
 
@@ -46,6 +50,20 @@ export class CatalogController extends Controller {
     @Query() ecommerceOnly?: boolean,
   ): Promise<Product[]> {
     return erpService.listProducts(tenantId, ecommerceOnly === true);
+  }
+
+  /**
+   * Autofill helper for new product entry.
+   * Checks Mart catalog first, then public Open Food Facts for EAN/UPC barcodes.
+   * MRP from remote sources is usually null — cashier must confirm rates.
+   */
+  @Get('barcode-lookup/{barcode}')
+  @Security('tenantHeader')
+  public async lookupBarcode(
+    @Query() tenantId: string,
+    @Path() barcode: string,
+  ): Promise<BarcodeLookupResult> {
+    return barcodeLookupService.lookup(tenantId, barcode);
   }
 
   @Post('products')

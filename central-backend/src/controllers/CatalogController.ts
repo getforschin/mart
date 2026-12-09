@@ -48,7 +48,7 @@ export class CatalogController extends Controller {
   public async listProducts(
     @Query() tenantId: string,
     @Query() ecommerceOnly?: boolean,
-  ): Promise<Product[]> {
+  ): Promise<Array<Product & { lastSoldAt: string | null; aisleShelfLocation: string | null }>> {
     return erpService.listProducts(tenantId, ecommerceOnly === true);
   }
 

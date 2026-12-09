@@ -2310,9 +2310,21 @@ export class PosDatabaseService {
           : { facility_id: config.facilityId, like, limit },
       ) as LotRow[];
 
+    const lastSoldRows = getDatabase()
+      .prepare(
+        `SELECT i.product_id AS productId, MAX(o.created_at) AS lastSoldAt
+         FROM order_items_local i
+         INNER JOIN order_invoices_local o ON o.id = i.order_id
+         WHERE o.status = 'COMPLETED'
+         GROUP BY i.product_id`,
+      )
+      .all() as Array<{ productId: string; lastSoldAt: string }>;
+    const lastSold = new Map(lastSoldRows.map((r) => [String(r.productId), String(r.lastSoldAt)]));
+
     return rows.map((row) => ({
       ...this.mapLotRow(row),
       facilityId: row.facility_id,
+      lastSoldAt: lastSold.get(row.product_id) ?? null,
     }));
   }
 

@@ -291,13 +291,26 @@ export class ErpService {
   }
 
   // ---------- Masters ----------
-  async listProducts(tenantId: string, ecommerceOnly = false): Promise<Product[]> {
+  async listProducts(
+    tenantId: string,
+    ecommerceOnly = false,
+  ): Promise<Array<Product & { lastSoldAt: string | null; aisleShelfLocation: string | null }>> {
     const where: { tenantId: string; isActive: boolean; showOnEcommerce?: boolean } = {
       tenantId,
       isActive: true,
     };
     if (ecommerceOnly) where.showOnEcommerce = true;
-    return getDataSource().getRepository(Product).find({ where, order: { name: 'ASC' } });
+    const products = await getDataSource()
+      .getRepository(Product)
+      .find({ where, order: { name: 'ASC' } });
+    const lastSold = await this.getLastSoldByProduct(tenantId);
+    const locations = await this.getAisleLocationsByProduct(tenantId);
+    return products.map((product) =>
+      Object.assign(product, {
+        lastSoldAt: lastSold.get(product.id)?.toISOString() ?? null,
+        aisleShelfLocation: locations.get(product.id) ?? null,
+      }),
+    );
   }
 
   async upsertProduct(tenantId: string, payload: Partial<Product> & { name: string; sku: string; baseBarcode: string }): Promise<Product> {
@@ -933,6 +946,7 @@ export class ErpService {
       .where('product.tenantId = :tenantId', { tenantId });
     if (facilityId) qb.andWhere('s.facilityId = :facilityId', { facilityId });
     const rows = await qb.getMany();
+    const lastSold = await this.getLastSoldByProduct(tenantId);
     return rows.map((s) => ({
       stockId: s.id,
       facilityId: s.facilityId,
@@ -952,6 +966,7 @@ export class ErpService {
       brand: s.lot.product.brand,
       minStock: s.lot.product.minStock,
       maxStock: s.lot.product.maxStock,
+      lastSoldAt: lastSold.get(s.lot.product.id)?.toISOString() ?? null,
     }));
   }
 
@@ -2101,6 +2116,54 @@ export class ErpService {
       `-${pad(now.getHours(), 2)}${pad(now.getMinutes(), 2)}${pad(now.getSeconds(), 2)}` +
       `-${pad(now.getMilliseconds(), 3)}`
     );
+  }
+
+  private async getLastSoldByProduct(tenantId: string): Promise<Map<string, Date>> {
+    const lastSoldRows = await getDataSource()
+      .getRepository(OrderItem)
+      .createQueryBuilder('oi')
+      .innerJoin('oi.order', 'ord')
+      .innerJoin('oi.product', 'p')
+      .where('p.tenantId = :tenantId', { tenantId })
+      .andWhere('ord.status = :status', { status: 'COMPLETED' })
+      .select('oi.productId', 'productId')
+      .addSelect('MAX(ord.createdAt)', 'lastSoldAt')
+      .groupBy('oi.productId')
+      .getRawMany();
+    const lastSold = new Map<string, Date>();
+    for (const row of lastSoldRows) {
+      lastSold.set(String(row.productId), new Date(row.lastSoldAt));
+    }
+    return lastSold;
+  }
+
+  /** Distinct aisle/shelf labels per product (joined with ·). */
+  private async getAisleLocationsByProduct(tenantId: string): Promise<Map<string, string>> {
+    const rows = await getDataSource()
+      .getRepository(LotInventoryStock)
+      .createQueryBuilder('s')
+      .innerJoin('s.lot', 'lot')
+      .innerJoin('lot.product', 'product')
+      .where('product.tenantId = :tenantId', { tenantId })
+      .andWhere('s.aisleShelfLocation IS NOT NULL')
+      .andWhere(`TRIM(s.aisleShelfLocation) <> ''`)
+      .select('lot.productId', 'productId')
+      .addSelect('s.aisleShelfLocation', 'aisleShelfLocation')
+      .getRawMany();
+    const byProduct = new Map<string, Set<string>>();
+    for (const row of rows) {
+      const productId = String(row.productId);
+      const loc = String(row.aisleShelfLocation ?? '').trim();
+      if (!loc) continue;
+      const set = byProduct.get(productId) ?? new Set<string>();
+      set.add(loc);
+      byProduct.set(productId, set);
+    }
+    const out = new Map<string, string>();
+    for (const [productId, set] of byProduct) {
+      out.set(productId, [...set].sort().join(' · '));
+    }
+    return out;
   }
 }
 

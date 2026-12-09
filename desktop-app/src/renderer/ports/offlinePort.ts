@@ -185,7 +185,14 @@ export function createOfflinePort(): DataPort {
       const rows = await api().listInventory(query ?? '', { inStockOnly: false });
       // Prefer the latest-touched lot as "current" catalog rates (after MRP-change purchases).
       const byProduct = new Map<string, (typeof rows)[number]>();
+      const locations = new Map<string, Set<string>>();
       for (const row of rows) {
+        const loc = (row.aisleShelfLocation ?? '').trim();
+        if (loc) {
+          const set = locations.get(row.productId) ?? new Set<string>();
+          set.add(loc);
+          locations.set(row.productId, set);
+        }
         const prev = byProduct.get(row.productId);
         if (!prev) {
           byProduct.set(row.productId, row);
@@ -208,6 +215,10 @@ export function createOfflinePort(): DataPort {
         mrp: Number(r.mrp ?? 0),
         saleRate: Number(r.saleRate ?? r.mrp ?? 0),
         purchaseRate: Number(r.costPrice ?? 0),
+        aisleShelfLocation: locations.has(r.productId)
+          ? [...locations.get(r.productId)!].sort().join(' · ')
+          : null,
+        lastSoldAt: r.lastSoldAt ?? null,
       }));
     },
 
@@ -292,6 +303,7 @@ export function createOfflinePort(): DataPort {
         facilityId: r.facilityId,
         expiryDate: r.expiryDate,
         aisleShelfLocation: r.aisleShelfLocation,
+        lastSoldAt: r.lastSoldAt ?? null,
       }));
     },
 

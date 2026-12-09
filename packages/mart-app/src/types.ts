@@ -97,6 +97,10 @@ export interface MartProduct {
   saleRate?: number;
   /** Last purchase / cost rate. */
   purchaseRate?: number;
+  /** Shelf / aisle location(s) where this product is kept. */
+  aisleShelfLocation?: string | null;
+  /** Last completed sale invoice date (ISO). Null = never billed. */
+  lastSoldAt?: string | null;
 }
 
 export interface MartStockRow {
@@ -113,6 +117,8 @@ export interface MartStockRow {
   facilityId: string;
   expiryDate: string;
   aisleShelfLocation: string | null;
+  /** Last completed sale invoice date for this product (ISO). Null = never billed. */
+  lastSoldAt: string | null;
 }
 
 export interface MartPurchaseItemInput {

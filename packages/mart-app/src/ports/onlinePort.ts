@@ -347,6 +347,8 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         mrp: Number(r.mrp ?? 0),
         saleRate: Number(r.saleRate ?? 0),
         purchaseRate: Number(r.purchaseRate ?? 0),
+        aisleShelfLocation: (r.aisleShelfLocation as string | null) ?? null,
+        lastSoldAt: r.lastSoldAt ? String(r.lastSoldAt) : null,
       }));
     },
 
@@ -471,6 +473,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         facilityId: String(r.facilityId),
         expiryDate: String(r.expiryDate ?? ''),
         aisleShelfLocation: (r.aisleShelfLocation as string | null) ?? null,
+        lastSoldAt: r.lastSoldAt ? String(r.lastSoldAt) : null,
       }));
       if (!query) return mapped;
       const q = query.toLowerCase();
@@ -478,7 +481,8 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         (r) =>
           r.productName.toLowerCase().includes(q) ||
           r.lotBarcode.toLowerCase().includes(q) ||
-          r.sku.toLowerCase().includes(q),
+          r.sku.toLowerCase().includes(q) ||
+          (r.aisleShelfLocation ?? '').toLowerCase().includes(q),
       );
     },
 

@@ -117,6 +117,8 @@ export interface LocalProductLot {
   lotBarcode: string;
   quantityOnHand: number;
   aisleShelfLocation: string | null;
+  /** Last completed sale invoice date (ISO). Null = never billed. */
+  lastSoldAt?: string | null;
   /** Used to pick current catalog MRP after multi-MRP purchases. */
   updatedAt?: string;
 }

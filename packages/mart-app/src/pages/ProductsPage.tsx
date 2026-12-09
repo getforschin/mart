@@ -4,6 +4,13 @@ import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartProduct } from '../types';
 
+function formatLastInvoice(value: string | null | undefined): string {
+  if (!value) return 'Never billed';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return 'Never billed';
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 export function ProductsPage(): JSX.Element {
   const port = useDataPort();
   const [rows, setRows] = useState<MartProduct[]>([]);
@@ -147,6 +154,8 @@ export function ProductsPage(): JSX.Element {
                 <th>Name</th>
                 <th>SKU</th>
                 <th>Barcode</th>
+                <th>Where seen</th>
+                <th>Last invoice</th>
                 <th>Size</th>
                 <th>HSN</th>
                 <th>GST%</th>
@@ -156,7 +165,7 @@ export function ProductsPage(): JSX.Element {
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="mart-muted">
+                  <td colSpan={9} className="mart-muted">
                     No products found.
                   </td>
                 </tr>
@@ -166,6 +175,10 @@ export function ProductsPage(): JSX.Element {
                     <td>{row.name}</td>
                     <td>{row.sku}</td>
                     <td>{row.baseBarcode}</td>
+                    <td>{row.aisleShelfLocation?.trim() ? row.aisleShelfLocation : '—'}</td>
+                    <td className={!row.lastSoldAt ? 'mart-muted' : undefined}>
+                      {formatLastInvoice(row.lastSoldAt)}
+                    </td>
                     <td>{row.size ?? '—'}</td>
                     <td>{row.hsnCode ?? '—'}</td>
                     <td>{row.gstPercent != null && row.gstPercent > 0 ? row.gstPercent : row.hsnCode ? '0' : '—'}</td>

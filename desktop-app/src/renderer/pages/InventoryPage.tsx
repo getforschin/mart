@@ -7,6 +7,13 @@ interface InventoryPageProps {
 
 type SortBy = 'name' | 'mrp' | 'qty';
 
+function formatLastInvoice(value: string | null | undefined): string {
+  if (!value) return 'Never billed';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return 'Never billed';
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 export function InventoryPage({ session }: InventoryPageProps): JSX.Element {
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<InventoryRow[]>([]);
@@ -89,17 +96,19 @@ export function InventoryPage({ session }: InventoryPageProps): JSX.Element {
               <th>SKU</th>
               <th>Barcode</th>
               <th>Item</th>
+              <th>Where seen</th>
               <th>Company</th>
               <th>Batch</th>
               <th>MRP</th>
               <th>Sale</th>
               <th>Qty</th>
+              <th>Last invoice</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="empty-row">
+                <td colSpan={10} className="empty-row">
                   No inventory rows found
                 </td>
               </tr>
@@ -109,12 +118,16 @@ export function InventoryPage({ session }: InventoryPageProps): JSX.Element {
                   <td>{row.productSku}</td>
                   <td>{row.baseBarcode}</td>
                   <td>{row.productName}</td>
+                  <td>{row.aisleShelfLocation?.trim() ? row.aisleShelfLocation : '—'}</td>
                   <td>{row.company || '—'}</td>
                   <td>{row.batchNumber}</td>
                   <td>₹{row.mrp.toFixed(2)}</td>
                   <td>₹{(row.saleRate || row.mrp).toFixed(2)}</td>
                   <td>
                     <strong>{row.quantityOnHand}</strong>
+                  </td>
+                  <td className={!row.lastSoldAt ? 'muted' : undefined}>
+                    {formatLastInvoice(row.lastSoldAt)}
                   </td>
                 </tr>
               ))

@@ -17,6 +17,13 @@ function formatWhen(value: string): string {
   });
 }
 
+function formatLastInvoice(value: string | null | undefined): string {
+  if (!value) return 'Never billed';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return 'Never billed';
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 function statusLabel(status: string): string {
   if (status === 'IN_PROGRESS') return 'In progress';
   if (status === 'COMMITTED') return 'Saved to stock';
@@ -331,7 +338,10 @@ export function StockPage(): JSX.Element {
                 <span className="mart-muted">
                   Lot {selected.lotBarcode || selected.batchNumber || '—'} · System qty{' '}
                   {selected.quantityOnHand}
-                  {selected.aisleShelfLocation ? ` · ${selected.aisleShelfLocation}` : ''}
+                  {' · Where seen '}
+                  {selected.aisleShelfLocation?.trim() ? selected.aisleShelfLocation : '—'}
+                  {' · Last invoice '}
+                  {formatLastInvoice(selected.lastSoldAt)}
                 </span>
               </div>
               <label className="stock-adjust__qty">
@@ -377,7 +387,9 @@ export function StockPage(): JSX.Element {
                   <tr>
                     <th>Product</th>
                     <th>Lot / batch</th>
+                    <th>Where seen</th>
                     <th>System qty</th>
+                    <th>Last invoice</th>
                     <th>MRP</th>
                     <th>Expiry</th>
                     <th></th>
@@ -386,7 +398,7 @@ export function StockPage(): JSX.Element {
                 <tbody>
                   {rows.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="mart-muted">
+                      <td colSpan={8} className="mart-muted">
                         No stock rows found.
                       </td>
                     </tr>
@@ -400,7 +412,11 @@ export function StockPage(): JSX.Element {
                           </div>
                         </td>
                         <td>{row.lotBarcode || row.batchNumber || '—'}</td>
+                        <td>{row.aisleShelfLocation?.trim() ? row.aisleShelfLocation : '—'}</td>
                         <td>{row.quantityOnHand}</td>
+                        <td className={!row.lastSoldAt ? 'mart-muted' : undefined}>
+                          {formatLastInvoice(row.lastSoldAt)}
+                        </td>
                         <td>₹{row.mrp.toFixed(2)}</td>
                         <td>{String(row.expiryDate).slice(0, 10)}</td>
                         <td>

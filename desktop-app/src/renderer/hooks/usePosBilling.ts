@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useBillingAmendOptional } from '@mart/app';
+import { humanizeThrownError, useBillingAmendOptional } from '@mart/app';
 import { v4 as uuidv4 } from 'uuid';
 import {
   computeChangeDue,
@@ -218,7 +218,7 @@ export function usePosBilling(session: PosSession) {
         }
         addLotToCart(lot, resolution, barcode);
       } catch (error) {
-        setScanError(error instanceof Error ? error.message : 'Scan failed');
+        setScanError(humanizeThrownError(error, 'Scan failed'));
       }
     },
     [addLotToCart],

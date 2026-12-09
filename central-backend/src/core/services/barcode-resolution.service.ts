@@ -125,7 +125,7 @@ export class BarcodeResolutionService {
 
     if (product === null) {
       throw createAppError(
-        `No product found for EAN-13 barcode ${ean13Barcode}`,
+        `No product for barcode ${ean13Barcode}. Add it under Purchases → New product (Lookup), receive stock, then bill.`,
         404,
         'PRODUCT_NOT_FOUND',
         { barcode: ean13Barcode },
@@ -137,10 +137,10 @@ export class BarcodeResolutionService {
 
     if (candidateLots.length === 0) {
       throw createAppError(
-        `No active lot inventory for product ${product.sku} at facility`,
+        `“${product.name}” (${product.sku}) has no stock at this store. Receive a purchase first, then bill.`,
         404,
         'NO_LOT_INVENTORY',
-        { productId: product.id, facilityId },
+        { productId: product.id, facilityId, productName: product.name, sku: product.sku },
       );
     }
 
@@ -193,11 +193,24 @@ export class BarcodeResolutionService {
     });
 
     if (product === null) {
-      throw createAppError(`No product found for barcode ${barcode}`, 404, 'PRODUCT_NOT_FOUND', { barcode });
+      throw createAppError(
+        `No product for barcode ${barcode}. Add it under Purchases → New product (Lookup), receive stock, then bill.`,
+        404,
+        'PRODUCT_NOT_FOUND',
+        { barcode },
+      );
     }
 
     const saleRate = Number(product.saleRate) > 0 ? Number(product.saleRate) : undefined;
     const candidateLots = await this.fetchActiveLotsForProduct(product.id, facilityId, saleRate);
+    if (candidateLots.length === 0) {
+      throw createAppError(
+        `“${product.name}” (${product.sku}) has no stock at this store. Receive a purchase first, then bill.`,
+        404,
+        'NO_LOT_INVENTORY',
+        { productId: product.id, facilityId, productName: product.name, sku: product.sku },
+      );
+    }
     const sortedByFifo = [...candidateLots].sort(
       (a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime(),
     );

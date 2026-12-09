@@ -1,4 +1,11 @@
 export type { DataPort } from './DataPort';
+export {
+  MartApiError,
+  humanizeApiErrorCode,
+  humanizeThrownError,
+  parseApiErrorBody,
+  toMartApiError,
+} from './apiErrors';
 export { MartAppProvider, useDataPort, useSyncStatus } from './context';
 export { AppShell } from './components/AppShell';
 export type { AppShellProps } from './components/AppShell';

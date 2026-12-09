@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { humanizeThrownError } from '../apiErrors';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartProduct, MartPurchase, MartPurchaseItemInput, MartSupplier } from '../types';
@@ -94,7 +95,7 @@ export function PurchasesPage(): JSX.Element {
         );
       }
     } catch (err) {
-      setLookupHint(err instanceof Error ? err.message : 'Barcode lookup failed');
+      setLookupHint(humanizeThrownError(err, 'Barcode lookup failed'));
     } finally {
       setLookupBusy(false);
     }
@@ -178,7 +179,7 @@ export function PurchasesPage(): JSX.Element {
       setPaidAmount('0');
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Create failed');
+      setError(humanizeThrownError(err, 'Create failed'));
     }
   };
 

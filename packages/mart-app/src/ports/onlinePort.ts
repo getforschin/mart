@@ -1,3 +1,4 @@
+import { toMartApiError } from '../apiErrors';
 import type { DataPort } from '../DataPort';
 import { EMPTY_PENDING, type SyncStatusSnapshot } from '../types';
 
@@ -27,7 +28,7 @@ async function api<T>(
     },
   });
   if (!response.ok) {
-    throw new Error((await response.text()) || `Request failed (${response.status})`);
+    throw toMartApiError((await response.text()) || `Request failed (${response.status})`, response.status);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;

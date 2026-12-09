@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { MartApiError, humanizeThrownError } from '../apiErrors';
 import { useBillingAmend } from '../billingAmendContext';
 import { useDataPort } from '../context';
 import type {
@@ -173,7 +174,7 @@ export function BillingPage(): JSX.Element {
         scanRef.current?.focus();
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load sale for amend');
+          setError(humanizeThrownError(err, 'Failed to load sale for amend'));
         }
       }
     })();
@@ -267,6 +268,21 @@ export function BillingPage(): JSX.Element {
     addLotToCart(resolution, lot, barcode);
   };
 
+  const explainScanFailure = async (err: unknown, scanned: string): Promise<string> => {
+    const code = err instanceof MartApiError ? err.errorCode : undefined;
+    if (code === 'PRODUCT_NOT_FOUND' && port.lookupBarcodeProduct && looksLikeBarcode(scanned)) {
+      try {
+        const draft = await port.lookupBarcodeProduct(scanned);
+        if (draft.found && draft.name) {
+          return `“${draft.name}” is not stocked here yet. Open Purchases → New product, Lookup ${scanned}, enter MRP, and receive stock — then bill.`;
+        }
+      } catch {
+        // fall through to standard humanized message
+      }
+    }
+    return humanizeThrownError(err, 'Scan failed');
+  };
+
   const handleScanSubmit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     const value = scanInput.trim();
@@ -288,10 +304,14 @@ export function BillingPage(): JSX.Element {
         }
         setSearchHits(hits);
         setSearchOpen(hits.length > 0);
-        if (hits.length === 0) setError(`No product found for “${value}”`);
+        if (hits.length === 0) {
+          setError(
+            `No product found for “${value}”. Try Purchases → New product → Lookup if this is a new barcode.`,
+          );
+        }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Scan failed');
+      setError(await explainScanFailure(err, value));
     }
   };
 
@@ -333,7 +353,15 @@ export function BillingPage(): JSX.Element {
       try {
         const stock = await port.listStock(hit.productName);
         const lots = stock.filter((s) => s.productId === hit.productId && s.quantityOnHand > 0);
-        if (!lots.length) throw new Error('Out of stock');
+        if (!lots.length) {
+          setError(
+            humanizeThrownError(
+              err,
+              'Product is in catalog but has no stock at this store. Receive a purchase first, then bill.',
+            ),
+          );
+          return;
+        }
         const preferred = [...lots].sort((a, b) => a.mrp - b.mrp)[0];
         const candidates = lots.map((l) => ({
           id: l.lotId,
@@ -374,7 +402,7 @@ export function BillingPage(): JSX.Element {
           preferred.lotBarcode,
         );
       } catch (inner) {
-        setError(inner instanceof Error ? inner.message : err instanceof Error ? err.message : 'Add failed');
+        setError(humanizeThrownError(inner, humanizeThrownError(err, 'Could not add item')));
       }
     }
   };
@@ -426,7 +454,7 @@ export function BillingPage(): JSX.Element {
     try {
       pickCustomer(await port.saveCustomer({ name: newName, mobile: newMobile }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save customer');
+      setError(humanizeThrownError(err, 'Could not save customer'));
     }
   };
 
@@ -531,7 +559,7 @@ export function BillingPage(): JSX.Element {
       }
       scanRef.current?.focus();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sale failed');
+      setError(humanizeThrownError(err, 'Sale failed'));
     } finally {
       setProcessing(false);
     }

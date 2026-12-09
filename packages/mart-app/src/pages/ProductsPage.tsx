@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { humanizeThrownError } from '../apiErrors';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import type { MartProduct } from '../types';
@@ -56,7 +57,7 @@ export function ProductsPage(): JSX.Element {
               'Filled from public database. Confirm name, then Save. Set MRP on Purchases when stocking.',
       );
     } catch (err) {
-      setLookupHint(err instanceof Error ? err.message : 'Barcode lookup failed');
+      setLookupHint(humanizeThrownError(err, 'Barcode lookup failed'));
     } finally {
       setLookupBusy(false);
     }

@@ -88,7 +88,9 @@ export interface MartProduct {
   baseBarcode: string;
   brand: string | null;
   category: string | null;
+  size?: string | null;
   hsnCode: string | null;
+  gstPercent?: number;
   /** Current catalog MRP (latest purchase) — prefills Purchases. */
   mrp?: number;
   /** Current sell rate. */

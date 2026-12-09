@@ -147,13 +147,16 @@ export function ProductsPage(): JSX.Element {
                 <th>Name</th>
                 <th>SKU</th>
                 <th>Barcode</th>
+                <th>Size</th>
+                <th>HSN</th>
+                <th>GST%</th>
                 <th>Brand</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="mart-muted">
+                  <td colSpan={7} className="mart-muted">
                     No products found.
                   </td>
                 </tr>
@@ -163,6 +166,9 @@ export function ProductsPage(): JSX.Element {
                     <td>{row.name}</td>
                     <td>{row.sku}</td>
                     <td>{row.baseBarcode}</td>
+                    <td>{row.size ?? '—'}</td>
+                    <td>{row.hsnCode ?? '—'}</td>
+                    <td>{row.gstPercent != null && row.gstPercent > 0 ? row.gstPercent : row.hsnCode ? '0' : '—'}</td>
                     <td>{row.brand ?? '—'}</td>
                   </tr>
                 ))

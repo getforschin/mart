@@ -28,18 +28,6 @@ function readStoredSession(): AuthSession | null {
   };
 }
 
-function PrintersWebStub(): JSX.Element {
-  return (
-    <div className="mart-page">
-      <h2>Printers</h2>
-      <p className="lead">
-        Thermal receipt and label printer settings are available on the desktop POS terminal. Use{' '}
-        <strong>POS Downloads</strong> above to install the counter app.
-      </p>
-    </div>
-  );
-}
-
 export default function App(): JSX.Element {
   const [session, setSession] = useState<AuthSession | null>(() => readStoredSession());
   const [username, setUsername] = useState('admin');
@@ -192,12 +180,7 @@ export default function App(): JSX.Element {
           {view === 'downloads' ? (
             <DownloadsPage />
           ) : (
-            <AppShell
-              brand="Mart Admin"
-              initialModule="billing"
-              onLogout={logout}
-              printersSlot={<PrintersWebStub />}
-            />
+            <AppShell brand="Mart Admin" initialModule="billing" onLogout={logout} />
           )}
         </div>
       </div>

@@ -88,6 +88,7 @@ export interface MartProduct {
   baseBarcode: string;
   brand: string | null;
   category: string | null;
+  subCategory?: string | null;
   size?: string | null;
   hsnCode: string | null;
   gstPercent?: number;
@@ -483,7 +484,7 @@ export const MODULE_LABELS: Record<MartModule, string> = {
   expenses: 'Expenses',
   stock: 'Stock',
   products: 'Products',
-  deadStock: 'Dead / Discard',
+  deadStock: 'Unused items',
   sales: 'Sales',
   reports: 'Reports',
   expiry: 'Expiry',

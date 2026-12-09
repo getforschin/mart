@@ -927,9 +927,9 @@
   background: #f7e3c4;
 }
 
-/* —— Dead / discard stock —— */
+/* —— Unused items (dead / discard) —— */
 .dead-page {
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .dead-page .dead-hero {
@@ -942,7 +942,7 @@
   border-radius: 0;
   background: none;
   border: 0;
-  align-items: center;
+  align-items: flex-start;
 }
 
 .dead-kicker,
@@ -950,14 +950,29 @@
   display: none;
 }
 
+.dead-hero__title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
 .dead-hero h2 {
   margin: 0;
+}
+
+.dead-hero__sub {
+  margin: 0;
+  font-size: 0.76rem;
+  color: #5a6860;
+  line-height: 1.3;
 }
 
 .dead-hero__controls {
   display: flex;
   align-items: center;
   gap: 0.35rem;
+  flex-wrap: wrap;
 }
 
 .dead-idle {
@@ -966,38 +981,53 @@
   align-items: center;
   gap: 0.35rem;
   font-size: 0.75rem;
+  font-weight: 600;
   color: #55665c;
+}
+
+.dead-info {
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+  border-radius: 6px;
+  background: #e8f3ec;
+  color: #1f4d36;
+  font-size: 0.8rem;
 }
 
 .dead-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.35rem;
+  gap: 0.4rem;
   margin-bottom: 0;
 }
 
 .dead-summary__card {
   text-align: left;
-  border: 1px solid rgba(31, 42, 36, 0.1);
+  border: 1px solid #d5ddd8;
   border-radius: 8px;
-  padding: 0.4rem 0.55rem;
-  background: rgba(255, 255, 255, 0.88);
+  padding: 0.45rem 0.65rem;
+  background: #f7faf8;
   cursor: pointer;
+  color: inherit;
 }
 
 .dead-summary__card:hover {
-  border-color: rgba(47, 107, 79, 0.45);
+  border-color: #9bb5a6;
 }
 
 .dead-summary__card.is-active {
   border-color: #2f6b4f;
-  box-shadow: inset 0 0 0 1px rgba(47, 107, 79, 0.25);
+  background: #eef6f1;
+  box-shadow: inset 0 0 0 1px #2f6b4f;
 }
 
 .dead-summary__card span {
   display: block;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 600;
   color: #55665c;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .dead-summary__card strong {
@@ -1009,28 +1039,106 @@
 }
 
 .dead-summary__card em {
-  display: none;
+  display: block;
+  font-style: normal;
+  font-size: 0.74rem;
+  color: #6b7a72;
+  line-height: 1.3;
 }
 
 .dead-summary__card--warn.is-active {
   border-color: #b7791f;
+  background: #fff8ee;
+  box-shadow: inset 0 0 0 1px #b7791f;
 }
 
 .dead-summary__card--muted.is-active {
   border-color: #6b7280;
+  background: #f3f4f6;
+  box-shadow: inset 0 0 0 1px #6b7280;
+}
+
+.dead-guide {
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  border: 1px dashed #c9d4cd;
+  background: #f4f7f5;
+}
+
+.dead-guide strong {
+  display: block;
+  font-size: 0.84rem;
+  color: #1c2420;
+}
+
+.dead-guide p {
+  margin: 0.2rem 0 0;
+  font-size: 0.78rem;
+  color: #5a6860;
+  line-height: 1.4;
+}
+
+.dead-steps {
+  margin: 0.35rem 0 0;
+  padding-left: 1.15rem;
+  font-size: 0.78rem;
+  color: #1c2420;
+  line-height: 1.45;
 }
 
 .dead-toolbar {
   align-items: stretch;
 }
 
+.dead-reason-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid #d7e0da;
+  background: #fff;
+}
+
+.dead-reason-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #55665c;
+}
+
+.dead-reason-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.dead-reason-pill {
+  border: 1px solid #c5d0c8;
+  background: #fff;
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: #1c2420;
+  min-height: 1.7rem;
+  text-align: left;
+}
+
+.dead-reason-pill.is-active {
+  background: #2f6b4f;
+  border-color: #2f6b4f;
+  color: #fff;
+}
+
 .dead-reason {
-  flex: 1;
-  min-width: 220px;
+  width: 100%;
+  min-width: 0;
 }
 
 .dead-table-wrap {
-  margin-top: 0.25rem;
+  margin-top: 0;
+  flex: 1 1 auto;
 }
 
 .dead-name {
@@ -1042,6 +1150,24 @@
 .dead-name span {
   font-size: 0.75rem;
   color: #7a8790;
+}
+
+.dead-name__reason {
+  color: #7a4f12 !important;
+}
+
+.dead-qty--warn {
+  color: #9b3b2e;
+}
+
+.dead-action__hint {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #7a4f12;
+  background: #f7e3c4;
+  border-radius: 6px;
+  padding: 0.2rem 0.45rem;
 }
 
 .dead-pill {

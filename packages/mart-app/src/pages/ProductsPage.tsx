@@ -154,6 +154,7 @@ export function ProductsPage(): JSX.Element {
                 <th>Name</th>
                 <th>SKU</th>
                 <th>Barcode</th>
+                <th>Category</th>
                 <th>Where seen</th>
                 <th>Last invoice</th>
                 <th>Size</th>
@@ -165,7 +166,7 @@ export function ProductsPage(): JSX.Element {
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="mart-muted">
+                  <td colSpan={10} className="mart-muted">
                     No products found.
                   </td>
                 </tr>
@@ -175,6 +176,11 @@ export function ProductsPage(): JSX.Element {
                     <td>{row.name}</td>
                     <td>{row.sku}</td>
                     <td>{row.baseBarcode}</td>
+                    <td>
+                      {row.category
+                        ? `${row.category}${row.subCategory ? ` › ${row.subCategory}` : ''}`
+                        : '—'}
+                    </td>
                     <td>{row.aisleShelfLocation?.trim() ? row.aisleShelfLocation : '—'}</td>
                     <td className={!row.lastSoldAt ? 'mart-muted' : undefined}>
                       {formatLastInvoice(row.lastSoldAt)}

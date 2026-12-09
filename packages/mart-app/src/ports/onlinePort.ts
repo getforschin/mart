@@ -341,6 +341,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         baseBarcode: String(r.baseBarcode),
         brand: (r.brand as string | null) ?? null,
         category: (r.category as string | null) ?? null,
+        subCategory: (r.subCategory as string | null) ?? null,
         size: (r.size as string | null) ?? null,
         hsnCode: (r.hsnCode as string | null) ?? null,
         gstPercent: Number(r.gstPercent ?? 0),

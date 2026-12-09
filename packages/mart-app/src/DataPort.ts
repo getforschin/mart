@@ -50,10 +50,17 @@ export interface DataPort {
   saveCustomer(input: CreateCustomerInput): Promise<MartCustomer>;
 
   listSuppliers(): Promise<MartSupplier[]>;
-  saveSupplier(input: { name: string; mobile?: string; email?: string; gstin?: string }): Promise<MartSupplier>;
+  saveSupplier(input: {
+    id?: string;
+    name: string;
+    mobile?: string;
+    email?: string;
+    gstin?: string;
+  }): Promise<MartSupplier>;
 
   listProducts(query?: string): Promise<MartProduct[]>;
   saveProduct(input: {
+    id?: string;
     name: string;
     sku: string;
     baseBarcode: string;

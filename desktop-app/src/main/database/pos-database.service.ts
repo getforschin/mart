@@ -1023,6 +1023,7 @@ export class PosDatabaseService {
   }
 
   upsertSupplierLocal(input: {
+    id?: string;
     name: string;
     mobile?: string;
     email?: string;
@@ -1037,27 +1038,39 @@ export class PosDatabaseService {
   } {
     const name = input.name.trim();
     if (!name) throw new Error('Supplier name required');
-    const id = uuidv4();
-    getDatabase()
-      .prepare(
-        `INSERT INTO pos_suppliers (id, name, mobile, email, gstin, outstanding_due, is_synced, updated_at)
-         VALUES (@id, @name, @mobile, @email, @gstin, 0, 0, datetime('now'))`,
-      )
-      .run({
-        id,
-        name,
-        mobile: input.mobile?.trim() || null,
-        email: input.email?.trim() || null,
-        gstin: input.gstin?.trim() || null,
-      });
-    return {
-      id,
-      name,
-      mobile: input.mobile?.trim() || null,
-      email: input.email?.trim() || null,
-      gstin: input.gstin?.trim() || null,
-      outstandingDue: 0,
-    };
+    const mobile = input.mobile?.trim() || null;
+    const email = input.email?.trim() || null;
+    const gstin = input.gstin?.trim() || null;
+    const db = getDatabase();
+
+    if (input.id) {
+      const existing = db
+        .prepare(`SELECT id, outstanding_due AS outstandingDue FROM pos_suppliers WHERE id = @id`)
+        .get({ id: input.id }) as { id: string; outstandingDue: number } | undefined;
+      if (existing) {
+        db.prepare(
+          `UPDATE pos_suppliers
+           SET name = @name, mobile = @mobile, email = @email, gstin = @gstin,
+               is_synced = 0, updated_at = datetime('now')
+           WHERE id = @id`,
+        ).run({ id: existing.id, name, mobile, email, gstin });
+        return {
+          id: existing.id,
+          name,
+          mobile,
+          email,
+          gstin,
+          outstandingDue: Number(existing.outstandingDue ?? 0),
+        };
+      }
+    }
+
+    const id = input.id || uuidv4();
+    db.prepare(
+      `INSERT INTO pos_suppliers (id, name, mobile, email, gstin, outstanding_due, is_synced, updated_at)
+       VALUES (@id, @name, @mobile, @email, @gstin, 0, 0, datetime('now'))`,
+    ).run({ id, name, mobile, email, gstin });
+    return { id, name, mobile, email, gstin, outstandingDue: 0 };
   }
 
   listPurchasesLocal(): Array<Record<string, unknown>> {

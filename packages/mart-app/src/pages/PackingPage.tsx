@@ -4,6 +4,7 @@ import { useDataPort } from '../context';
 import type { MartFacility, MartPackingOrder, MartProduct, MartStockRow } from '../types';
 
 type OutputDraft = { productId: string; quantity: string; mrp: string };
+type ViewMode = 'pack' | 'history';
 
 function formatWhen(value: string): string {
   const d = new Date(value);
@@ -20,10 +21,12 @@ export function PackingPage(): JSX.Element {
   const port = useDataPort();
   const canPack = Boolean(port.createPacking && port.listFacilities);
 
+  const [view, setView] = useState<ViewMode>('pack');
   const [facilities, setFacilities] = useState<MartFacility[]>([]);
   const [products, setProducts] = useState<MartProduct[]>([]);
   const [bulkStock, setBulkStock] = useState<MartStockRow[]>([]);
   const [history, setHistory] = useState<MartPackingOrder[]>([]);
+  const [historyQuery, setHistoryQuery] = useState('');
 
   const [facilityId, setFacilityId] = useState('');
   const [bulkProductId, setBulkProductId] = useState('');
@@ -81,8 +84,7 @@ export function PackingPage(): JSX.Element {
       const [facs, prods] = await Promise.all([port.listFacilities(), port.listProducts()]);
       setFacilities(facs);
       setProducts(prods);
-      const warehouse =
-        facs.find((f) => f.type === 'WAREHOUSE') ?? facs[0] ?? null;
+      const warehouse = facs.find((f) => f.type === 'WAREHOUSE') ?? facs[0] ?? null;
       if (warehouse && !facilityId) setFacilityId(warehouse.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load packing data');
@@ -118,6 +120,15 @@ export function PackingPage(): JSX.Element {
     [bulkStock, bulkProductId],
   );
 
+  const filteredHistory = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    if (!q) return history;
+    return history.filter((o) => {
+      const hay = `${o.id} ${o.remark ?? ''} ${o.totalBulkConsumed}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [history, historyQuery]);
+
   const onSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     if (!port.createPacking) return;
@@ -145,12 +156,13 @@ export function PackingPage(): JSX.Element {
         remark: remark.trim() || undefined,
       });
       setInfo(
-        `Packed — consumed ${order.totalBulkConsumed} bulk units. Transfer packs to store when ready.`,
+        `Packed — consumed ${order.totalBulkConsumed} bulk. Transfer packs via Stock → Locations.`,
       );
       setOutputs([{ productId: '', quantity: '', mrp: '' }]);
       setRemark('');
       setBulkLotId('');
       await loadFacilityData(facilityId);
+      setView('history');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Packing failed');
     } finally {
@@ -160,9 +172,11 @@ export function PackingPage(): JSX.Element {
 
   if (!canPack) {
     return (
-      <div className="mart-page">
-        <div className="mart-page-head">
-          <h2>Packing</h2>
+      <div className="mart-page mod-page">
+        <div className="mod-head">
+          <div className="mod-head__title">
+            <h2>Packing</h2>
+          </div>
         </div>
         <p className="mart-muted">Packing is available in online admin (warehouse conversion).</p>
       </div>
@@ -170,186 +184,243 @@ export function PackingPage(): JSX.Element {
   }
 
   return (
-    <div className="mart-page mart-page--fill">
-      <div className="mart-page-head">
-        <h2>Packing</h2>
-        <p className="mart-muted" style={{ margin: 0 }}>
-          Convert bulk warehouse stock into barcode packs, then transfer packs to the store.
-        </p>
+    <div className="mart-page mod-page mart-page--fill">
+      <div className="mod-head">
+        <div className="mod-head__title">
+          <h2>Packing</h2>
+          <span className="mod-pill">{history.length} jobs</span>
+        </div>
+        <div className="mod-modes" role="tablist" aria-label="Packing views">
+          <button
+            type="button"
+            role="tab"
+            className={`mod-mode ${view === 'pack' ? 'is-active' : ''}`}
+            aria-selected={view === 'pack'}
+            onClick={() => setView('pack')}
+          >
+            Pack now
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={`mod-mode ${view === 'history' ? 'is-active' : ''}`}
+            aria-selected={view === 'history'}
+            onClick={() => setView('history')}
+          >
+            History
+            <em>{history.length}</em>
+          </button>
+        </div>
       </div>
 
       {error ? <p className="mart-error">{error}</p> : null}
-      {info ? <p className="stock-info">{info}</p> : null}
+      {info ? <p className="mod-info">{info}</p> : null}
 
-      {loading ? (
-        <MartLoader label="Loading packing…" />
-      ) : (
-        <form className="mart-form" onSubmit={(e) => void onSubmit(e)} style={{ display: 'grid', gap: 12, maxWidth: 720 }}>
-          <label>
-            Warehouse facility
-            <select
-              className="mart-input"
-              value={facilityId}
-              onChange={(e) => {
-                setFacilityId(e.target.value);
-                setBulkLotId('');
-              }}
-            >
-              <option value="">Select…</option>
-              {facilities.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name} ({f.type})
-                </option>
-              ))}
-            </select>
-          </label>
+      {loading ? <MartLoader label="Loading packing…" /> : null}
 
-          <label>
-            Bulk product
-            <select
-              className="mart-input"
-              value={bulkProductId}
-              onChange={(e) => {
-                setBulkProductId(e.target.value);
-                setBulkLotId('');
-                setOutputs([{ productId: '', quantity: '', mrp: '' }]);
-              }}
-            >
-              <option value="">Select bulk…</option>
-              {bulkProducts.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {p.sku} · {p.unit ?? 'KG'}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Bulk lot (optional — FIFO if empty)
-            <select
-              className="mart-input"
-              value={bulkLotId}
-              onChange={(e) => setBulkLotId(e.target.value)}
-              disabled={!bulkProductId}
-            >
-              <option value="">Auto FIFO</option>
-              {bulkLots.map((s) => (
-                <option key={s.lotId} value={s.lotId}>
-                  {s.lotBarcode} · qty {s.quantityOnHand} · cost {s.costPrice}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="mart-muted">
-            Need ≈ <strong>{requiredBulk.toFixed(3)}</strong> bulk · available{' '}
-            <strong>{availableBulk.toFixed(3)}</strong>
-          </div>
-
-          <fieldset style={{ border: '1px solid var(--mart-border, #ddd)', borderRadius: 8, padding: 12 }}>
-            <legend>Pack outputs</legend>
-            {outputs.map((line, idx) => (
-              <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 8, marginBottom: 8 }}>
+      {!loading && view === 'pack' ? (
+        <form className="mod-compose" onSubmit={(e) => void onSubmit(e)}>
+          <section className="mod-card">
+            <header className="mod-card__head">
+              <h3>Source bulk</h3>
+              <span className="mart-muted">
+                Need ≈ {requiredBulk.toFixed(3)} · have {availableBulk.toFixed(3)}
+              </span>
+            </header>
+            <div className="mod-grid mod-grid--3">
+              <label className="mart-field">
+                <span className="mart-field__label">Warehouse</span>
                 <select
-                  className="mart-input"
-                  value={line.productId}
+                  className="mart-select"
+                  value={facilityId}
                   onChange={(e) => {
-                    const next = [...outputs];
-                    next[idx] = { ...next[idx], productId: e.target.value };
-                    setOutputs(next);
+                    setFacilityId(e.target.value);
+                    setBulkLotId('');
                   }}
                 >
-                  <option value="">Pack SKU…</option>
-                  {packProducts.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {p.packInputQtyPerOutput} {products.find((b) => b.id === bulkProductId)?.unit ?? 'KG'}/pc
+                  <option value="">Select…</option>
+                  {facilities.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name} ({f.type})
                     </option>
                   ))}
                 </select>
-                <input
-                  className="mart-input"
-                  placeholder="Qty packs"
-                  inputMode="decimal"
-                  value={line.quantity}
+              </label>
+              <label className="mart-field">
+                <span className="mart-field__label">Bulk product</span>
+                <select
+                  className="mart-select"
+                  value={bulkProductId}
                   onChange={(e) => {
-                    const next = [...outputs];
-                    next[idx] = { ...next[idx], quantity: e.target.value };
-                    setOutputs(next);
+                    setBulkProductId(e.target.value);
+                    setBulkLotId('');
+                    setOutputs([{ productId: '', quantity: '', mrp: '' }]);
                   }}
-                />
-                <input
-                  className="mart-input"
-                  placeholder="MRP (opt)"
-                  inputMode="decimal"
-                  value={line.mrp}
-                  onChange={(e) => {
-                    const next = [...outputs];
-                    next[idx] = { ...next[idx], mrp: e.target.value };
-                    setOutputs(next);
-                  }}
-                />
-                <button
-                  type="button"
-                  className="mart-btn mart-btn--ghost mart-btn--sm"
-                  onClick={() => setOutputs(outputs.filter((_, i) => i !== idx))}
-                  disabled={outputs.length <= 1}
                 >
-                  ✕
-                </button>
+                  <option value="">Select bulk…</option>
+                  {bulkProducts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {p.unit ?? 'KG'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="mart-field">
+                <span className="mart-field__label">Lot (optional)</span>
+                <select
+                  className="mart-select"
+                  value={bulkLotId}
+                  onChange={(e) => setBulkLotId(e.target.value)}
+                  disabled={!bulkProductId}
+                >
+                  <option value="">Auto FIFO</option>
+                  {bulkLots.map((s) => (
+                    <option key={s.lotId} value={s.lotId}>
+                      {s.lotBarcode} · qty {s.quantityOnHand}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </section>
+
+          <section className="mod-card">
+            <header className="mod-card__head">
+              <h3>Pack outputs</h3>
+              <button
+                type="button"
+                className="mart-btn mart-btn--ghost mart-btn--sm"
+                onClick={() => setOutputs([...outputs, { productId: '', quantity: '', mrp: '' }])}
+              >
+                + Pack size
+              </button>
+            </header>
+            {outputs.map((line, idx) => (
+              <div key={idx} className="mod-grid mod-grid--4">
+                <label className="mart-field mod-span-2">
+                  <span className="mart-field__label">Pack SKU</span>
+                  <select
+                    className="mart-select"
+                    value={line.productId}
+                    onChange={(e) => {
+                      const next = [...outputs];
+                      next[idx] = { ...next[idx], productId: e.target.value };
+                      setOutputs(next);
+                    }}
+                  >
+                    <option value="">Select pack…</option>
+                    {packProducts.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} · {p.packInputQtyPerOutput}/pc
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="mart-field">
+                  <span className="mart-field__label">Qty</span>
+                  <input
+                    className="mart-input"
+                    inputMode="decimal"
+                    value={line.quantity}
+                    onChange={(e) => {
+                      const next = [...outputs];
+                      next[idx] = { ...next[idx], quantity: e.target.value };
+                      setOutputs(next);
+                    }}
+                  />
+                </label>
+                <label className="mart-field">
+                  <span className="mart-field__label">MRP</span>
+                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                    <input
+                      className="mart-input"
+                      style={{ flex: 1, minWidth: 0 }}
+                      inputMode="decimal"
+                      value={line.mrp}
+                      onChange={(e) => {
+                        const next = [...outputs];
+                        next[idx] = { ...next[idx], mrp: e.target.value };
+                        setOutputs(next);
+                      }}
+                      placeholder="Opt"
+                    />
+                    <button
+                      type="button"
+                      className="mart-btn mart-btn--ghost mart-btn--sm"
+                      onClick={() => setOutputs(outputs.filter((_, i) => i !== idx))}
+                      disabled={outputs.length <= 1}
+                      aria-label="Remove line"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </label>
               </div>
             ))}
-            <button
-              type="button"
-              className="mart-btn mart-btn--ghost mart-btn--sm"
-              onClick={() => setOutputs([...outputs, { productId: '', quantity: '', mrp: '' }])}
-            >
-              + Add pack size
+            <label className="mart-field">
+              <span className="mart-field__label">Remark</span>
+              <input
+                className="mart-input"
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+                placeholder="Optional"
+              />
+            </label>
+            <button type="submit" className="mart-btn" disabled={busy || !facilityId || !bulkProductId}>
+              {busy ? 'Packing…' : 'Post packing conversion'}
             </button>
-          </fieldset>
-
-          <label>
-            Remark
-            <input className="mart-input" value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Optional" />
-          </label>
-
-          <button type="submit" className="mart-btn" disabled={busy || !facilityId || !bulkProductId}>
-            {busy ? 'Packing…' : 'Post packing conversion'}
-          </button>
+          </section>
         </form>
-      )}
+      ) : null}
 
-      <h3 style={{ marginTop: 28 }}>Recent packing</h3>
-      {history.length === 0 ? (
-        <p className="mart-muted">No packing jobs yet at this facility.</p>
-      ) : (
-        <div className="mart-table-wrap">
-          <table className="mart-table">
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>Bulk used</th>
-                <th>Lines</th>
-                <th>Remark</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.map((o) => (
-                <tr key={o.id}>
-                  <td>{formatWhen(o.createdAt)}</td>
-                  <td>{o.totalBulkConsumed}</td>
-                  <td>
-                    {o.lines
-                      .filter((l) => l.direction === 'OUT')
-                      .map((l) => `${l.quantity} pcs`)
-                      .join(', ') || '—'}
-                  </td>
-                  <td>{o.remark ?? '—'}</td>
+      {!loading && view === 'history' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', minHeight: 0, flex: 1 }}>
+          <div className="mod-toolbar">
+            <input
+              className="mart-input mod-toolbar__search"
+              value={historyQuery}
+              onChange={(e) => setHistoryQuery(e.target.value)}
+              placeholder="Search packing history…"
+              aria-label="Search packing"
+            />
+          </div>
+          <div className="mart-table-wrap mod-table-wrap">
+            <table className="mart-table">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Bulk used</th>
+                  <th>Outputs</th>
+                  <th>Remark</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {filteredHistory.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="mart-muted">
+                      No packing jobs yet at this facility.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredHistory.map((o) => (
+                    <tr key={o.id}>
+                      <td data-label="When">{formatWhen(o.createdAt)}</td>
+                      <td data-label="Bulk used">{o.totalBulkConsumed}</td>
+                      <td data-label="Outputs" data-span="">
+                        {o.lines
+                          .filter((l) => l.direction === 'OUT')
+                          .map((l) => `${l.quantity} pcs`)
+                          .join(', ') || '—'}
+                      </td>
+                      <td data-label="Remark">{o.remark ?? '—'}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -1,5 +1,6 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MartLoader } from '../components/MartLoader';
+import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
 import { useDataPort } from '../context';
 import type {
   MartFacility,
@@ -12,6 +13,27 @@ import type {
 type Mode = 'browse' | 'count' | 'transfer' | 'locations';
 type CountFilter = 'all' | 'pending' | 'mismatch';
 type LocationAction = 'put' | 'return';
+type StockSortKey = 'product' | 'lot' | 'location' | 'qty' | 'lastSold' | 'mrp' | 'expiry';
+
+interface StockColumnFilters {
+  product: string;
+  lot: string;
+  location: string;
+  qty: string;
+  lastSold: string;
+  mrp: string;
+  expiry: string;
+}
+
+const EMPTY_STOCK_FILTERS: StockColumnFilters = {
+  product: '',
+  lot: '',
+  location: '',
+  qty: '',
+  lastSold: '',
+  mrp: '',
+  expiry: '',
+};
 
 function formatWhen(value: string): string {
   const d = new Date(value);
@@ -54,6 +76,9 @@ export function StockPage(): JSX.Element {
   const [mode, setMode] = useState<Mode>('browse');
   const [rows, setRows] = useState<MartStockRow[]>([]);
   const [query, setQuery] = useState('');
+  const [columnFilters, setColumnFilters] = useState<StockColumnFilters>(EMPTY_STOCK_FILTERS);
+  const [sortKey, setSortKey] = useState<StockSortKey>('product');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [countQuery, setCountQuery] = useState('');
   const [countFilter, setCountFilter] = useState<CountFilter>('all');
   const [selected, setSelected] = useState<MartStockRow | null>(null);
@@ -113,9 +138,24 @@ export function StockPage(): JSX.Element {
     }
   };
 
+  const skipBrowseDebounce = useRef(true);
+
   useEffect(() => {
     void load();
   }, [port]);
+
+  useEffect(() => {
+    if (mode !== 'browse') return;
+    if (skipBrowseDebounce.current) {
+      skipBrowseDebounce.current = false;
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      void load(query);
+    }, 280);
+    return () => window.clearTimeout(handle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, mode]);
 
   useEffect(() => {
     if (!canCount && mode === 'count') setMode('browse');
@@ -264,6 +304,69 @@ export function StockPage(): JSX.Element {
     );
   }, [locationRows, locationQuery]);
 
+  const activeColumnFilters = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(columnFilters).map(([key, value]) => [key, value.trim().toLowerCase()]),
+      ) as Record<keyof StockColumnFilters, string>,
+    [columnFilters],
+  );
+  const hasColumnFilters = Object.values(columnFilters).some((v) => v.trim());
+
+  const browseRows = useMemo(() => {
+    const filtered = rows.filter((row) => {
+      const fields = {
+        product: `${row.productName} ${row.sku}`,
+        lot: `${row.lotBarcode} ${row.batchNumber}`,
+        location: row.aisleShelfLocation?.trim() || '',
+        qty: String(row.quantityOnHand),
+        lastSold: formatLastInvoice(row.lastSoldAt),
+        mrp: String(row.mrp),
+        expiry: String(row.expiryDate).slice(0, 10),
+      };
+      for (const key of Object.keys(activeColumnFilters) as Array<keyof StockColumnFilters>) {
+        const needle = activeColumnFilters[key];
+        if (!needle) continue;
+        if (!fields[key].toLowerCase().includes(needle)) return false;
+      }
+      return true;
+    });
+    return [...filtered].sort((a, b) => {
+      if (sortKey === 'qty') return compareSortable(a.quantityOnHand, b.quantityOnHand, sortDir);
+      if (sortKey === 'mrp') return compareSortable(a.mrp, b.mrp, sortDir);
+      if (sortKey === 'lastSold') {
+        const at = a.lastSoldAt ? new Date(a.lastSoldAt).getTime() : 0;
+        const bt = b.lastSoldAt ? new Date(b.lastSoldAt).getTime() : 0;
+        return compareSortable(at, bt, sortDir);
+      }
+      if (sortKey === 'expiry') {
+        return compareSortable(String(a.expiryDate).slice(0, 10), String(b.expiryDate).slice(0, 10), sortDir);
+      }
+      if (sortKey === 'lot') {
+        return compareSortable(a.lotBarcode || a.batchNumber || '', b.lotBarcode || b.batchNumber || '', sortDir);
+      }
+      if (sortKey === 'location') {
+        return compareSortable(a.aisleShelfLocation ?? '', b.aisleShelfLocation ?? '', sortDir);
+      }
+      return compareSortable(a.productName, b.productName, sortDir);
+    });
+  }, [rows, activeColumnFilters, sortKey, sortDir]);
+
+  const toggleSort = (key: string): void => {
+    const next = nextSortState(
+      sortKey,
+      sortDir,
+      key as StockSortKey,
+      key === 'qty' || key === 'mrp' || key === 'lastSold' ? 'desc' : 'asc',
+    );
+    setSortKey(next.key);
+    setSortDir(next.dir);
+  };
+
+  const setColumnFilter = <K extends keyof StockColumnFilters>(key: K, value: string): void => {
+    setColumnFilters((prev) => ({ ...prev, [key]: value }));
+  };
+
   const openCounts = useMemo(
     () => sessions.filter((s) => s.status === 'IN_PROGRESS'),
     [sessions],
@@ -302,11 +405,6 @@ export function StockPage(): JSX.Element {
       return hay.includes(q);
     });
   }, [stocktake, countQuery, countFilter]);
-
-  const onSearch = (event: FormEvent): void => {
-    event.preventDefault();
-    void load(query);
-  };
 
   const startStocktake = async (): Promise<void> => {
     if (!port.startStocktake) {
@@ -462,27 +560,44 @@ export function StockPage(): JSX.Element {
       <div className="mart-page-head stock-head">
         <h2>Stock</h2>
         {mode === 'browse' || mode === 'locations' ? (
-          <form
-            className="stock-search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (mode === 'locations') void loadLocations(locationQuery);
-              else void onSearch(e);
-            }}
-          >
+          <div className="stock-search">
             <input
               className="mart-input"
               value={mode === 'locations' ? locationQuery : query}
               onChange={(e) =>
                 mode === 'locations' ? setLocationQuery(e.target.value) : setQuery(e.target.value)
               }
-              placeholder="Search product, barcode, lot"
+              placeholder="Search as you type — product, barcode, lot"
               aria-label="Search stock"
             />
-            <button type="submit" className="mart-btn mart-btn--ghost mart-btn--sm" disabled={loading}>
-              {loading ? '…' : 'Search'}
-            </button>
-          </form>
+            {(mode === 'browse' ? query.trim() || hasColumnFilters : locationQuery.trim()) ? (
+              <button
+                type="button"
+                className="mart-btn mart-btn--ghost mart-btn--sm"
+                onClick={() => {
+                  if (mode === 'locations') {
+                    setLocationQuery('');
+                    void loadLocations('');
+                  } else {
+                    setQuery('');
+                    setColumnFilters(EMPTY_STOCK_FILTERS);
+                  }
+                }}
+              >
+                Clear
+              </button>
+            ) : null}
+            {mode === 'locations' ? (
+              <button
+                type="button"
+                className="mart-btn mart-btn--ghost mart-btn--sm"
+                disabled={loading}
+                onClick={() => void loadLocations(locationQuery)}
+              >
+                {loading ? '…' : 'Refresh'}
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -857,25 +972,91 @@ export function StockPage(): JSX.Element {
               <table className="mart-table">
                 <thead>
                   <tr>
-                    <th>Product</th>
-                    <th>Lot / batch</th>
-                    <th>Where seen</th>
-                    <th>System qty</th>
-                    <th>Last invoice</th>
-                    <th>MRP</th>
-                    <th>Expiry</th>
+                    <SortableTh label="Product" sortKey="product" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="Lot / batch" sortKey="lot" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="Where seen" sortKey="location" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="System qty" sortKey="qty" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="Last invoice" sortKey="lastSold" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="MRP" sortKey="mrp" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="Expiry" sortKey="expiry" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                     <th></th>
+                  </tr>
+                  <tr className="mart-col-filters">
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter product"
+                        value={columnFilters.product}
+                        onChange={(e) => setColumnFilter('product', e.target.value)}
+                        aria-label="Filter by product"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter lot"
+                        value={columnFilters.lot}
+                        onChange={(e) => setColumnFilter('lot', e.target.value)}
+                        aria-label="Filter by lot"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter location"
+                        value={columnFilters.location}
+                        onChange={(e) => setColumnFilter('location', e.target.value)}
+                        aria-label="Filter by location"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter qty"
+                        value={columnFilters.qty}
+                        onChange={(e) => setColumnFilter('qty', e.target.value)}
+                        aria-label="Filter by qty"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter last sold"
+                        value={columnFilters.lastSold}
+                        onChange={(e) => setColumnFilter('lastSold', e.target.value)}
+                        aria-label="Filter by last invoice"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter MRP"
+                        value={columnFilters.mrp}
+                        onChange={(e) => setColumnFilter('mrp', e.target.value)}
+                        aria-label="Filter by MRP"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter expiry"
+                        value={columnFilters.expiry}
+                        onChange={(e) => setColumnFilter('expiry', e.target.value)}
+                        aria-label="Filter by expiry"
+                      />
+                    </th>
+                    <th aria-hidden />
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.length === 0 ? (
+                  {browseRows.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="mart-muted">
-                        No stock rows found.
+                        {query.trim() || hasColumnFilters ? 'No stock rows match this search' : 'No stock rows found.'}
                       </td>
                     </tr>
                   ) : (
-                    rows.map((row) => (
+                    browseRows.map((row) => (
                       <tr key={`${row.lotId}-${row.facilityId}`}>
                         <td>
                           <div className="stock-name">

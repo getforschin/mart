@@ -1,7 +1,28 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { MartLoader } from '../components/MartLoader';
+import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
 import { useDataPort } from '../context';
 import type { MartCustomer } from '../types';
+
+type CustSortKey = 'name' | 'mobile' | 'address' | 'card' | 'due' | 'status';
+
+interface ColumnFilters {
+  name: string;
+  mobile: string;
+  address: string;
+  card: string;
+  due: string;
+  status: string;
+}
+
+const EMPTY_COLUMN_FILTERS: ColumnFilters = {
+  name: '',
+  mobile: '',
+  address: '',
+  card: '',
+  due: '',
+  status: '',
+};
 
 function money(value: number): string {
   return `₹${Number(value || 0).toLocaleString('en-IN', {
@@ -62,6 +83,9 @@ export function CustomersPage(): JSX.Element {
   const port = useDataPort();
   const [allRows, setAllRows] = useState<MartCustomer[]>([]);
   const [query, setQuery] = useState('');
+  const [columnFilters, setColumnFilters] = useState<ColumnFilters>(EMPTY_COLUMN_FILTERS);
+  const [sortKey, setSortKey] = useState<CustSortKey>('name');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [form, setForm] = useState<CustomerFormState>(EMPTY_FORM);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -95,24 +119,78 @@ export function CustomersPage(): JSX.Element {
   }, [showForm, form.id]);
 
   const normalizedQuery = query.trim().toLowerCase();
+  const activeColumnFilters = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(columnFilters).map(([key, value]) => [key, value.trim().toLowerCase()]),
+      ) as Record<keyof ColumnFilters, string>,
+    [columnFilters],
+  );
+  const hasColumnFilters = Object.values(columnFilters).some((v) => v.trim());
+
   const rows = useMemo(() => {
-    if (!normalizedQuery) return allRows;
-    return allRows.filter((row) => {
-      const hay = [
-        row.name,
-        row.mobile,
-        row.membershipCard ?? '',
-        row.email ?? '',
-        row.address ?? '',
-        row.city ?? '',
-        row.state ?? '',
-        row.pincode ?? '',
-      ]
-        .join(' ')
-        .toLowerCase();
-      return hay.includes(normalizedQuery);
+    const filtered = allRows.filter((row) => {
+      const addressLabel = formatAddress(row);
+      const statusLabel = row.isSynced === 0 ? 'pending sync' : 'synced';
+      const fields = {
+        name: `${row.name} ${row.email ?? ''}`,
+        mobile: row.mobile,
+        address: addressLabel,
+        card: row.membershipCard ?? '',
+        due: String(Number(row.previousDue || 0)),
+        status: `${statusLabel}${row.whatsappOptIn ? ' wa' : ''}`,
+      };
+      if (normalizedQuery) {
+        const hay = [
+          row.name,
+          row.mobile,
+          row.membershipCard ?? '',
+          row.email ?? '',
+          addressLabel,
+          fields.status,
+          fields.due,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(normalizedQuery)) return false;
+      }
+      for (const key of Object.keys(activeColumnFilters) as Array<keyof ColumnFilters>) {
+        const needle = activeColumnFilters[key];
+        if (!needle) continue;
+        if (!fields[key].toLowerCase().includes(needle)) return false;
+      }
+      return true;
     });
-  }, [allRows, normalizedQuery]);
+
+    return [...filtered].sort((a, b) => {
+      if (sortKey === 'due') {
+        return compareSortable(Number(a.previousDue || 0), Number(b.previousDue || 0), sortDir);
+      }
+      if (sortKey === 'address') {
+        return compareSortable(formatAddress(a), formatAddress(b), sortDir);
+      }
+      if (sortKey === 'card') {
+        return compareSortable(a.membershipCard ?? '', b.membershipCard ?? '', sortDir);
+      }
+      if (sortKey === 'status') {
+        return compareSortable(a.isSynced === 0 ? 0 : 1, b.isSynced === 0 ? 0 : 1, sortDir);
+      }
+      if (sortKey === 'mobile') {
+        return compareSortable(a.mobile, b.mobile, sortDir);
+      }
+      return compareSortable(a.name, b.name, sortDir);
+    });
+  }, [allRows, normalizedQuery, activeColumnFilters, sortKey, sortDir]);
+
+  const toggleSort = (key: string): void => {
+    const next = nextSortState(sortKey, sortDir, key as CustSortKey, key === 'due' ? 'desc' : 'asc');
+    setSortKey(next.key);
+    setSortDir(next.dir);
+  };
+
+  const setColumnFilter = <K extends keyof ColumnFilters>(key: K, value: string): void => {
+    setColumnFilters((prev) => ({ ...prev, [key]: value }));
+  };
 
   const stats = useMemo(() => {
     const withDue = allRows.filter((r) => Number(r.previousDue) > 0);
@@ -307,7 +385,7 @@ export function CustomersPage(): JSX.Element {
       <div className="cust-toolbar">
         <input
           className="mart-input cust-search"
-          placeholder="Filter by name, mobile, card, or address…"
+          placeholder="Search any column — name, mobile, card, address, due…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-label="Search customers"
@@ -315,12 +393,24 @@ export function CustomersPage(): JSX.Element {
         <span className="mart-muted">
           {loading ? (
             <MartLoader variant="inline" label="Loading directory…" />
-          ) : normalizedQuery ? (
+          ) : normalizedQuery || hasColumnFilters ? (
             `Showing ${rows.length.toLocaleString('en-IN')} of ${stats.total.toLocaleString('en-IN')}`
           ) : (
             `${stats.total.toLocaleString('en-IN')} customers`
           )}
         </span>
+        {(normalizedQuery || hasColumnFilters) && (
+          <button
+            type="button"
+            className="mart-btn mart-btn--ghost"
+            onClick={() => {
+              setQuery('');
+              setColumnFilters(EMPTY_COLUMN_FILTERS);
+            }}
+          >
+            Clear filters
+          </button>
+        )}
         <button type="button" className="mart-btn mart-btn--ghost" onClick={() => void load()} disabled={loading}>
           Refresh
         </button>
@@ -330,13 +420,70 @@ export function CustomersPage(): JSX.Element {
         <table className="mart-table cust-table">
           <thead>
             <tr>
-              <th>Customer</th>
-              <th>Mobile</th>
-              <th>Address</th>
-              <th>Card</th>
-              <th>Due</th>
-              <th>Status</th>
+              <SortableTh label="Customer" sortKey="name" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+              <SortableTh label="Mobile" sortKey="mobile" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+              <SortableTh label="Address" sortKey="address" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+              <SortableTh label="Card" sortKey="card" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+              <SortableTh label="Due" sortKey="due" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+              <SortableTh label="Status" sortKey="status" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
               <th>Actions</th>
+            </tr>
+            <tr className="mart-col-filters">
+              <th>
+                <input
+                  className="mart-input mart-col-filter"
+                  placeholder="Filter name"
+                  value={columnFilters.name}
+                  onChange={(e) => setColumnFilter('name', e.target.value)}
+                  aria-label="Filter by name"
+                />
+              </th>
+              <th>
+                <input
+                  className="mart-input mart-col-filter"
+                  placeholder="Filter mobile"
+                  value={columnFilters.mobile}
+                  onChange={(e) => setColumnFilter('mobile', e.target.value)}
+                  aria-label="Filter by mobile"
+                />
+              </th>
+              <th>
+                <input
+                  className="mart-input mart-col-filter"
+                  placeholder="Filter address"
+                  value={columnFilters.address}
+                  onChange={(e) => setColumnFilter('address', e.target.value)}
+                  aria-label="Filter by address"
+                />
+              </th>
+              <th>
+                <input
+                  className="mart-input mart-col-filter"
+                  placeholder="Filter card"
+                  value={columnFilters.card}
+                  onChange={(e) => setColumnFilter('card', e.target.value)}
+                  aria-label="Filter by card"
+                />
+              </th>
+              <th>
+                <input
+                  className="mart-input mart-col-filter"
+                  placeholder="Filter due"
+                  value={columnFilters.due}
+                  onChange={(e) => setColumnFilter('due', e.target.value)}
+                  aria-label="Filter by due"
+                />
+              </th>
+              <th>
+                <input
+                  className="mart-input mart-col-filter"
+                  placeholder="synced / pending"
+                  value={columnFilters.status}
+                  onChange={(e) => setColumnFilter('status', e.target.value)}
+                  aria-label="Filter by status"
+                />
+              </th>
+              <th aria-hidden />
             </tr>
           </thead>
           <tbody>
@@ -349,7 +496,7 @@ export function CustomersPage(): JSX.Element {
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={7}>
-                  {normalizedQuery
+                  {normalizedQuery || hasColumnFilters
                     ? 'No customers match this search'
                     : 'No customers in local directory yet — sync from cloud'}
                 </td>

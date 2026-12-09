@@ -1,8 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useBillingAmend } from '../billingAmendContext';
 import { MartLoader } from '../components/MartLoader';
+import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
 import { useDataPort } from '../context';
 import type { MartSaleEditLog, MartSaleRow } from '../types';
+
+type SalesSortKey = 'invoice' | 'customer' | 'type' | 'amount' | 'pay' | 'when' | 'sync';
+
+interface SalesColumnFilters {
+  invoice: string;
+  customer: string;
+  type: string;
+  amount: string;
+  pay: string;
+  when: string;
+  sync: string;
+}
+
+const EMPTY_SALES_FILTERS: SalesColumnFilters = {
+  invoice: '',
+  customer: '',
+  type: '',
+  amount: '',
+  pay: '',
+  when: '',
+  sync: '',
+};
 
 function money(value: number): string {
   return `₹${Number(value || 0).toLocaleString('en-IN', {
@@ -19,8 +42,31 @@ function todayLocal(): string {
   return `${y}-${m}-${day}`;
 }
 
+function shiftDate(base: string, days: number): string {
+  const d = new Date(`${base}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function monthStart(base: string): string {
+  const d = new Date(`${base}T12:00:00`);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}-01`;
+}
+
 function canManageSales(role?: string): boolean {
   return role === 'STORE_MANAGER' || role === 'MART_ADMIN' || role === 'SUPERADMIN';
+}
+
+function formatRangeLabel(fromDate: string, toDate: string, fromTime: string, toTime: string): string {
+  if (fromDate === toDate) {
+    return `${fromDate} · ${fromTime}–${toTime}`;
+  }
+  return `${fromDate} ${fromTime} → ${toDate} ${toTime}`;
 }
 
 export function SalesPage(): JSX.Element {
@@ -36,14 +82,18 @@ export function SalesPage(): JSX.Element {
   const [fromTime, setFromTime] = useState('00:00');
   const [toTime, setToTime] = useState('23:59');
   const [query, setQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'createdAt' | 'finalPayable' | 'invoiceNumber'>('createdAt');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [columnFilters, setColumnFilters] = useState<SalesColumnFilters>(EMPTY_SALES_FILTERS);
+  const [sortKey, setSortKey] = useState<SalesSortKey>('when');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [serverSortBy, setServerSortBy] = useState<'createdAt' | 'finalPayable' | 'invoiceNumber'>('createdAt');
+  const [serverSortDir, setServerSortDir] = useState<'asc' | 'desc'>('desc');
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<MartSaleRow | null>(null);
   const [editLog, setEditLog] = useState<MartSaleEditLog[]>([]);
 
   const manager = canManageSales(role);
+  const today = todayLocal();
 
   const load = async (): Promise<void> => {
     setLoading(true);
@@ -58,8 +108,8 @@ export function SalesPage(): JSX.Element {
         from,
         to,
         query: query.trim() || undefined,
-        sortBy,
-        sortDir,
+        sortBy: serverSortBy,
+        sortDir: serverSortDir,
       });
       setRows(list);
     } catch (err) {
@@ -72,13 +122,114 @@ export function SalesPage(): JSX.Element {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [port, fromDate, toDate, fromTime, toTime, sortBy, sortDir]);
+  }, [port, fromDate, toDate, fromTime, toTime, serverSortBy, serverSortDir]);
+
+  const applyPreset = (preset: 'today' | 'yesterday' | '7d' | 'month'): void => {
+    const now = todayLocal();
+    if (preset === 'today') {
+      setFromDate(now);
+      setToDate(now);
+    } else if (preset === 'yesterday') {
+      const y = shiftDate(now, -1);
+      setFromDate(y);
+      setToDate(y);
+    } else if (preset === '7d') {
+      setFromDate(shiftDate(now, -6));
+      setToDate(now);
+    } else {
+      setFromDate(monthStart(now));
+      setToDate(now);
+    }
+    setFromTime('00:00');
+    setToTime('23:59');
+    setQuery('');
+    setColumnFilters(EMPTY_SALES_FILTERS);
+  };
+
+  const activeColumnFilters = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(columnFilters).map(([key, value]) => [key, value.trim().toLowerCase()]),
+      ) as Record<keyof SalesColumnFilters, string>,
+    [columnFilters],
+  );
+  const hasColumnFilters = Object.values(columnFilters).some((v) => v.trim());
+
+  const visibleRows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const filtered = rows.filter((row) => {
+      const fields = {
+        invoice: row.invoiceNumber ?? row.id.slice(0, 8),
+        customer: `${row.customerName ?? ''} ${row.customerMobile ?? ''}`,
+        type: row.saleType?.replace('_', ' ') ?? '',
+        amount: String(row.finalPayable ?? 0),
+        pay: row.paymentChannel ?? '',
+        when: String(row.createdAt).replace('T', ' ').slice(0, 19),
+        sync: row.isSynced === 0 ? 'pending' : 'synced',
+      };
+      if (q) {
+        const hay = Object.values(fields).join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      for (const key of Object.keys(activeColumnFilters) as Array<keyof SalesColumnFilters>) {
+        const needle = activeColumnFilters[key];
+        if (!needle) continue;
+        if (!fields[key].toLowerCase().includes(needle)) return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortKey === 'amount') return compareSortable(Number(a.finalPayable || 0), Number(b.finalPayable || 0), sortDir);
+      if (sortKey === 'when') {
+        return compareSortable(new Date(a.createdAt).getTime(), new Date(b.createdAt).getTime(), sortDir);
+      }
+      if (sortKey === 'sync') {
+        return compareSortable(a.isSynced === 0 ? 0 : 1, b.isSynced === 0 ? 0 : 1, sortDir);
+      }
+      if (sortKey === 'invoice') {
+        return compareSortable(a.invoiceNumber ?? a.id, b.invoiceNumber ?? b.id, sortDir);
+      }
+      if (sortKey === 'customer') {
+        return compareSortable(a.customerName ?? '', b.customerName ?? '', sortDir);
+      }
+      if (sortKey === 'type') {
+        return compareSortable(a.saleType ?? '', b.saleType ?? '', sortDir);
+      }
+      return compareSortable(a.paymentChannel ?? '', b.paymentChannel ?? '', sortDir);
+    });
+  }, [rows, query, activeColumnFilters, sortKey, sortDir]);
 
   const stats = useMemo(() => {
-    const total = rows.reduce((s, r) => s + Number(r.finalPayable || 0), 0);
-    const pending = rows.filter((r) => r.isSynced === 0).length;
-    return { count: rows.length, total, pending };
-  }, [rows]);
+    const total = visibleRows.reduce((s, r) => s + Number(r.finalPayable || 0), 0);
+    const pending = visibleRows.filter((r) => r.isSynced === 0).length;
+    return { count: visibleRows.length, total, pending, loaded: rows.length };
+  }, [visibleRows, rows.length]);
+
+  const toggleSort = (key: string): void => {
+    const next = nextSortState(
+      sortKey,
+      sortDir,
+      key as SalesSortKey,
+      key === 'amount' || key === 'when' ? 'desc' : 'asc',
+    );
+    setSortKey(next.key);
+    setSortDir(next.dir);
+    if (next.key === 'when') {
+      setServerSortBy('createdAt');
+      setServerSortDir(next.dir);
+    } else if (next.key === 'amount') {
+      setServerSortBy('finalPayable');
+      setServerSortDir(next.dir);
+    } else if (next.key === 'invoice') {
+      setServerSortBy('invoiceNumber');
+      setServerSortDir(next.dir);
+    }
+  };
+
+  const setColumnFilter = <K extends keyof SalesColumnFilters>(key: K, value: string): void => {
+    setColumnFilters((prev) => ({ ...prev, [key]: value }));
+  };
 
   const openDetail = async (id: string): Promise<void> => {
     setSelectedId(id);
@@ -105,71 +256,117 @@ export function SalesPage(): JSX.Element {
     });
   };
 
-  const filteredQueryHint = query.trim()
-    ? rows.filter((r) => {
-        const hay = `${r.invoiceNumber ?? ''} ${r.customerName ?? ''} ${r.customerMobile ?? ''}`.toLowerCase();
-        return hay.includes(query.trim().toLowerCase());
-      })
-    : rows;
+  const activePreset =
+    fromTime === '00:00' && toTime === '23:59'
+      ? fromDate === toDate && fromDate === today
+        ? 'today'
+        : fromDate === toDate && fromDate === shiftDate(today, -1)
+          ? 'yesterday'
+          : fromDate === shiftDate(today, -6) && toDate === today
+            ? '7d'
+            : fromDate === monthStart(today) && toDate === today
+              ? 'month'
+              : null
+      : null;
 
   return (
     <div className="mart-page sales-page">
       <div className="sales-toolbar">
         <h2 className="sales-toolbar__title">Sales</h2>
         <span className="sales-pill">
-          {stats.count} bills · {money(stats.total)}
-          {stats.pending > 0 ? ` · ${stats.pending} pending` : ''}
+          {loading ? (
+            <MartLoader variant="inline" label="Loading…" />
+          ) : (
+            `${stats.count} bills · ${money(stats.total)}${stats.pending > 0 ? ` · ${stats.pending} pending` : ''}`
+          )}
         </span>
-        <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} aria-label="From date" />
-        <input type="time" value={fromTime} onChange={(e) => setFromTime(e.target.value)} aria-label="From time" />
-        <span className="sales-toolbar__sep">–</span>
-        <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} aria-label="To date" />
-        <input type="time" value={toTime} onChange={(e) => setToTime(e.target.value)} aria-label="To time" />
-        <select
-          value={`${sortBy}:${sortDir}`}
-          aria-label="Sort"
-          onChange={(e) => {
-            const [by, dir] = e.target.value.split(':') as [
-              'createdAt' | 'finalPayable' | 'invoiceNumber',
-              'asc' | 'desc',
-            ];
-            setSortBy(by);
-            setSortDir(dir);
-          }}
-        >
-          <option value="createdAt:desc">Newest</option>
-          <option value="createdAt:asc">Oldest</option>
-          <option value="finalPayable:desc">Amount ↓</option>
-          <option value="finalPayable:asc">Amount ↑</option>
-          <option value="invoiceNumber:asc">Invoice A–Z</option>
-          <option value="invoiceNumber:desc">Invoice Z–A</option>
-        </select>
         <input
           className="sales-toolbar__search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Invoice / customer / mobile"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') void load();
-          }}
+          placeholder="Search invoice / customer / mobile / pay…"
+          aria-label="Search sales"
         />
-        <button type="button" className="mart-btn mart-btn--sm" onClick={() => void load()} disabled={loading}>
-          {loading ? <MartLoader variant="inline" label="Apply" /> : 'Apply'}
-        </button>
-        <button
-          type="button"
-          className="mart-btn mart-btn--ghost mart-btn--sm"
-          onClick={() => {
-            setFromDate(todayLocal());
-            setToDate(todayLocal());
-            setFromTime('00:00');
-            setToTime('23:59');
-            setQuery('');
-          }}
-        >
-          Today
+        {(query.trim() || hasColumnFilters) && (
+          <button
+            type="button"
+            className="mart-btn mart-btn--ghost mart-btn--sm"
+            onClick={() => {
+              setQuery('');
+              setColumnFilters(EMPTY_SALES_FILTERS);
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+        <button type="button" className="mart-btn mart-btn--ghost mart-btn--sm" onClick={() => void load()} disabled={loading}>
+          Refresh
         </button>
       </div>
+
+      <section className="sales-range" aria-label="Date range">
+        <div className="sales-range__presets" role="group" aria-label="Quick ranges">
+          {(
+            [
+              ['today', 'Today'],
+              ['yesterday', 'Yesterday'],
+              ['7d', 'Last 7 days'],
+              ['month', 'This month'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`sales-range__chip ${activePreset === id ? 'is-active' : ''}`}
+              onClick={() => applyPreset(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="sales-range__editor">
+          <div className="sales-range__side">
+            <span className="sales-range__label">From</span>
+            <div className="sales-range__fields">
+              <input
+                type="date"
+                value={fromDate}
+                max={toDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                aria-label="From date"
+              />
+              <input
+                type="time"
+                value={fromTime}
+                onChange={(e) => setFromTime(e.target.value)}
+                aria-label="From time"
+              />
+            </div>
+          </div>
+          <div className="sales-range__connector" aria-hidden>
+            →
+          </div>
+          <div className="sales-range__side">
+            <span className="sales-range__label">To</span>
+            <div className="sales-range__fields">
+              <input
+                type="date"
+                value={toDate}
+                min={fromDate}
+                onChange={(e) => setToDate(e.target.value)}
+                aria-label="To date"
+              />
+              <input type="time" value={toTime} onChange={(e) => setToTime(e.target.value)} aria-label="To time" />
+            </div>
+          </div>
+        </div>
+
+        <p className="sales-range__summary mart-muted">
+          Showing {formatRangeLabel(fromDate, toDate, fromTime, toTime)}
+          {query.trim() || hasColumnFilters ? ` · ${stats.count} of ${stats.loaded} loaded` : ''}
+        </p>
+      </section>
 
       {error ? <p className="mart-error">{error}</p> : null}
 
@@ -178,13 +375,78 @@ export function SalesPage(): JSX.Element {
           <table className="mart-table sales-table">
             <thead>
               <tr>
-                <th>Invoice</th>
-                <th>Customer</th>
-                <th>Type</th>
-                <th>Amount</th>
-                <th>Pay</th>
-                <th>When</th>
-                <th>Sync</th>
+                <SortableTh label="Invoice" sortKey="invoice" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                <SortableTh label="Customer" sortKey="customer" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                <SortableTh label="Type" sortKey="type" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                <SortableTh label="Amount" sortKey="amount" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                <SortableTh label="Pay" sortKey="pay" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                <SortableTh label="When" sortKey="when" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                <SortableTh label="Sync" sortKey="sync" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+              </tr>
+              <tr className="mart-col-filters">
+                <th>
+                  <input
+                    className="mart-input mart-col-filter"
+                    placeholder="Filter invoice"
+                    value={columnFilters.invoice}
+                    onChange={(e) => setColumnFilter('invoice', e.target.value)}
+                    aria-label="Filter by invoice"
+                  />
+                </th>
+                <th>
+                  <input
+                    className="mart-input mart-col-filter"
+                    placeholder="Filter customer"
+                    value={columnFilters.customer}
+                    onChange={(e) => setColumnFilter('customer', e.target.value)}
+                    aria-label="Filter by customer"
+                  />
+                </th>
+                <th>
+                  <input
+                    className="mart-input mart-col-filter"
+                    placeholder="Filter type"
+                    value={columnFilters.type}
+                    onChange={(e) => setColumnFilter('type', e.target.value)}
+                    aria-label="Filter by type"
+                  />
+                </th>
+                <th>
+                  <input
+                    className="mart-input mart-col-filter"
+                    placeholder="Filter amount"
+                    value={columnFilters.amount}
+                    onChange={(e) => setColumnFilter('amount', e.target.value)}
+                    aria-label="Filter by amount"
+                  />
+                </th>
+                <th>
+                  <input
+                    className="mart-input mart-col-filter"
+                    placeholder="Filter pay"
+                    value={columnFilters.pay}
+                    onChange={(e) => setColumnFilter('pay', e.target.value)}
+                    aria-label="Filter by payment"
+                  />
+                </th>
+                <th>
+                  <input
+                    className="mart-input mart-col-filter"
+                    placeholder="Filter when"
+                    value={columnFilters.when}
+                    onChange={(e) => setColumnFilter('when', e.target.value)}
+                    aria-label="Filter by when"
+                  />
+                </th>
+                <th>
+                  <input
+                    className="mart-input mart-col-filter"
+                    placeholder="synced / pending"
+                    value={columnFilters.sync}
+                    onChange={(e) => setColumnFilter('sync', e.target.value)}
+                    aria-label="Filter by sync"
+                  />
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -196,7 +458,7 @@ export function SalesPage(): JSX.Element {
                 </tr>
               ) : null}
               {!loading || rows.length > 0
-                ? filteredQueryHint.map((row) => (
+                ? visibleRows.map((row) => (
                     <tr
                       key={row.id}
                       className={selectedId === row.id ? 'sales-row--active' : undefined}
@@ -218,7 +480,7 @@ export function SalesPage(): JSX.Element {
                     </tr>
                   ))
                 : null}
-              {!loading && filteredQueryHint.length === 0 ? (
+              {!loading && visibleRows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="mart-muted">
                     No sales in this range.

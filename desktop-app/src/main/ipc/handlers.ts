@@ -280,7 +280,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('pos:upsertSupplier', wrapHandler('pos:upsertSupplier', 
       (
         _event: IpcMainInvokeEvent,
-        input: { name: string; mobile?: string; email?: string; gstin?: string },
+        input: { id?: string; name: string; mobile?: string; email?: string; gstin?: string },
       ) => posDatabaseService.upsertSupplierLocal(input),
     ),
   );

@@ -446,6 +446,7 @@ export interface PosApi {
     }>
   >;
   upsertSupplier: (input: {
+    id?: string;
     name: string;
     mobile?: string;
     email?: string;

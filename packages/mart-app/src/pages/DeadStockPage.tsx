@@ -161,16 +161,16 @@ export function DeadStockPage(): JSX.Element {
     tab === 'stillOnShelf'
       ? {
           title: 'These items are still in the shop but not selling',
-          body: `No completed bill for ${idlePeriodLabel(idleDays)} or more, and quantity is still above zero. First clear or dump the stock on the Stock page, then hide the empty product from billing.`,
+          body: `Only products with no completed bill for ${idlePeriodLabel(idleDays)} or more, and quantity above zero. First clear or dump stock on the Stock page, then hide from billing.`,
         }
       : tab === 'emptyUnused'
         ? {
             title: 'Empty items you can hide from billing',
-            body: 'Stock is already 0 and there has been no sale for a long time. Hiding removes them from the sell screen so cashiers are not confused. Old bills stay safe.',
+            body: `Stock is already 0 and there has been no sale for ${idlePeriodLabel(idleDays)} or more. Hiding removes them from the sell screen. Old bills stay safe.`,
           }
         : {
-            title: 'Hidden from the sell screen',
-            body: 'These products stay in history but cashiers cannot sell them. Use Bring back if you start stocking them again.',
+            title: 'All products already hidden from billing',
+            body: 'This list is an archive — it does not use the “No sale for” filter. Count stays the same when you change 2 / 3 / 4 / 6 months. “Last sale” can be recent if the product was hidden during cleanup; use Bring back if cashiers still need it.',
           };
 
   const emptyCopy =
@@ -188,24 +188,31 @@ export function DeadStockPage(): JSX.Element {
           <p className="dead-hero__sub">Find products that are not selling · clean stock · hide from billing</p>
         </div>
         <div className="dead-hero__controls">
-          <label className="dead-idle">
-            No sale for
-            <select
-              className="mart-select"
-              value={idleDays}
-              onChange={(e) => {
-                setDidAutoTab(false);
-                setIdleDays(Number(e.target.value));
-              }}
-              aria-label="How long without a sale"
-            >
-              {IDLE_OPTIONS.map((opt) => (
-                <option key={opt.days} value={opt.days}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {tab !== 'hidden' ? (
+            <label className="dead-idle">
+              No sale for
+              <select
+                className="mart-select"
+                value={idleDays}
+                onChange={(e) => {
+                  setDidAutoTab(false);
+                  setIdleDays(Number(e.target.value));
+                }}
+                aria-label="How long without a sale (filters Still on shelf and Empty only)"
+              >
+                {IDLE_OPTIONS.map((opt) => (
+                  <option key={opt.days} value={opt.days}>
+                    {opt.label}+
+                  </option>
+                ))}
+              </select>
+              <span className="dead-idle__hint">filters lists 1 &amp; 2 only</span>
+            </label>
+          ) : (
+            <span className="dead-idle dead-idle--archive">
+              Archive of every hidden product · filter does not apply
+            </span>
+          )}
           <button
             type="button"
             className="mart-btn mart-btn--ghost mart-btn--sm"
@@ -262,9 +269,9 @@ export function DeadStockPage(): JSX.Element {
                 setInfo(null);
               }}
             >
-              <span>3 · Hidden</span>
+              <span>3 · Hidden (archive)</span>
               <strong>{data?.summary.discarded ?? 0}</strong>
-              <em>Not shown to cashiers · can bring back</em>
+              <em>All hidden products · not filtered by months</em>
             </button>
           </div>
 
@@ -330,71 +337,94 @@ export function DeadStockPage(): JSX.Element {
                 <tr>
                   <th>Product</th>
                   <th>On hand</th>
+                  {tab === 'hidden' ? <th>Hidden on</th> : null}
                   <th>Last sale</th>
-                  <th>No sale for</th>
+                  {tab !== 'hidden' ? <th>No sale for</th> : <th>Note</th>}
                   <th>What to do</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="mart-muted">
+                    <td colSpan={tab === 'hidden' ? 6 : 5} className="mart-muted">
                       {emptyCopy}
                     </td>
                   </tr>
                 ) : (
-                  rows.map((row) => (
-                    <tr key={row.productId}>
-                      <td>
-                        <div className="dead-name">
-                          <strong>{row.productName}</strong>
-                          <span>
-                            {[row.sku, row.baseBarcode].filter(Boolean).join(' · ') || '—'}
-                            {row.brand ? ` · ${row.brand}` : ''}
-                          </span>
-                          {tab === 'hidden' && row.discardReason ? (
-                            <span className="dead-name__reason">Hidden: {row.discardReason}</span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td>
-                        <strong className={row.quantityOnHand > 0 ? 'dead-qty--warn' : undefined}>
-                          {row.quantityOnHand}
-                        </strong>
-                      </td>
-                      <td className={!row.lastSoldAt ? 'mart-muted' : undefined}>
-                        {formatLastSale(row.lastSoldAt)}
-                      </td>
-                      <td>{formatIdle(row.idleDays)}</td>
-                      <td>
-                        {tab === 'stillOnShelf' ? (
-                          <div className="dead-action">
-                            <span className="dead-action__hint">Clear stock on Stock page first</span>
+                  rows.map((row) => {
+                    const soldRecently = tab === 'hidden' && row.idleDays < idleDays && row.lastSoldAt;
+                    return (
+                      <tr key={row.productId} className={soldRecently ? 'dead-row--recent' : undefined}>
+                        <td>
+                          <div className="dead-name">
+                            <strong>{row.productName}</strong>
+                            <span>
+                              {[row.sku, row.baseBarcode].filter(Boolean).join(' · ') || '—'}
+                              {row.brand ? ` · ${row.brand}` : ''}
+                            </span>
+                            {tab === 'hidden' && row.discardReason ? (
+                              <span className="dead-name__reason">Reason: {row.discardReason}</span>
+                            ) : null}
                           </div>
-                        ) : null}
-                        {tab === 'emptyUnused' ? (
-                          <button
-                            type="button"
-                            className="mart-btn mart-btn--danger mart-btn--sm"
-                            disabled={busyId === row.productId || !port.discardProduct}
-                            onClick={() => void hideFromBilling(row)}
-                          >
-                            {busyId === row.productId ? '…' : 'Hide from billing'}
-                          </button>
-                        ) : null}
+                        </td>
+                        <td>
+                          <strong className={row.quantityOnHand > 0 ? 'dead-qty--warn' : undefined}>
+                            {row.quantityOnHand}
+                          </strong>
+                        </td>
                         {tab === 'hidden' ? (
-                          <button
-                            type="button"
-                            className="mart-btn mart-btn--ghost mart-btn--sm"
-                            disabled={busyId === row.productId || !port.restoreProduct}
-                            onClick={() => void bringBack(row)}
-                          >
-                            {busyId === row.productId ? '…' : 'Bring back'}
-                          </button>
+                          <td className={!row.discardedAt ? 'mart-muted' : undefined}>
+                            {row.discardedAt ? formatLastSale(row.discardedAt) : 'Unknown'}
+                          </td>
                         ) : null}
-                      </td>
-                    </tr>
-                  ))
+                        <td className={!row.lastSoldAt ? 'mart-muted' : undefined}>
+                          {formatLastSale(row.lastSoldAt)}
+                        </td>
+                        {tab !== 'hidden' ? (
+                          <td>{formatIdle(row.idleDays)}</td>
+                        ) : (
+                          <td>
+                            {soldRecently ? (
+                              <span className="dead-action__hint">
+                                Sold {formatIdle(row.idleDays)} ago — maybe Bring back
+                              </span>
+                            ) : row.lastSoldAt ? (
+                              <span className="mart-muted">No sale for {formatIdle(row.idleDays)}</span>
+                            ) : (
+                              <span className="mart-muted">Never billed</span>
+                            )}
+                          </td>
+                        )}
+                        <td>
+                          {tab === 'stillOnShelf' ? (
+                            <div className="dead-action">
+                              <span className="dead-action__hint">Clear stock on Stock page first</span>
+                            </div>
+                          ) : null}
+                          {tab === 'emptyUnused' ? (
+                            <button
+                              type="button"
+                              className="mart-btn mart-btn--danger mart-btn--sm"
+                              disabled={busyId === row.productId || !port.discardProduct}
+                              onClick={() => void hideFromBilling(row)}
+                            >
+                              {busyId === row.productId ? '…' : 'Hide from billing'}
+                            </button>
+                          ) : null}
+                          {tab === 'hidden' ? (
+                            <button
+                              type="button"
+                              className="mart-btn mart-btn--ghost mart-btn--sm"
+                              disabled={busyId === row.productId || !port.restoreProduct}
+                              onClick={() => void bringBack(row)}
+                            >
+                              {busyId === row.productId ? '…' : 'Bring back'}
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

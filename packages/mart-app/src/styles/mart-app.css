@@ -983,6 +983,24 @@
   font-size: 0.75rem;
   font-weight: 600;
   color: #55665c;
+  flex-wrap: wrap;
+}
+
+.dead-idle__hint {
+  font-weight: 500;
+  color: #7a8790;
+  font-size: 0.7rem;
+}
+
+.dead-idle--archive {
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  background: #eef0f2;
+  color: #4b5563;
+}
+
+.dead-row--recent td {
+  background: rgba(247, 227, 196, 0.35);
 }
 
 .dead-info {
@@ -2613,5 +2631,251 @@
   50% {
     transform: scale(1);
     opacity: 1;
+  }
+}
+
+/* —— Operator Help —— */
+.help-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+.help-hero {
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.help-hero__copy {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.help-hero__sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.86rem;
+  color: #4a5a52;
+  max-width: 42rem;
+}
+
+.help-search {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.help-search__label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5a6a62;
+}
+
+.help-search__input {
+  width: 100%;
+}
+
+.help-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.help-cat {
+  border: 1px solid rgba(19, 32, 25, 0.12);
+  background: rgba(255, 255, 255, 0.65);
+  color: #2a3830;
+  border-radius: 999px;
+  padding: 0.28rem 0.7rem;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.help-cat:hover {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.help-cat.is-active {
+  background: #2f6b4f;
+  border-color: #2f6b4f;
+  color: #fff;
+}
+
+.help-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
+  gap: 0.75rem;
+  min-height: 0;
+  flex: 1;
+}
+
+.help-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  overflow: auto;
+  padding-right: 0.15rem;
+  min-height: 0;
+  max-height: calc(100vh - 220px);
+}
+
+.help-list__item {
+  text-align: left;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 10px;
+  padding: 0.55rem 0.65rem;
+  cursor: pointer;
+  color: inherit;
+}
+
+.help-list__item strong {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.help-list__item span {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.7rem;
+  color: #5a6a62;
+}
+
+.help-list__item:hover {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(47, 107, 79, 0.25);
+}
+
+.help-list__item.is-active {
+  background: #fff;
+  border-color: #2f6b4f;
+  box-shadow: 0 1px 0 rgba(19, 32, 25, 0.04);
+}
+
+.help-empty {
+  padding: 0.75rem;
+}
+
+.help-detail {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(19, 32, 25, 0.08);
+  border-radius: 14px;
+  padding: 1rem 1.1rem 1.15rem;
+  overflow: auto;
+  min-height: 0;
+  max-height: calc(100vh - 220px);
+}
+
+.help-detail__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.help-detail__cat {
+  margin: 0 0 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #5a6a62;
+}
+
+.help-detail__head h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.3;
+  color: #132019;
+}
+
+.help-open {
+  flex-shrink: 0;
+  background: #2f6b4f;
+  color: #fff;
+  border: 0;
+}
+
+.help-open:hover {
+  filter: brightness(1.05);
+}
+
+.help-facts {
+  margin: 0;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.help-facts > div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.help-facts dt {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #2f6b4f;
+}
+
+.help-facts dd {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: #243028;
+}
+
+.help-how {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(19, 32, 25, 0.08);
+}
+
+.help-how h4 {
+  margin: 0 0 0.45rem;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #405048;
+}
+
+.help-how ol {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.help-how li {
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.help-hint {
+  margin: 0.9rem 0 0;
+  font-size: 0.78rem;
+  color: #5a6a62;
+}
+
+@media (max-width: 860px) {
+  .help-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .help-list {
+    max-height: 220px;
+  }
+
+  .help-detail {
+    max-height: none;
   }
 }

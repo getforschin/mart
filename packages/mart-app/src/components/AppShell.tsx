@@ -15,6 +15,7 @@ import { ReportsPage } from '../pages/ReportsPage';
 import { ExpiryPage } from '../pages/ExpiryPage';
 import { BillingPage } from '../pages/BillingPage';
 import { DeadStockPage } from '../pages/DeadStockPage';
+import { HelpPage } from '../pages/HelpPage';
 
 const NAV_ORDER: MartModule[] = [
   'dashboard',
@@ -30,6 +31,7 @@ const NAV_ORDER: MartModule[] = [
   'reports',
   'expiry',
   'printers',
+  'help',
 ];
 
 /** Primary tabs for mobile bottom bar (Admin). */
@@ -108,6 +110,8 @@ export function AppShell({
             </div>
           )
         );
+      case 'help':
+        return <HelpPage onNavigate={go} hasPrinters={printersSlot != null} />;
       default:
         return <DashboardPage />;
     }

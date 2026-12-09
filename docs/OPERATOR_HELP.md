@@ -1,0 +1,28 @@
+# Mart operator help
+
+In-app guide: open **Help** in the left menu (POS or Admin). Search a feature, read **What / Why / Where**, then click **Open** to jump to that screen.
+
+## Feature map
+
+| Feature | Where | Why |
+| --- | --- | --- |
+| Dashboard | Left → Dashboard | Today’s sales, orders, low stock, latest bills |
+| Cash sale | Sale / Billing → Cash Sale | Normal counter billing + print |
+| Credit sale | Sale / Billing → Credit Sale | Customer khata / pay later (needs customer) |
+| Return | Sale / Billing → Return / Credit Note | Put goods back; fix stock & dues |
+| Amend bill | Sales → open bill → Amend | Managers fix wrong bills with a reason |
+| Sales history | Left → Sales | Find bills by date / search |
+| Customers | Left → Customers | Add/search parties; see dues |
+| Suppliers | Left → Suppliers | Vendors for purchase bills |
+| Purchases | Left → Purchases | Stock in from supplier |
+| Products | Left → Products | Catalog, SKU, barcode |
+| View stock | Stock → View stock | Browse lots; fix one qty |
+| Physical count | Stock → Physical count | Full shelf stocktake |
+| Unused items | Left → Unused items | Hide non-selling products from billing |
+| Expiry | Left → Expiry | Near-expiry lots & actions |
+| Expenses | Left → Expenses | Shop costs (not stock buys) |
+| Reports | Left → Reports | Income, costs, P&L, dues, stock value |
+| Printers | Left → Printers (POS only) | Receipt/label setup & shop header |
+| Sync | Top-right Sync (POS) | Upload offline bills to cloud |
+
+Content source of truth for the Help screen: `packages/mart-app/src/help/helpTopics.ts`.

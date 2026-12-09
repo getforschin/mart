@@ -11,7 +11,8 @@ export type MartModule =
   | 'sales'
   | 'reports'
   | 'expiry'
-  | 'printers';
+  | 'printers'
+  | 'help';
 
 export type DeadStockLabel = 'DISCARD_CANDIDATE' | 'DEAD_WITH_STOCK' | 'DISCARDED' | 'ACTIVE';
 
@@ -489,4 +490,5 @@ export const MODULE_LABELS: Record<MartModule, string> = {
   reports: 'Reports',
   expiry: 'Expiry',
   printers: 'Printers',
+  help: 'Help',
 };

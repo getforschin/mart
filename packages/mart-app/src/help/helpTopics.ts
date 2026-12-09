@@ -1,0 +1,383 @@
+import type { MartModule } from '../types';
+import { MODULE_LABELS } from '../types';
+
+export type HelpAudience = 'all' | 'offline' | 'online' | 'pos-printers';
+
+export type HelpCategory =
+  | 'start'
+  | 'selling'
+  | 'parties'
+  | 'stock'
+  | 'money'
+  | 'settings';
+
+export interface HelpTopic {
+  id: string;
+  title: string;
+  category: HelpCategory;
+  /** Left-nav module this topic opens (null = stay / top-bar only). */
+  module: MartModule | null;
+  /** Extra path after opening the module (operator steps). */
+  where: string;
+  /** What the feature does. */
+  what: string;
+  /** Why an operator should use it. */
+  why: string;
+  /** Short how-to for the counter. */
+  how: string[];
+  keywords: string[];
+  audience?: HelpAudience;
+}
+
+export const HELP_CATEGORY_LABELS: Record<HelpCategory, string> = {
+  start: 'Getting started',
+  selling: 'Selling & bills',
+  parties: 'Customers & suppliers',
+  stock: 'Stock & products',
+  money: 'Money & reports',
+  settings: 'Settings & sync',
+};
+
+export const HELP_TOPICS: HelpTopic[] = [
+  {
+    id: 'dashboard',
+    title: 'Dashboard — today at a glance',
+    category: 'start',
+    module: 'dashboard',
+    where: `Left menu → ${MODULE_LABELS.dashboard}`,
+    what: 'Shows today’s net sales, order count, new customers, low-stock alerts, payment mix, and the latest bills.',
+    why: 'Use this when you open the shop or hand over a shift — one screen tells you if sales are healthy and which items need attention.',
+    how: [
+      'Open Dashboard from the left menu (or More → Dashboard on phone).',
+      'Check “Today’s net sales” and “Today’s orders” first.',
+      'If Low stock is highlighted, open those products on Stock or Unused items.',
+      'Scroll to Latest bills to confirm recent invoices saved.',
+    ],
+    keywords: ['dashboard', 'today', 'kpi', 'overview', 'home', 'summary', 'shift'],
+  },
+  {
+    id: 'billing-cash',
+    title: 'Cash sale — quick counter bill',
+    category: 'selling',
+    module: 'billing',
+    where: `Left menu → ${MODULE_LABELS.billing} → Cash Sale`,
+    what: 'Standard walk-in bill: scan or search products, take Cash / Card / UPI, save and print.',
+    why: 'Most counter sales. Keeps stock correct and prints a receipt for the customer.',
+    how: [
+      'Open Sale / Billing.',
+      'Select Cash Sale.',
+      'Scan barcode or type product name, then set qty.',
+      'Optional: attach a customer by mobile or name.',
+      'Choose payment (CASH, CARD, or UPI) → Save & Print Invoice.',
+    ],
+    keywords: ['cash', 'sale', 'billing', 'invoice', 'scan', 'barcode', 'upi', 'card', 'counter'],
+  },
+  {
+    id: 'billing-credit',
+    title: 'Credit sale — customer due / khata',
+    category: 'selling',
+    module: 'billing',
+    where: `Left menu → ${MODULE_LABELS.billing} → Credit Sale`,
+    what: 'Bill where the customer takes goods now and pays later. Payment channel locks to CREDIT.',
+    why: 'For regular customers with running dues. Tracks outstanding so you can collect later from Customers or Reports.',
+    how: [
+      'Open Sale / Billing → Credit Sale.',
+      'You must select a customer (mobile or name).',
+      'Add products as usual.',
+      'Save & Print — amount is added to that customer’s due.',
+    ],
+    keywords: ['credit', 'khata', 'due', 'udhaar', 'pending payment', 'credit sale'],
+  },
+  {
+    id: 'billing-return',
+    title: 'Return / credit note',
+    category: 'selling',
+    module: 'billing',
+    where: `Left menu → ${MODULE_LABELS.billing} → Return / Credit Note`,
+    what: 'Reverse sold items back into stock and adjust the customer’s bill / dues.',
+    why: 'Use when a customer returns goods so inventory and money stay correct.',
+    how: [
+      'Open Sale / Billing → Return / Credit Note.',
+      'Add the returned products (and customer if needed).',
+      'Save — stock increases and the return is recorded.',
+    ],
+    keywords: ['return', 'credit note', 'refund', 'exchange', 'reverse'],
+  },
+  {
+    id: 'billing-amend',
+    title: 'Amend a saved bill',
+    category: 'selling',
+    module: 'sales',
+    where: `Left menu → ${MODULE_LABELS.sales} → open bill → Amend (manager)`,
+    what: 'Managers can reopen a completed invoice, change lines/qty/price, and save with a reason. Changes are logged.',
+    why: 'Fix wrong scans or prices without inventing a second fake bill. Audit trail stays on the sale.',
+    how: [
+      'Open Sales and find the invoice (date + search).',
+      'Open the bill detail.',
+      'If your role allows, click Amend — you jump to Billing with the bill loaded.',
+      'Edit lines, enter a reason, then Save amendment.',
+    ],
+    keywords: ['amend', 'edit bill', 'correct invoice', 'manager', 'mistake', 'change sale'],
+  },
+  {
+    id: 'sales-history',
+    title: 'Sales history — find any bill',
+    category: 'selling',
+    module: 'sales',
+    where: `Left menu → ${MODULE_LABELS.sales}`,
+    what: 'List of bills for a date/time range with totals, sync status, and bill detail (lines + amend log).',
+    why: 'Customer asks for a copy, you need today’s tally, or you must amend a wrong bill.',
+    how: [
+      'Open Sales.',
+      'Set From / To date and time, then Search if needed.',
+      'Click a row to see lines and payment.',
+      'Managers can Amend from the detail panel.',
+    ],
+    keywords: ['sales', 'history', 'invoice list', 'bills', 'find bill', 'reprint'],
+  },
+  {
+    id: 'customers',
+    title: 'Customers — add, search, dues',
+    category: 'parties',
+    module: 'customers',
+    where: `Left menu → ${MODULE_LABELS.customers}`,
+    what: 'Customer directory with name, mobile, address, and outstanding due. Add or edit from the form.',
+    why: 'Needed for credit sales, returns tied to a person, and calling customers who owe money.',
+    how: [
+      'Open Customers.',
+      'Search by name or mobile in the search box.',
+      'Click Add customer (or Edit on a row) and fill name + mobile.',
+      'Save — the customer is available on the billing screen.',
+    ],
+    keywords: ['customer', 'mobile', 'phone', 'due', 'party', 'directory', 'khata'],
+  },
+  {
+    id: 'suppliers',
+    title: 'Suppliers — vendor list',
+    category: 'parties',
+    module: 'suppliers',
+    where: `Left menu → ${MODULE_LABELS.suppliers}`,
+    what: 'Register suppliers (name, mobile) used when booking purchase bills. Shows outstanding due when available.',
+    why: 'Purchases must be tied to a supplier so payables and purchase history stay clear.',
+    how: [
+      'Open Suppliers.',
+      'Enter Name (and Mobile) at the top → save.',
+      'Use the list later when creating a purchase.',
+    ],
+    keywords: ['supplier', 'vendor', 'wholesaler', 'payable', 'party'],
+  },
+  {
+    id: 'purchases',
+    title: 'Purchases — stock in from supplier',
+    category: 'stock',
+    module: 'purchases',
+    where: `Left menu → ${MODULE_LABELS.purchases}`,
+    what: 'Create a purchase bill: pick supplier, add product lines (qty, purchase rate, MRP, sale rate), record amount paid.',
+    why: 'This is how stock enters the shop. Correct purchase rates feed profit reports and shelf pricing.',
+    how: [
+      'Open Purchases.',
+      'Choose Supplier and optional supplier invoice #.',
+      'Pick an existing product or enter a new one, set qty and rates → Add line.',
+      'Enter Paid now + payment mode → save the purchase.',
+      'Unpaid amount stays as supplier due.',
+    ],
+    keywords: ['purchase', 'grn', 'stock in', 'buy', 'supplier bill', 'mrp', 'rate'],
+  },
+  {
+    id: 'products',
+    title: 'Products — catalog & barcodes',
+    category: 'stock',
+    module: 'products',
+    where: `Left menu → ${MODULE_LABELS.products}`,
+    what: 'Create and search sellable products (name, SKU, barcode, brand). Barcode lookup can fill known items.',
+    why: 'Billing and purchases need a clean catalog. Wrong barcodes mean wrong items on the counter.',
+    how: [
+      'Open Products.',
+      'Fill Name, SKU, Barcode, Brand → Save.',
+      'Use Lookup on a barcode to see if it already exists.',
+      'Search the list when you need to confirm an item.',
+    ],
+    keywords: ['product', 'sku', 'barcode', 'catalog', 'item master', 'brand'],
+  },
+  {
+    id: 'stock-browse',
+    title: 'Stock — view lots & fix one item',
+    category: 'stock',
+    module: 'stock',
+    where: `Left menu → ${MODULE_LABELS.stock} → View stock`,
+    what: 'Browse quantity on hand by lot/batch. Select one row to set the exact shelf quantity.',
+    why: 'When one item is clearly wrong (theft, breakage, mis-count), fix it without running a full shop count.',
+    how: [
+      'Open Stock → View stock.',
+      'Search by product, barcode, or lot.',
+      'Click the row → enter the real quantity → confirm.',
+      'System qty updates for that lot.',
+    ],
+    keywords: ['stock', 'quantity', 'lot', 'batch', 'correct', 'adjust', 'on hand'],
+  },
+  {
+    id: 'stock-count',
+    title: 'Physical count — count the shelves',
+    category: 'stock',
+    module: 'stock',
+    where: `Left menu → ${MODULE_LABELS.stock} → Physical count`,
+    what: 'Start a stocktake, enter counted qty for many lots, then post differences so system stock matches shelves.',
+    why: 'Use for weekly/monthly verification so billing never sells air or hides surplus.',
+    how: [
+      'Open Stock → Physical count.',
+      'Start a count, then enter shelf qty for each line.',
+      'Filter Pending / Mismatch to finish faster.',
+      'Complete the count when done (or cancel if you opened by mistake).',
+    ],
+    keywords: ['stocktake', 'physical count', 'inventory count', 'shelf', 'mismatch'],
+  },
+  {
+    id: 'dead-stock',
+    title: 'Unused items — hide non-selling products',
+    category: 'stock',
+    module: 'deadStock',
+    where: `Left menu → ${MODULE_LABELS.deadStock}`,
+    what: 'Finds products with no sale for a chosen period. Split into still-on-shelf, empty unused, and already hidden.',
+    why: 'Keeps the sell screen clean and highlights dead capital sitting on shelves.',
+    how: [
+      'Open Unused items.',
+      'Set “No sale for” (e.g. 3 months).',
+      'Still on shelf: clear stock on Stock first, then hide.',
+      'Empty unused: hide from billing with a reason.',
+      'Hidden: Bring back if you stock the item again.',
+    ],
+    keywords: ['dead stock', 'unused', 'hide', 'discard', 'slow moving', 'clean catalog'],
+  },
+  {
+    id: 'expiry',
+    title: 'Expiry — lots nearing end date',
+    category: 'stock',
+    module: 'expiry',
+    where: `Left menu → ${MODULE_LABELS.expiry}`,
+    what: 'Lists lots with days-until-expiry, priority, and a recommended action.',
+    why: 'Sell or clear near-expiry stock before it becomes waste or a safety issue.',
+    how: [
+      'Open Expiry.',
+      'Sort attention to Critical / Warning rows.',
+      'Follow the Action column (promote, discount, dispose).',
+      'Update stock after you physically clear a lot.',
+    ],
+    keywords: ['expiry', 'expire', 'batch', 'fssai', 'near expiry', 'shelf life'],
+  },
+  {
+    id: 'expenses',
+    title: 'Expenses — shop running costs',
+    category: 'money',
+    module: 'expenses',
+    where: `Left menu → ${MODULE_LABELS.expenses}`,
+    what: 'Record day-to-day costs (purpose, amount, payment mode) that are not purchases of stock.',
+    why: 'Needed for true profit — rent, transport, packing, petty cash, etc.',
+    how: [
+      'Open Expenses.',
+      'Enter Purpose and Amount, choose payment mode.',
+      'Save — it appears in the list and in Reports P&L.',
+    ],
+    keywords: ['expense', 'petty cash', 'cost', 'rent', 'transport', 'outflow'],
+  },
+  {
+    id: 'reports',
+    title: 'Reports — income, costs, dues, stock value',
+    category: 'money',
+    module: 'reports',
+    where: `Left menu → ${MODULE_LABELS.reports}`,
+    what: 'Month / day-close style cards: income, purchases, expenses, P&L, customer due, supplier due, stock value, today’s bills.',
+    why: 'Owner or manager view of whether the shop made money and what is still owed.',
+    how: [
+      'Open Reports.',
+      'Read Income vs Purchases vs Expenses → P&L.',
+      'Check Customer due and Supplier due for collection / payment plans.',
+      'Use Stock value for rough inventory worth.',
+    ],
+    keywords: ['reports', 'pnl', 'profit', 'loss', 'due', 'day close', 'summary'],
+  },
+  {
+    id: 'printers',
+    title: 'Printers — receipts & labels (POS)',
+    category: 'settings',
+    module: 'printers',
+    where: `Left menu → ${MODULE_LABELS.printers}`,
+    what: 'Configure thermal receipt and label printers, shop header (GSTIN, phone, UPI), paper width, and print previews.',
+    why: 'Without this, Save & Print fails or prints the wrong shop details on customer receipts.',
+    how: [
+      'Open Printers (POS app only).',
+      'Set Receipts tab: connection, paper width, shop profile.',
+      'Use preview before saving.',
+      'Configure Labels if you print shelf/product stickers.',
+    ],
+    keywords: ['printer', 'thermal', 'receipt', 'label', 'escpos', 'gstin', 'upi'],
+    audience: 'pos-printers',
+  },
+  {
+    id: 'sync',
+    title: 'Sync — upload POS bills to cloud',
+    category: 'settings',
+    module: 'dashboard',
+    where: 'Top bar (right) → Sync status / Sync Now',
+    what: 'Offline POS keeps bills locally, then uploads pending bills, customers, purchases, and stock when online.',
+    why: 'Admin reports and other devices only see work after sync. Check pending counts if cloud looks empty.',
+    how: [
+      'Look at the top-right sync chip (shows Online/Offline and pending).',
+      'If bills are waiting, click Sync Now when internet is available.',
+      'Wait until pending shows All synced.',
+      'If an error appears, note the message and retry after network is stable.',
+    ],
+    keywords: ['sync', 'offline', 'upload', 'pending', 'cloud', 'online'],
+    audience: 'offline',
+  },
+  {
+    id: 'help-search',
+    title: 'How to use this Help screen',
+    category: 'start',
+    module: null,
+    where: `Left menu → ${MODULE_LABELS.help}`,
+    what: 'Search any feature by name. Each card explains what it is, why you use it, and where to open it. Open takes you there.',
+    why: 'New cashiers and managers can learn the shop flow without calling support for every screen.',
+    how: [
+      'Type a word in Search (e.g. “credit”, “count”, “due”).',
+      'Read What / Why / How on the matching card.',
+      'Click Open this screen to jump straight to that feature.',
+      'Use category chips to browse Selling, Stock, Money, etc.',
+    ],
+    keywords: ['help', 'guide', 'manual', 'how to', 'search', 'navigate', 'training'],
+  },
+];
+
+export function filterHelpTopics(
+  topics: HelpTopic[],
+  options: { hasPrinters: boolean; mode: 'online' | 'offline' },
+): HelpTopic[] {
+  return topics.filter((topic) => {
+    const audience = topic.audience ?? 'all';
+    if (audience === 'pos-printers' && !options.hasPrinters) return false;
+    if (audience === 'offline' && options.mode !== 'offline') return false;
+    if (audience === 'online' && options.mode !== 'online') return false;
+    return true;
+  });
+}
+
+export function searchHelpTopics(topics: HelpTopic[], query: string): HelpTopic[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return topics;
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return topics.filter((topic) => {
+    const hay = [
+      topic.title,
+      topic.what,
+      topic.why,
+      topic.where,
+      ...topic.how,
+      ...topic.keywords,
+      topic.category,
+      HELP_CATEGORY_LABELS[topic.category],
+      topic.module ? MODULE_LABELS[topic.module] : '',
+    ]
+      .join(' ')
+      .toLowerCase();
+    return tokens.every((token) => hay.includes(token));
+  });
+}

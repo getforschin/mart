@@ -61,6 +61,36 @@ export class TenantFeatureFlags {
 
   @IsBoolean()
   enableMultiMrpSelection!: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  enableWhatsApp?: boolean;
+}
+
+export class TenantWhatsAppSettings {
+  @IsOptional()
+  @IsBoolean()
+  invoiceEnabled?: boolean;
+
+  /** Approved Utility template name in WhatsApp Manager */
+  @IsOptional()
+  @IsString()
+  invoiceTemplateName?: string;
+
+  /** Approved Marketing template name for festive / offers */
+  @IsOptional()
+  @IsString()
+  marketingTemplateName?: string;
+
+  /** Shown as shop name in template body variables */
+  @IsOptional()
+  @IsString()
+  shopDisplayName?: string;
+
+  /** If true, invoice Utility messages only go to opted-in customers */
+  @IsOptional()
+  @IsBoolean()
+  requireOptInForInvoice?: boolean;
 }
 
 export class TenantMetadataSchema {
@@ -75,6 +105,9 @@ export class TenantMetadataSchema {
   @IsOptional()
   @IsString()
   supportEmail?: string;
+
+  @IsOptional()
+  whatsapp?: TenantWhatsAppSettings;
 }
 
 export interface GeoCoordinates {

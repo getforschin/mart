@@ -62,6 +62,13 @@ export class Customer {
   @Column({ type: 'boolean', default: true })
   isActive!: boolean;
 
+  /** Customer consented to WhatsApp bills / offers */
+  @Column({ type: 'boolean', default: false })
+  whatsappOptIn!: boolean;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  whatsappOptInAt!: Date | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;
 

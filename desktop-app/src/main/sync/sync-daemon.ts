@@ -504,6 +504,7 @@ export class SyncDaemon {
       previousDue: Number(c.previous_due ?? 0),
       membershipCard: c.membership_card ? String(c.membership_card) : null,
       loyaltyPoints: Number(c.loyalty_points ?? 0),
+      whatsappOptIn: Number(c.whatsapp_opt_in ?? 0) === 1,
       updatedAt: String(c.updated_at ?? new Date().toISOString()),
     }));
 

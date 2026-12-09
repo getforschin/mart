@@ -541,6 +541,16 @@ export class ErpService {
       outstandingDue: payload.outstandingDue ?? row.outstandingDue ?? 0,
       isActive: payload.isActive ?? true,
     });
+    if (payload.whatsappOptIn !== undefined) {
+      const next = Boolean(payload.whatsappOptIn);
+      if (next && !row.whatsappOptIn) {
+        row.whatsappOptIn = true;
+        row.whatsappOptInAt = new Date();
+      } else if (!next) {
+        row.whatsappOptIn = false;
+        row.whatsappOptInAt = null;
+      }
+    }
     if (payload.passwordHash) row.passwordHash = payload.passwordHash;
     return repo.save(row);
   }
@@ -1482,7 +1492,12 @@ export class ErpService {
       await manager.save(order);
       await manager.save(orderItems);
 
-      return manager.findOneOrFail(OrderInvoice, { where: { id }, relations: ['items'] });
+      const saved = await manager.findOneOrFail(OrderInvoice, { where: { id }, relations: ['items'] });
+      // Fire-and-forget WhatsApp invoice template (idempotent outbox)
+      void import('./whatsapp.service').then(({ whatsappService }) =>
+        whatsappService.enqueueInvoiceNotification(tenantId, saved),
+      );
+      return saved;
     });
   }
 
@@ -1750,23 +1765,20 @@ export class ErpService {
     );
   }
 
-  // ---------- SMS ----------
+  // ---------- SMS / WhatsApp ----------
   async listSms(tenantId: string): Promise<SmsMessage[]> {
     return getDataSource().getRepository(SmsMessage).find({ where: { tenantId }, order: { createdAt: 'DESC' }, take: 200 });
   }
 
   async sendSms(tenantId: string, payload: { channel: SmsChannel; mobile: string; message: string; templateName?: string }): Promise<SmsMessage> {
-    const repo = getDataSource().getRepository(SmsMessage);
-    return repo.save(
-      repo.create({
-        tenantId,
-        channel: payload.channel,
-        mobile: payload.mobile,
-        message: payload.message,
-        templateName: payload.templateName ?? null,
-        status: 'SENT',
-      }),
-    );
+    const { whatsappService } = await import('./whatsapp.service');
+    return whatsappService.sendLegacySms({
+      tenantId,
+      channel: payload.channel,
+      mobile: payload.mobile,
+      message: payload.message,
+      templateName: payload.templateName,
+    });
   }
 
   // ---------- eComm ----------

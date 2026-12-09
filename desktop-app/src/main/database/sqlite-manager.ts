@@ -371,6 +371,11 @@ function runMigrations(db: Database.Database): void {
     { table: 'pos_customers', column: 'state', ddl: 'ALTER TABLE pos_customers ADD COLUMN state TEXT' },
     { table: 'pos_customers', column: 'pincode', ddl: 'ALTER TABLE pos_customers ADD COLUMN pincode TEXT' },
     {
+      table: 'pos_customers',
+      column: 'whatsapp_opt_in',
+      ddl: 'ALTER TABLE pos_customers ADD COLUMN whatsapp_opt_in INTEGER NOT NULL DEFAULT 0',
+    },
+    {
       table: 'order_invoices_local',
       column: 'amend_version',
       ddl: 'ALTER TABLE order_invoices_local ADD COLUMN amend_version INTEGER NOT NULL DEFAULT 0',

@@ -21,6 +21,9 @@ import type {
   MartStocktakeSession,
   MartExpense,
   MartExpenseSchedule,
+  MartWhatsAppBroadcast,
+  MartWhatsAppMessage,
+  MartWhatsAppSettings,
   StockCorrectInput,
   StockDumpInput,
   SyncStatusSnapshot,
@@ -130,4 +133,29 @@ export interface DataPort {
   searchProductsForBilling?(query: string): Promise<MartProductSearchHit[]>;
 
   getReports(): Promise<Record<string, unknown>>;
+
+  /** WhatsApp Cloud API admin (online only). */
+  getWhatsAppSettings?(): Promise<MartWhatsAppSettings>;
+  updateWhatsAppSettings?(input: {
+    enableWhatsApp?: boolean;
+    invoiceEnabled?: boolean;
+    invoiceTemplateName?: string;
+    marketingTemplateName?: string;
+    shopDisplayName?: string;
+    requireOptInForInvoice?: boolean;
+  }): Promise<MartWhatsAppSettings>;
+  listWhatsAppMessages?(limit?: number): Promise<MartWhatsAppMessage[]>;
+  sendWhatsApp?(input: {
+    mobile: string;
+    message?: string;
+    templateName?: string;
+    templateParams?: string[];
+  }): Promise<MartWhatsAppMessage>;
+  listWhatsAppBroadcasts?(): Promise<MartWhatsAppBroadcast[]>;
+  createWhatsAppBroadcast?(input: {
+    templateName?: string;
+    templateParams?: string[];
+    notes?: string;
+  }): Promise<MartWhatsAppBroadcast>;
+  cancelWhatsAppBroadcast?(broadcastId: string): Promise<MartWhatsAppBroadcast>;
 }

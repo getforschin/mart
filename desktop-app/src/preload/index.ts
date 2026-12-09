@@ -53,6 +53,7 @@ const posApi: PosApi = {
     city?: string | null;
     state?: string | null;
     pincode?: string | null;
+    whatsappOptIn?: boolean;
   }): Promise<PosCustomer> => ipcRenderer.invoke('pos:upsertCustomer', input),
   resolveBarcode: (barcode: string): Promise<BarcodeResolutionResult> =>
     ipcRenderer.invoke('pos:resolveBarcode', barcode),

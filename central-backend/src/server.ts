@@ -153,6 +153,35 @@ async function bootstrap(): Promise<void> {
   app.use('/api/v1/ecommerce', tenantContextMiddleware);
   app.use('/api/v1/reports', tenantContextMiddleware);
 
+  // Meta WhatsApp webhook (no tenant auth — verified via hub.challenge)
+  const { whatsappService } = await import('./core/services/whatsapp.service');
+  app.get('/api/v1/whatsapp/webhook', (req: Request, res: Response) => {
+    void (async () => {
+      const mode = String(req.query['hub.mode'] ?? '');
+      const token = String(req.query['hub.verify_token'] ?? '');
+      const challenge = String(req.query['hub.challenge'] ?? '');
+      const verified = await whatsappService.handleWebhookVerify(mode, token, challenge);
+      if (verified !== null) {
+        res.status(200).send(verified);
+        return;
+      }
+      res.status(403).send('Forbidden');
+    })();
+  });
+  app.post('/api/v1/whatsapp/webhook', (req: Request, res: Response) => {
+    res.status(200).send('EVENT_RECEIVED');
+    void whatsappService.handleWebhookPayload(req.body);
+  });
+
+  // Tenant middleware for WhatsApp admin APIs only (skip Meta webhook)
+  app.use('/api/v1/whatsapp', (req: Request, res: Response, next: NextFunction) => {
+    if (req.path === '/webhook' || req.originalUrl.includes('/whatsapp/webhook')) {
+      next();
+      return;
+    }
+    void tenantContextMiddleware(req, res, next);
+  });
+
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { RegisterRoutes } = require('./routes/routes') as {
@@ -168,12 +197,15 @@ async function bootstrap(): Promise<void> {
   app.use(notFoundHandler);
   app.use(globalErrorHandler);
 
+  whatsappService.startOutboxWorker();
+
   const server = app.listen(PORT, () => {
     logInfo('Server', `Mart Omnichannel Retail API listening on port ${PORT}`);
   });
 
   const shutdown = async (signal: string): Promise<void> => {
     logInfo('Server', `Received ${signal}, shutting down gracefully`);
+    whatsappService.stopOutboxWorker();
     server.close(async () => {
       await disconnectRedis();
       process.exit(0);

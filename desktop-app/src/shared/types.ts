@@ -95,6 +95,7 @@ export interface PosCustomer {
   previousDue: number;
   membershipCard: string | null;
   loyaltyPoints: number;
+  whatsappOptIn?: boolean;
   isSynced?: number;
 }
 
@@ -412,6 +413,7 @@ export interface PosApi {
     city?: string | null;
     state?: string | null;
     pincode?: string | null;
+    whatsappOptIn?: boolean;
   }) => Promise<PosCustomer>;
   resolveBarcode: (barcode: string) => Promise<BarcodeResolutionResult>;
   searchProducts: (query: string) => Promise<ProductSearchHit[]>;

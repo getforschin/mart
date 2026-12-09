@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 interface CustomerEntryModalProps {
   initialName: string;
   initialMobile: string;
-  onSave: (input: { name: string; mobile: string }) => Promise<void>;
+  onSave: (input: { name: string; mobile: string; whatsappOptIn?: boolean }) => Promise<void>;
   onCancel: () => void;
 }
 
@@ -15,6 +15,7 @@ export function CustomerEntryModal({
 }: CustomerEntryModalProps): JSX.Element {
   const [name, setName] = useState(initialName);
   const [mobile, setMobile] = useState(initialMobile);
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -40,7 +41,7 @@ export function CustomerEntryModal({
     }
     setSaving(true);
     setError(null);
-    void onSave({ name: trimmedName, mobile: trimmedMobile })
+    void onSave({ name: trimmedName, mobile: trimmedMobile, whatsappOptIn })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : 'Could not save customer');
       })
@@ -73,6 +74,14 @@ export function CustomerEntryModal({
               inputMode="numeric"
               autoComplete="off"
             />
+          </label>
+          <label className="customer-form__check">
+            <input
+              type="checkbox"
+              checked={whatsappOptIn}
+              onChange={(e) => setWhatsappOptIn(e.target.checked)}
+            />
+            WhatsApp bills &amp; offers
           </label>
           {error !== null && <p className="error-banner">{error}</p>}
           <div className="modal-actions">

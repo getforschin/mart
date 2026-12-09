@@ -30,6 +30,7 @@ interface CustomerFormState {
   city: string;
   state: string;
   pincode: string;
+  whatsappOptIn: boolean;
 }
 
 const EMPTY_FORM: CustomerFormState = {
@@ -40,6 +41,7 @@ const EMPTY_FORM: CustomerFormState = {
   city: '',
   state: '',
   pincode: '',
+  whatsappOptIn: false,
 };
 
 function fromCustomer(row: MartCustomer): CustomerFormState {
@@ -52,6 +54,7 @@ function fromCustomer(row: MartCustomer): CustomerFormState {
     city: row.city ?? '',
     state: row.state ?? '',
     pincode: row.pincode ?? '',
+    whatsappOptIn: Boolean(row.whatsappOptIn),
   };
 }
 
@@ -164,6 +167,7 @@ export function CustomersPage(): JSX.Element {
         city: form.city.trim() || null,
         state: form.state.trim() || null,
         pincode: form.pincode.trim() || null,
+        whatsappOptIn: form.whatsappOptIn,
       });
       closeForm();
       await load();
@@ -281,6 +285,16 @@ export function CustomersPage(): JSX.Element {
                 autoComplete="postal-code"
               />
             </label>
+            <label className="mart-field cust-add__span-2">
+              <span>
+                <input
+                  type="checkbox"
+                  checked={form.whatsappOptIn}
+                  onChange={(e) => setField('whatsappOptIn', e.target.checked)}
+                />{' '}
+                WhatsApp bills &amp; offers (opt-in)
+              </span>
+            </label>
             <div className="mart-field mart-field--action cust-add__actions">
               <button type="submit" className="mart-btn" disabled={saving}>
                 {saving ? 'Saving…' : editing ? 'Update customer' : 'Save customer'}
@@ -377,6 +391,11 @@ export function CustomersPage(): JSX.Element {
                       ) : (
                         <span className="mart-badge">Synced</span>
                       )}
+                      {row.whatsappOptIn ? (
+                        <span className="mart-badge" title="WhatsApp opted in">
+                          WA
+                        </span>
+                      ) : null}
                     </td>
                     <td data-label="Actions">
                       <button

@@ -224,6 +224,7 @@ export class SyncService {
         previousDue: num(c.outstandingDue),
         membershipCard: c.membershipCard,
         loyaltyPoints: 0,
+        whatsappOptIn: Boolean(c.whatsappOptIn),
         updatedAt: c.updatedAt?.toISOString?.() ?? pulledAt,
       })),
       lots: stocks.map((s) => {
@@ -297,6 +298,7 @@ export class SyncService {
           pincode: customer.pincode,
           membershipCard: customer.membershipCard,
           outstandingDue: customer.previousDue ?? 0,
+          whatsappOptIn: customer.whatsappOptIn,
         });
         return {
           clientEventId: customer.id,
@@ -317,6 +319,7 @@ export class SyncService {
         pincode: customer.pincode,
         membershipCard: customer.membershipCard,
         outstandingDue: customer.previousDue ?? 0,
+        whatsappOptIn: customer.whatsappOptIn,
       });
       await dataSource.transaction(async (manager: EntityManager) => {
         await this.recordSyncEvent(manager, customer.id, customer.tenantId, SyncEventType.CUSTOMER, customer);
@@ -970,11 +973,24 @@ export class SyncService {
         throw error;
       }
 
+      const isAmend = Boolean(invoice.isAmend) || Number(invoice.amendVersion ?? 0) > 0;
       logInfo('SyncService.processInvoiceEvent', 'Invoice accepted', {
         clientEventId: resultClientEventId,
         syncLogEventId,
-        isAmend: Boolean(invoice.isAmend) || Number(invoice.amendVersion ?? 0) > 0,
+        isAmend,
       });
+
+      if (!isAmend && String(invoice.status ?? 'COMPLETED').toUpperCase() === 'COMPLETED') {
+        void import('./whatsapp.service').then(async ({ whatsappService }) => {
+          const saved = await getDataSource().getRepository(OrderInvoice).findOne({
+            where: { id: invoice.id, tenantId: expectedTenantId },
+          });
+          if (saved) {
+            await whatsappService.enqueueInvoiceNotification(expectedTenantId, saved);
+          }
+        });
+      }
+
       return {
         clientEventId: resultClientEventId,
         eventType: 'ORDER_INVOICE',

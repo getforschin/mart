@@ -11,6 +11,7 @@ export type MartModule =
   | 'sales'
   | 'reports'
   | 'expiry'
+  | 'whatsapp'
   | 'printers'
   | 'help';
 
@@ -70,7 +71,43 @@ export interface MartCustomer {
   previousDue: number;
   membershipCard: string | null;
   loyaltyPoints: number;
+  whatsappOptIn?: boolean;
   isSynced?: number;
+}
+
+export interface MartWhatsAppSettings {
+  configured: boolean;
+  featureEnabled: boolean;
+  settings: {
+    invoiceEnabled: boolean;
+    invoiceTemplateName: string;
+    marketingTemplateName: string;
+    shopDisplayName: string;
+    requireOptInForInvoice: boolean;
+  };
+  optedInCount: number;
+}
+
+export interface MartWhatsAppMessage {
+  id: string;
+  mobile: string;
+  message: string;
+  status: string;
+  purpose: string;
+  templateName: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+export interface MartWhatsAppBroadcast {
+  id: string;
+  templateName: string;
+  status: string;
+  totalRecipients: number;
+  sentCount: number;
+  failedCount: number;
+  notes: string | null;
+  createdAt: string;
 }
 
 export interface MartSupplier {
@@ -367,6 +404,7 @@ export interface CreateCustomerInput {
   city?: string | null;
   state?: string | null;
   pincode?: string | null;
+  whatsappOptIn?: boolean;
 }
 
 export interface CreatePurchaseInput {
@@ -489,6 +527,7 @@ export const MODULE_LABELS: Record<MartModule, string> = {
   sales: 'Sales',
   reports: 'Reports',
   expiry: 'Expiry',
+  whatsapp: 'WhatsApp',
   printers: 'Printers',
   help: 'Help',
 };

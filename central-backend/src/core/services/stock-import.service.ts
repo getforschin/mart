@@ -85,6 +85,7 @@ export class StockImportService {
               currencyCode: 'INR',
             },
             featureFlags: {
+              enableWhatsApp: false,
               enableLotTracking: true,
               enableOfflinePos: true,
               enableWebStorefront: true,

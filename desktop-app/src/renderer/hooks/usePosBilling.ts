@@ -252,7 +252,12 @@ export function usePosBilling(session: PosSession) {
   }, []);
 
   const saveCustomer = useCallback(
-    async (input: { name: string; mobile: string; email?: string | null }) => {
+    async (input: {
+      name: string;
+      mobile: string;
+      email?: string | null;
+      whatsappOptIn?: boolean;
+    }) => {
       const saved = await window.posApi!.upsertCustomer(input);
       applyCustomer(saved);
       return saved;

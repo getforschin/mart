@@ -18,6 +18,7 @@ export { Scheme } from './scheme.entity';
 export { AccountHead } from './account-head.entity';
 export { AccountEntry } from './account-entry.entity';
 export { SmsMessage } from './sms-message.entity';
+export { WhatsAppBroadcast } from './whatsapp-broadcast.entity';
 export { EcommerceOrder } from './ecommerce-order.entity';
 export { Coupon } from './coupon.entity';
 export { FinancialSession } from './financial-session.entity';

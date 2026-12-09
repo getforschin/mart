@@ -17,6 +17,7 @@ interface CustomerBody {
   priceType?: string;
   creditLimit?: number;
   isActive?: boolean;
+  whatsappOptIn?: boolean;
 }
 
 interface SupplierBody {

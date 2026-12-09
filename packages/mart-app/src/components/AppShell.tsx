@@ -16,6 +16,7 @@ import { ExpiryPage } from '../pages/ExpiryPage';
 import { BillingPage } from '../pages/BillingPage';
 import { DeadStockPage } from '../pages/DeadStockPage';
 import { HelpPage } from '../pages/HelpPage';
+import { WhatsAppPage } from '../pages/WhatsAppPage';
 
 const NAV_ORDER: MartModule[] = [
   'dashboard',
@@ -30,6 +31,7 @@ const NAV_ORDER: MartModule[] = [
   'sales',
   'reports',
   'expiry',
+  'whatsapp',
   'printers',
   'help',
 ];
@@ -101,6 +103,8 @@ export function AppShell({
         return <ReportsPage />;
       case 'expiry':
         return <ExpiryPage />;
+      case 'whatsapp':
+        return <WhatsAppPage />;
       case 'printers':
         return (
           printersSlot ?? (

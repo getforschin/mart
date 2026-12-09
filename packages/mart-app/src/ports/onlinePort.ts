@@ -148,6 +148,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         previousDue: Number(r.outstandingDue ?? 0),
         membershipCard: (r.membershipCard as string | null) ?? null,
         loyaltyPoints: 0,
+        whatsappOptIn: Boolean(r.whatsappOptIn),
         isSynced: 1,
       }));
     },
@@ -169,6 +170,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         previousDue: Number(row.outstandingDue ?? 0),
         membershipCard: (row.membershipCard as string | null) ?? null,
         loyaltyPoints: 0,
+        whatsappOptIn: Boolean(row.whatsappOptIn),
         isSynced: 1,
       };
     },
@@ -748,6 +750,100 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
 
     async getReports() {
       return api(opts, '/api/v1/reports');
+    },
+
+    async getWhatsAppSettings() {
+      return api(opts, '/api/v1/whatsapp/settings');
+    },
+
+    async updateWhatsAppSettings(input) {
+      return api(opts, '/api/v1/whatsapp/settings', {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      });
+    },
+
+    async listWhatsAppMessages(limit = 200) {
+      const rows = await api<Array<Record<string, unknown>>>(
+        opts,
+        `/api/v1/whatsapp/messages?limit=${limit}`,
+      );
+      return rows.map((r) => ({
+        id: String(r.id),
+        mobile: String(r.mobile ?? ''),
+        message: String(r.message ?? ''),
+        status: String(r.status ?? ''),
+        purpose: String(r.purpose ?? 'OTHER'),
+        templateName: (r.templateName as string | null) ?? null,
+        errorMessage: (r.errorMessage as string | null) ?? null,
+        createdAt: String(r.createdAt ?? ''),
+      }));
+    },
+
+    async sendWhatsApp(input) {
+      const row = await api<Record<string, unknown>>(opts, '/api/v1/whatsapp/send', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      return {
+        id: String(row.id),
+        mobile: String(row.mobile ?? ''),
+        message: String(row.message ?? ''),
+        status: String(row.status ?? ''),
+        purpose: String(row.purpose ?? 'DIRECT'),
+        templateName: (row.templateName as string | null) ?? null,
+        errorMessage: (row.errorMessage as string | null) ?? null,
+        createdAt: String(row.createdAt ?? ''),
+      };
+    },
+
+    async listWhatsAppBroadcasts() {
+      const rows = await api<Array<Record<string, unknown>>>(opts, '/api/v1/whatsapp/broadcasts');
+      return rows.map((r) => ({
+        id: String(r.id),
+        templateName: String(r.templateName ?? ''),
+        status: String(r.status ?? ''),
+        totalRecipients: Number(r.totalRecipients ?? 0),
+        sentCount: Number(r.sentCount ?? 0),
+        failedCount: Number(r.failedCount ?? 0),
+        notes: (r.notes as string | null) ?? null,
+        createdAt: String(r.createdAt ?? ''),
+      }));
+    },
+
+    async createWhatsAppBroadcast(input) {
+      const row = await api<Record<string, unknown>>(opts, '/api/v1/whatsapp/broadcasts', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      return {
+        id: String(row.id),
+        templateName: String(row.templateName ?? ''),
+        status: String(row.status ?? ''),
+        totalRecipients: Number(row.totalRecipients ?? 0),
+        sentCount: Number(row.sentCount ?? 0),
+        failedCount: Number(row.failedCount ?? 0),
+        notes: (row.notes as string | null) ?? null,
+        createdAt: String(row.createdAt ?? ''),
+      };
+    },
+
+    async cancelWhatsAppBroadcast(broadcastId) {
+      const row = await api<Record<string, unknown>>(
+        opts,
+        `/api/v1/whatsapp/broadcasts/${broadcastId}/cancel`,
+        { method: 'POST', body: '{}' },
+      );
+      return {
+        id: String(row.id),
+        templateName: String(row.templateName ?? ''),
+        status: String(row.status ?? ''),
+        totalRecipients: Number(row.totalRecipients ?? 0),
+        sentCount: Number(row.sentCount ?? 0),
+        failedCount: Number(row.failedCount ?? 0),
+        notes: (row.notes as string | null) ?? null,
+        createdAt: String(row.createdAt ?? ''),
+      };
     },
   };
 }

@@ -167,6 +167,7 @@ export interface SyncCustomerDto {
   previousDue?: number;
   membershipCard?: string | null;
   loyaltyPoints?: number;
+  whatsappOptIn?: boolean;
   updatedAt: string;
 }
 
@@ -361,6 +362,7 @@ export interface SyncPullCustomerDto {
   previousDue: number;
   membershipCard: string | null;
   loyaltyPoints: number;
+  whatsappOptIn: boolean;
   updatedAt: string;
 }
 

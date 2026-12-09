@@ -164,6 +164,7 @@ export function registerIpcHandlers(): void {
           city?: string | null;
           state?: string | null;
           pincode?: string | null;
+          whatsappOptIn?: boolean;
         },
       ): PosCustomer => {
         if (!input || typeof input.name !== 'string' || typeof input.mobile !== 'string') {

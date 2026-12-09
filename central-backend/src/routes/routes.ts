@@ -4,6 +4,8 @@
 import type { TsoaRoute } from '@tsoa/runtime';
 import {  fetchMiddlewares, ExpressTemplateService } from '@tsoa/runtime';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+import { WhatsAppController } from './../controllers/WhatsAppController';
+// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { SyncController } from './../controllers/SyncController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { StockController } from './../controllers/StockController';
@@ -53,6 +55,53 @@ const expressAuthenticationRecasted = expressAuthentication as (req: ExRequest, 
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
 const models: TsoaRoute.Models = {
+    "SmsChannel": {
+        "dataType": "refEnum",
+        "enums": ["SMS","WHATSAPP"],
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SmsMessage": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "tenantId": {"dataType":"string","required":true},
+            "channel": {"ref":"SmsChannel","required":true},
+            "mobile": {"dataType":"string","required":true},
+            "message": {"dataType":"string","required":true},
+            "status": {"dataType":"string","required":true},
+            "templateName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "purpose": {"dataType":"string","required":true},
+            "invoiceId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "broadcastId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "providerMessageId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "errorMessage": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "templateParams": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"string"}},{"dataType":"enum","enums":[null]}],"required":true},
+            "createdAt": {"dataType":"datetime","required":true},
+            "updatedAt": {"dataType":"datetime","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "WhatsAppBroadcast": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "tenantId": {"dataType":"string","required":true},
+            "templateName": {"dataType":"string","required":true},
+            "templateParams": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"string"}},{"dataType":"enum","enums":[null]}],"required":true},
+            "status": {"dataType":"string","required":true},
+            "totalRecipients": {"dataType":"double","required":true},
+            "sentCount": {"dataType":"double","required":true},
+            "failedCount": {"dataType":"double","required":true},
+            "notes": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "createdAt": {"dataType":"datetime","required":true},
+            "updatedAt": {"dataType":"datetime","required":true},
+            "startedAt": {"dataType":"union","subSchemas":[{"dataType":"datetime"},{"dataType":"enum","enums":[null]}],"required":true},
+            "completedAt": {"dataType":"union","subSchemas":[{"dataType":"datetime"},{"dataType":"enum","enums":[null]}],"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "SyncResultStatus": {
         "dataType": "refEnum",
         "enums": ["ACCEPTED","DUPLICATE","REJECTED"],
@@ -205,6 +254,7 @@ const models: TsoaRoute.Models = {
             "previousDue": {"dataType":"double"},
             "membershipCard": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "loyaltyPoints": {"dataType":"double"},
+            "whatsappOptIn": {"dataType":"boolean"},
             "updatedAt": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
@@ -384,6 +434,7 @@ const models: TsoaRoute.Models = {
             "previousDue": {"dataType":"double","required":true},
             "membershipCard": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "loyaltyPoints": {"dataType":"double","required":true},
+            "whatsappOptIn": {"dataType":"boolean","required":true},
             "updatedAt": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
@@ -538,26 +589,6 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "SmsChannel": {
-        "dataType": "refEnum",
-        "enums": ["SMS","WHATSAPP"],
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "SmsMessage": {
-        "dataType": "refObject",
-        "properties": {
-            "id": {"dataType":"string","required":true},
-            "tenantId": {"dataType":"string","required":true},
-            "channel": {"ref":"SmsChannel","required":true},
-            "mobile": {"dataType":"string","required":true},
-            "message": {"dataType":"string","required":true},
-            "status": {"dataType":"string","required":true},
-            "templateName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "createdAt": {"dataType":"datetime","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "SchemeType": {
         "dataType": "refEnum",
         "enums": ["FREE_ITEM","DISCOUNT_ITEM","BILL_DISCOUNT","PERCENT_OFF"],
@@ -641,6 +672,19 @@ const models: TsoaRoute.Models = {
             "enableExpiryAlerts": {"dataType":"boolean","required":true},
             "enableBiometricAttendance": {"dataType":"boolean","required":true},
             "enableMultiMrpSelection": {"dataType":"boolean","required":true},
+            "enableWhatsApp": {"dataType":"boolean"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "TenantWhatsAppSettings": {
+        "dataType": "refObject",
+        "properties": {
+            "invoiceEnabled": {"dataType":"boolean"},
+            "invoiceTemplateName": {"dataType":"string"},
+            "marketingTemplateName": {"dataType":"string"},
+            "shopDisplayName": {"dataType":"string"},
+            "requireOptInForInvoice": {"dataType":"boolean"},
         },
         "additionalProperties": false,
     },
@@ -653,6 +697,7 @@ const models: TsoaRoute.Models = {
             "featureFlags": {"ref":"TenantFeatureFlags","required":true},
             "customDomain": {"dataType":"string"},
             "supportEmail": {"dataType":"string"},
+            "whatsapp": {"ref":"TenantWhatsAppSettings"},
         },
         "additionalProperties": false,
     },
@@ -1078,6 +1123,8 @@ const models: TsoaRoute.Models = {
             "creditLimit": {"dataType":"double","required":true},
             "passwordHash": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "isActive": {"dataType":"boolean","required":true},
+            "whatsappOptIn": {"dataType":"boolean","required":true},
+            "whatsappOptInAt": {"dataType":"union","subSchemas":[{"dataType":"datetime"},{"dataType":"enum","enums":[null]}],"required":true},
             "createdAt": {"dataType":"datetime","required":true},
             "updatedAt": {"dataType":"datetime","required":true},
         },
@@ -1101,6 +1148,7 @@ const models: TsoaRoute.Models = {
             "priceType": {"dataType":"string"},
             "creditLimit": {"dataType":"double"},
             "isActive": {"dataType":"boolean"},
+            "whatsappOptIn": {"dataType":"boolean"},
         },
         "additionalProperties": false,
     },
@@ -1618,6 +1666,228 @@ export function RegisterRoutes(app: Router) {
 
 
     
+        const argsWhatsAppController_getSettings: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+        };
+        app.get('/api/v1/whatsapp/settings',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController)),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController.prototype.getSettings)),
+
+            async function WhatsAppController_getSettings(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsWhatsAppController_getSettings, request, response });
+
+                const controller = new WhatsAppController();
+
+              await templateService.apiHandler({
+                methodName: 'getSettings',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsWhatsAppController_updateSettings: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"requireOptInForInvoice":{"dataType":"boolean"},"shopDisplayName":{"dataType":"string"},"marketingTemplateName":{"dataType":"string"},"invoiceTemplateName":{"dataType":"string"},"invoiceEnabled":{"dataType":"boolean"},"enableWhatsApp":{"dataType":"boolean"}}},
+        };
+        app.put('/api/v1/whatsapp/settings',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController)),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController.prototype.updateSettings)),
+
+            async function WhatsAppController_updateSettings(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsWhatsAppController_updateSettings, request, response });
+
+                const controller = new WhatsAppController();
+
+              await templateService.apiHandler({
+                methodName: 'updateSettings',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsWhatsAppController_listMessages: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                limit: {"in":"query","name":"limit","dataType":"double"},
+        };
+        app.get('/api/v1/whatsapp/messages',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController)),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController.prototype.listMessages)),
+
+            async function WhatsAppController_listMessages(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsWhatsAppController_listMessages, request, response });
+
+                const controller = new WhatsAppController();
+
+              await templateService.apiHandler({
+                methodName: 'listMessages',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsWhatsAppController_send: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"templateParams":{"dataType":"array","array":{"dataType":"string"}},"templateName":{"dataType":"string"},"message":{"dataType":"string"},"mobile":{"dataType":"string","required":true}}},
+        };
+        app.post('/api/v1/whatsapp/send',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController)),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController.prototype.send)),
+
+            async function WhatsAppController_send(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsWhatsAppController_send, request, response });
+
+                const controller = new WhatsAppController();
+
+              await templateService.apiHandler({
+                methodName: 'send',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 201,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsWhatsAppController_listBroadcasts: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+        };
+        app.get('/api/v1/whatsapp/broadcasts',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController)),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController.prototype.listBroadcasts)),
+
+            async function WhatsAppController_listBroadcasts(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsWhatsAppController_listBroadcasts, request, response });
+
+                const controller = new WhatsAppController();
+
+              await templateService.apiHandler({
+                methodName: 'listBroadcasts',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsWhatsAppController_createBroadcast: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"notes":{"dataType":"string"},"templateParams":{"dataType":"array","array":{"dataType":"string"}},"templateName":{"dataType":"string"}}},
+        };
+        app.post('/api/v1/whatsapp/broadcasts',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController)),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController.prototype.createBroadcast)),
+
+            async function WhatsAppController_createBroadcast(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsWhatsAppController_createBroadcast, request, response });
+
+                const controller = new WhatsAppController();
+
+              await templateService.apiHandler({
+                methodName: 'createBroadcast',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 201,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsWhatsAppController_cancelBroadcast: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                broadcastId: {"in":"path","name":"broadcastId","required":true,"dataType":"string"},
+        };
+        app.post('/api/v1/whatsapp/broadcasts/:broadcastId/cancel',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController)),
+            ...(fetchMiddlewares<RequestHandler>(WhatsAppController.prototype.cancelBroadcast)),
+
+            async function WhatsAppController_cancelBroadcast(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsWhatsAppController_cancelBroadcast, request, response });
+
+                const controller = new WhatsAppController();
+
+              await templateService.apiHandler({
+                methodName: 'cancelBroadcast',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsSyncController_pushOfflineEvents: Record<string, TsoaRoute.ParameterSchema> = {
                 body: {"in":"body","name":"body","required":true,"ref":"SyncPushRequestDto"},
         };

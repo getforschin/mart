@@ -104,6 +104,7 @@ export class PosDatabaseService {
     city?: string | null;
     state?: string | null;
     pincode?: string | null;
+    whatsappOptIn?: boolean;
   }): PosCustomer {
     const name = input.name.trim();
     const mobile = input.mobile.trim().replace(/\s+/g, '');
@@ -136,6 +137,12 @@ export class PosDatabaseService {
     const city = cleanOptional(input.city);
     const state = cleanOptional(input.state);
     const pincode = cleanOptional(input.pincode);
+    const whatsappOptIn =
+      input.whatsappOptIn === undefined
+        ? undefined
+        : input.whatsappOptIn
+          ? 1
+          : 0;
 
     if (existing) {
       const nextEmail = email !== undefined ? email : existing.email ? String(existing.email) : null;
@@ -145,6 +152,10 @@ export class PosDatabaseService {
       const nextState = state !== undefined ? state : existing.state ? String(existing.state) : null;
       const nextPincode =
         pincode !== undefined ? pincode : existing.pincode ? String(existing.pincode) : null;
+      const nextOptIn =
+        whatsappOptIn !== undefined
+          ? whatsappOptIn
+          : Number(existing.whatsapp_opt_in ?? 0) ? 1 : 0;
 
       db.prepare(
         `UPDATE pos_customers
@@ -155,6 +166,7 @@ export class PosDatabaseService {
              city = @city,
              state = @state,
              pincode = @pincode,
+             whatsapp_opt_in = @whatsapp_opt_in,
              is_synced = 0,
              updated_at = datetime('now')
          WHERE id = @id`,
@@ -167,6 +179,7 @@ export class PosDatabaseService {
         city: nextCity,
         state: nextState,
         pincode: nextPincode,
+        whatsapp_opt_in: nextOptIn,
       });
       return this.mapCustomer(
         db.prepare('SELECT * FROM pos_customers WHERE id = @id').get({ id: String(existing.id) }) as Record<
@@ -180,10 +193,10 @@ export class PosDatabaseService {
     db.prepare(
       `INSERT INTO pos_customers (
          id, name, mobile, email, address, city, state, pincode,
-         previous_due, membership_card, loyalty_points, is_synced, updated_at, created_at
+         previous_due, membership_card, loyalty_points, whatsapp_opt_in, is_synced, updated_at, created_at
        ) VALUES (
          @id, @name, @mobile, @email, @address, @city, @state, @pincode,
-         0, NULL, 0, 0, datetime('now'), datetime('now')
+         0, NULL, 0, @whatsapp_opt_in, 0, datetime('now'), datetime('now')
        )`,
     ).run({
       id,
@@ -194,6 +207,7 @@ export class PosDatabaseService {
       city: city ?? null,
       state: state ?? null,
       pincode: pincode ?? null,
+      whatsapp_opt_in: whatsappOptIn ?? 0,
     });
 
     return this.mapCustomer(
@@ -219,6 +233,7 @@ export class PosDatabaseService {
       previousDue?: number;
       membershipCard?: string | null;
       loyaltyPoints?: number;
+      whatsappOptIn?: boolean;
     }>,
   ): number {
     const mapped = customers
@@ -234,6 +249,7 @@ export class PosDatabaseService {
         previousDue: Number(c.previousDue ?? c.outstandingDue ?? 0),
         membershipCard: c.membershipCard ?? null,
         loyaltyPoints: Number(c.loyaltyPoints ?? 0),
+        whatsappOptIn: Boolean(c.whatsappOptIn),
       }))
       .filter((c) => c.id && c.name && c.mobile.length >= 10);
 
@@ -1593,6 +1609,7 @@ export class PosDatabaseService {
       previousDue: number;
       membershipCard: string | null;
       loyaltyPoints: number;
+      whatsappOptIn?: boolean;
     }>;
     lots: Array<{
       id: string;
@@ -1645,10 +1662,10 @@ export class PosDatabaseService {
     const upsertCustomer = db.prepare(
       `INSERT INTO pos_customers (
          id, name, mobile, email, address, city, state, pincode,
-         previous_due, membership_card, loyalty_points, is_synced, updated_at, created_at
+         previous_due, membership_card, loyalty_points, whatsapp_opt_in, is_synced, updated_at, created_at
        ) VALUES (
          @id, @name, @mobile, @email, @address, @city, @state, @pincode,
-         @previous_due, @membership_card, @loyalty_points, 1, datetime('now'), datetime('now')
+         @previous_due, @membership_card, @loyalty_points, @whatsapp_opt_in, 1, datetime('now'), datetime('now')
        )
        ON CONFLICT(id) DO UPDATE SET
          name = excluded.name,
@@ -1676,6 +1693,10 @@ export class PosDatabaseService {
          END,
          membership_card = excluded.membership_card,
          loyalty_points = excluded.loyalty_points,
+         whatsapp_opt_in = CASE
+           WHEN pos_customers.is_synced = 0 THEN pos_customers.whatsapp_opt_in
+           ELSE excluded.whatsapp_opt_in
+         END,
          is_synced = CASE
            WHEN pos_customers.is_synced = 0 THEN 0
            ELSE 1
@@ -1762,6 +1783,7 @@ export class PosDatabaseService {
           previous_due: c.previousDue,
           membership_card: c.membershipCard,
           loyalty_points: c.loyaltyPoints,
+          whatsapp_opt_in: c.whatsappOptIn ? 1 : 0,
         });
       }
       const upsertLot = preserveLocalStockQty ? upsertLotPreserveQty : upsertLotReplaceQty;
@@ -3337,6 +3359,7 @@ export class PosDatabaseService {
       previousDue: Number(row.previous_due ?? 0),
       membershipCard: row.membership_card ? String(row.membership_card) : null,
       loyaltyPoints: Number(row.loyalty_points ?? 0),
+      whatsappOptIn: Number(row.whatsapp_opt_in ?? 0) === 1,
       isSynced: Number(row.is_synced ?? 1),
     };
   }

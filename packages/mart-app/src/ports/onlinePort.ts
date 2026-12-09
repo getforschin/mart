@@ -583,6 +583,9 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
           warehouseQty: number;
           storeQty: number;
           productKind?: 'STANDARD' | 'BULK' | 'PACK';
+          expiryDate: string | null;
+          lastSoldAt: string | null;
+          aisleShelfLocation: string | null;
         }
       >();
 
@@ -601,6 +604,9 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
             warehouseQty: 0,
             storeQty: 0,
             productKind: row.productKind,
+            expiryDate: row.expiryDate ?? null,
+            lastSoldAt: row.lastSoldAt ?? null,
+            aisleShelfLocation: row.aisleShelfLocation ?? null,
           };
           byLot.set(row.lotId, agg);
         }
@@ -608,10 +614,17 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
           agg.warehouseQty += row.quantityOnHand;
         } else if (storeIds.has(row.facilityId)) {
           agg.storeQty += row.quantityOnHand;
+          if (row.aisleShelfLocation?.trim()) agg.aisleShelfLocation = row.aisleShelfLocation;
         } else {
           // Unknown facility type: count toward store (sellable) if only one facility exists
           if (storeIds.size === 0) agg.storeQty += row.quantityOnHand;
         }
+        if (row.lastSoldAt) {
+          const prev = agg.lastSoldAt ? new Date(agg.lastSoldAt).getTime() : 0;
+          const next = new Date(row.lastSoldAt).getTime();
+          if (next > prev) agg.lastSoldAt = row.lastSoldAt;
+        }
+        if (row.expiryDate) agg.expiryDate = row.expiryDate;
       }
 
       return [...byLot.values()]

@@ -484,6 +484,9 @@ export interface MartLocationStockRow {
   warehouseFacilityId: string | null;
   storeFacilityId: string | null;
   productKind?: MartProductKind;
+  expiryDate?: string | null;
+  lastSoldAt?: string | null;
+  aisleShelfLocation?: string | null;
 }
 
 export interface StockDumpInput {

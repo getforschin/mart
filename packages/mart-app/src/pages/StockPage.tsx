@@ -13,11 +13,24 @@ import type {
 type Mode = 'browse' | 'count' | 'transfer' | 'locations';
 type CountFilter = 'all' | 'pending' | 'mismatch';
 type LocationAction = 'put' | 'return';
-type StockSortKey = 'product' | 'lot' | 'location' | 'qty' | 'lastSold' | 'mrp' | 'expiry';
+type StockSortKey =
+  | 'product'
+  | 'lot'
+  | 'warehouse'
+  | 'store'
+  | 'total'
+  | 'location'
+  | 'qty'
+  | 'lastSold'
+  | 'mrp'
+  | 'expiry';
 
 interface StockColumnFilters {
   product: string;
   lot: string;
+  warehouse: string;
+  store: string;
+  total: string;
   location: string;
   qty: string;
   lastSold: string;
@@ -28,12 +41,24 @@ interface StockColumnFilters {
 const EMPTY_STOCK_FILTERS: StockColumnFilters = {
   product: '',
   lot: '',
+  warehouse: '',
+  store: '',
+  total: '',
   location: '',
   qty: '',
   lastSold: '',
   mrp: '',
   expiry: '',
 };
+
+function placeLabel(warehouseQty: number, storeQty: number): string {
+  const wh = warehouseQty > 0;
+  const store = storeQty > 0;
+  if (wh && store) return 'Warehouse + Mart';
+  if (wh) return 'Warehouse only';
+  if (store) return 'Mart only';
+  return 'No stock';
+}
 
 function formatWhen(value: string): string {
   const d = new Date(value);
@@ -111,12 +136,16 @@ export function StockPage(): JSX.Element {
     setLoading(true);
     setError(null);
     try {
-      setRows(await port.listStock(search));
+      const stockPromise =
+        canLocations && port.listStockAll
+          ? port.listStockAll(search)
+          : port.listStock(search);
+      setRows(await stockPromise);
       if (port.listStocktakes) {
         setSessions(await port.listStocktakes());
       }
       if (port.listLocationStock) {
-        setLocationRows(await port.listLocationStock(locationQuery || undefined));
+        setLocationRows(await port.listLocationStock(search || undefined));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load stock');
@@ -145,17 +174,22 @@ export function StockPage(): JSX.Element {
   }, [port]);
 
   useEffect(() => {
-    if (mode !== 'browse') return;
+    if (mode !== 'browse' && mode !== 'locations') return;
     if (skipBrowseDebounce.current) {
       skipBrowseDebounce.current = false;
       return;
     }
     const handle = window.setTimeout(() => {
-      void load(query);
+      if (canLocations) {
+        void loadLocations(mode === 'locations' ? locationQuery : query);
+        if (mode === 'browse') void load(query);
+      } else if (mode === 'browse') {
+        void load(query);
+      }
     }, 280);
     return () => window.clearTimeout(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, mode]);
+  }, [query, locationQuery, mode]);
 
   useEffect(() => {
     if (!canCount && mode === 'count') setMode('browse');
@@ -293,17 +327,6 @@ export function StockPage(): JSX.Element {
     }
   };
 
-  const filteredLocationRows = useMemo(() => {
-    if (!locationQuery.trim()) return locationRows;
-    const q = locationQuery.toLowerCase();
-    return locationRows.filter(
-      (r) =>
-        r.productName.toLowerCase().includes(q) ||
-        r.sku.toLowerCase().includes(q) ||
-        r.lotBarcode.toLowerCase().includes(q),
-    );
-  }, [locationRows, locationQuery]);
-
   const activeColumnFilters = useMemo(
     () =>
       Object.fromEntries(
@@ -312,27 +335,89 @@ export function StockPage(): JSX.Element {
     [columnFilters],
   );
   const hasColumnFilters = Object.values(columnFilters).some((v) => v.trim());
+  const liveQuery = (mode === 'locations' ? locationQuery : query).trim().toLowerCase();
+
+  const locationBrowseRows = useMemo(() => {
+    const filtered = locationRows.filter((row) => {
+      const fields = {
+        product: `${row.productName} ${row.sku}`,
+        lot: `${row.lotBarcode} ${row.batchNumber}`,
+        warehouse: String(row.warehouseQty),
+        store: String(row.storeQty),
+        total: String(row.totalQty),
+        location: placeLabel(row.warehouseQty, row.storeQty),
+        qty: String(row.totalQty),
+        lastSold: formatLastInvoice(row.lastSoldAt),
+        mrp: String(row.mrp),
+        expiry: row.expiryDate ? String(row.expiryDate).slice(0, 10) : '',
+      };
+      if (liveQuery) {
+        const hay = Object.values(fields).join(' ').toLowerCase();
+        if (!hay.includes(liveQuery)) return false;
+      }
+      for (const key of Object.keys(activeColumnFilters) as Array<keyof StockColumnFilters>) {
+        const needle = activeColumnFilters[key];
+        if (!needle) continue;
+        if (!String(fields[key] ?? '').toLowerCase().includes(needle)) return false;
+      }
+      return true;
+    });
+    return [...filtered].sort((a, b) => {
+      if (sortKey === 'warehouse') return compareSortable(a.warehouseQty, b.warehouseQty, sortDir);
+      if (sortKey === 'store') return compareSortable(a.storeQty, b.storeQty, sortDir);
+      if (sortKey === 'total' || sortKey === 'qty') return compareSortable(a.totalQty, b.totalQty, sortDir);
+      if (sortKey === 'mrp') return compareSortable(a.mrp, b.mrp, sortDir);
+      if (sortKey === 'lastSold') {
+        const at = a.lastSoldAt ? new Date(a.lastSoldAt).getTime() : 0;
+        const bt = b.lastSoldAt ? new Date(b.lastSoldAt).getTime() : 0;
+        return compareSortable(at, bt, sortDir);
+      }
+      if (sortKey === 'expiry') {
+        return compareSortable(
+          a.expiryDate ? String(a.expiryDate).slice(0, 10) : '',
+          b.expiryDate ? String(b.expiryDate).slice(0, 10) : '',
+          sortDir,
+        );
+      }
+      if (sortKey === 'lot') {
+        return compareSortable(a.lotBarcode || a.batchNumber || '', b.lotBarcode || b.batchNumber || '', sortDir);
+      }
+      if (sortKey === 'location') {
+        return compareSortable(placeLabel(a.warehouseQty, a.storeQty), placeLabel(b.warehouseQty, b.storeQty), sortDir);
+      }
+      return compareSortable(a.productName, b.productName, sortDir);
+    });
+  }, [locationRows, liveQuery, activeColumnFilters, sortKey, sortDir]);
 
   const browseRows = useMemo(() => {
     const filtered = rows.filter((row) => {
       const fields = {
         product: `${row.productName} ${row.sku}`,
         lot: `${row.lotBarcode} ${row.batchNumber}`,
+        warehouse: '',
+        store: '',
+        total: String(row.quantityOnHand),
         location: row.aisleShelfLocation?.trim() || '',
         qty: String(row.quantityOnHand),
         lastSold: formatLastInvoice(row.lastSoldAt),
         mrp: String(row.mrp),
         expiry: String(row.expiryDate).slice(0, 10),
       };
+      if (liveQuery) {
+        const hay = Object.values(fields).join(' ').toLowerCase();
+        if (!hay.includes(liveQuery)) return false;
+      }
       for (const key of Object.keys(activeColumnFilters) as Array<keyof StockColumnFilters>) {
         const needle = activeColumnFilters[key];
         if (!needle) continue;
-        if (!fields[key].toLowerCase().includes(needle)) return false;
+        if (!String(fields[key] ?? '').toLowerCase().includes(needle)) return false;
       }
       return true;
     });
     return [...filtered].sort((a, b) => {
-      if (sortKey === 'qty') return compareSortable(a.quantityOnHand, b.quantityOnHand, sortDir);
+      if (sortKey === 'qty' || sortKey === 'total') {
+        return compareSortable(a.quantityOnHand, b.quantityOnHand, sortDir);
+      }
       if (sortKey === 'mrp') return compareSortable(a.mrp, b.mrp, sortDir);
       if (sortKey === 'lastSold') {
         const at = a.lastSoldAt ? new Date(a.lastSoldAt).getTime() : 0;
@@ -350,14 +435,21 @@ export function StockPage(): JSX.Element {
       }
       return compareSortable(a.productName, b.productName, sortDir);
     });
-  }, [rows, activeColumnFilters, sortKey, sortDir]);
+  }, [rows, liveQuery, activeColumnFilters, sortKey, sortDir]);
 
   const toggleSort = (key: string): void => {
     const next = nextSortState(
       sortKey,
       sortDir,
       key as StockSortKey,
-      key === 'qty' || key === 'mrp' || key === 'lastSold' ? 'desc' : 'asc',
+      key === 'qty' ||
+        key === 'total' ||
+        key === 'warehouse' ||
+        key === 'store' ||
+        key === 'mrp' ||
+        key === 'lastSold'
+        ? 'desc'
+        : 'asc',
     );
     setSortKey(next.key);
     setSortDir(next.dir);
@@ -365,6 +457,23 @@ export function StockPage(): JSX.Element {
 
   const setColumnFilter = <K extends keyof StockColumnFilters>(key: K, value: string): void => {
     setColumnFilters((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const openFixFromLocation = (row: MartLocationStockRow): void => {
+    const match =
+      rows.find((r) => r.lotId === row.lotId && row.storeFacilityId && r.facilityId === row.storeFacilityId) ||
+      rows.find((r) => r.lotId === row.lotId && row.warehouseFacilityId && r.facilityId === row.warehouseFacilityId) ||
+      rows.find((r) => r.lotId === row.lotId);
+    if (!match) {
+      setError('Refresh stock, then try Fix qty again for this lot');
+      return;
+    }
+    setSelected(match);
+    setQty(String(match.quantityOnHand));
+    setInfo(
+      `Fixing ${match.facilityId === row.storeFacilityId ? 'Mart' : match.facilityId === row.warehouseFacilityId ? 'Warehouse' : 'facility'} qty (system ${match.quantityOnHand}).`,
+    );
+    setLocationAction(null);
   };
 
   const openCounts = useMemo(
@@ -611,11 +720,12 @@ export function StockPage(): JSX.Element {
             setMode('browse');
             setInfo(null);
             setLocationAction(null);
+            if (canLocations) void loadLocations(query);
           }}
         >
           <span>View stock</span>
-          <strong>{rows.length}</strong>
-          <em>Browse lots · fix one item</em>
+          <strong>{canLocations ? locationRows.length : rows.length}</strong>
+          <em>{canLocations ? 'Warehouse + Mart qty · sort & filter' : 'Browse lots · fix one item'}</em>
         </button>
         {canLocations ? (
           <button
@@ -630,9 +740,9 @@ export function StockPage(): JSX.Element {
               void loadLocations();
             }}
           >
-            <span>Locations</span>
+            <span>Move stock</span>
             <strong>{locationRows.length}</strong>
-            <em>Warehouse vs store · put on shelf</em>
+            <em>Put on shelf · return to warehouse</em>
           </button>
         ) : null}
         {canCount ? (
@@ -676,12 +786,11 @@ export function StockPage(): JSX.Element {
       {error ? <p className="mart-error">{error}</p> : null}
       {info ? <p className="stock-info">{info}</p> : null}
 
-      {mode === 'locations' ? (
+      {mode === 'locations' || (mode === 'browse' && canLocations) ? (
         <div>
           <p className="stock-hint stock-hint--block">
-            Same product/barcode can sit in <strong>Warehouse</strong> (back stock) and{' '}
-            <strong>Store</strong> (shelf / POS). Example: buy 100 soup into warehouse, put 20 on
-            shelf. After Diwali, return leftover lights/candles to warehouse.
+            Each lot can sit in <strong>Warehouse</strong> (back stock) and <strong>Mart</strong> (shelf /
+            POS). Qty below is split so you always see how much is where — and the true total.
           </p>
 
           {locationAction ? (
@@ -692,7 +801,7 @@ export function StockPage(): JSX.Element {
                   {locationAction.row.productName}
                 </strong>
                 <span className="mart-muted">
-                  WH {locationAction.row.warehouseQty} · Store {locationAction.row.storeQty} · Lot{' '}
+                  Warehouse {locationAction.row.warehouseQty} · Mart {locationAction.row.storeQty} · Lot{' '}
                   {locationAction.row.lotBarcode || locationAction.row.batchNumber}
                 </span>
               </div>
@@ -736,65 +845,223 @@ export function StockPage(): JSX.Element {
             </div>
           ) : null}
 
+          {selected && mode === 'browse' ? (
+            <div className="stock-adjust" role="region" aria-label="Adjust quantity">
+              <div className="stock-adjust__copy">
+                <strong>{selected.productName}</strong>
+                <span className="mart-muted">
+                  Current system qty {selected.quantityOnHand}
+                  {selected.lotBarcode || selected.batchNumber
+                    ? ` · ${selected.lotBarcode || selected.batchNumber}`
+                    : ''}
+                </span>
+              </div>
+              <label className="stock-adjust__qty">
+                Quantity
+                <input
+                  className="mart-input"
+                  value={qty}
+                  onChange={(e) => setQty(e.target.value)}
+                  inputMode="numeric"
+                  min={0}
+                  type="number"
+                />
+              </label>
+              <div className="stock-adjust__actions">
+                <button type="button" className="mart-btn mart-btn--danger" onClick={() => void dumpStock()}>
+                  Remove / dump qty
+                </button>
+                <button type="button" className="mart-btn" onClick={() => void setExactQty()}>
+                  Set exact qty
+                </button>
+                <button type="button" className="mart-btn mart-btn--ghost" onClick={() => setSelected(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {loading && locationRows.length === 0 ? (
-            <MartLoader label="Loading locations…" />
+            <MartLoader label="Loading stock locations…" />
           ) : (
             <div className="mart-table-wrap stock-table-wrap">
-              <table className="mart-table">
+              <table className="mart-table stock-loc-table">
                 <thead>
                   <tr>
-                    <th>Product</th>
-                    <th>Lot</th>
-                    <th>Warehouse</th>
-                    <th>Store</th>
-                    <th>Total</th>
-                    <th></th>
+                    <SortableTh label="Product" sortKey="product" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="Lot" sortKey="lot" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="Place" sortKey="location" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="Warehouse" sortKey="warehouse" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="Mart" sortKey="store" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="Total" sortKey="total" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="MRP" sortKey="mrp" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <th>Actions</th>
+                  </tr>
+                  <tr className="mart-col-filters">
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter product"
+                        value={columnFilters.product}
+                        onChange={(e) => setColumnFilter('product', e.target.value)}
+                        aria-label="Filter by product"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter lot"
+                        value={columnFilters.lot}
+                        onChange={(e) => setColumnFilter('lot', e.target.value)}
+                        aria-label="Filter by lot"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="warehouse / mart"
+                        value={columnFilters.location}
+                        onChange={(e) => setColumnFilter('location', e.target.value)}
+                        aria-label="Filter by place"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter WH qty"
+                        value={columnFilters.warehouse}
+                        onChange={(e) => setColumnFilter('warehouse', e.target.value)}
+                        aria-label="Filter warehouse qty"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter mart qty"
+                        value={columnFilters.store}
+                        onChange={(e) => setColumnFilter('store', e.target.value)}
+                        aria-label="Filter mart qty"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter total"
+                        value={columnFilters.total}
+                        onChange={(e) => setColumnFilter('total', e.target.value)}
+                        aria-label="Filter total qty"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter MRP"
+                        value={columnFilters.mrp}
+                        onChange={(e) => setColumnFilter('mrp', e.target.value)}
+                        aria-label="Filter MRP"
+                      />
+                    </th>
+                    <th aria-hidden />
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredLocationRows.length === 0 ? (
+                  {locationBrowseRows.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="mart-muted">
-                        No stock across warehouse/store. Receive purchases into Warehouse first.
+                      <td colSpan={8} className="mart-muted">
+                        {liveQuery || hasColumnFilters
+                          ? 'No stock matches this search'
+                          : 'No stock across warehouse/mart. Receive purchases into Warehouse first.'}
                       </td>
                     </tr>
                   ) : (
-                    filteredLocationRows.map((row) => (
-                      <tr key={row.lotId}>
-                        <td>
-                          <div className="stock-name">
-                            {row.productName}
-                            {row.sku ? <span>{row.sku}</span> : null}
-                          </div>
-                        </td>
-                        <td>{row.lotBarcode || row.batchNumber || '—'}</td>
-                        <td>{row.warehouseQty}</td>
-                        <td>{row.storeQty}</td>
-                        <td>
-                          <strong>{row.totalQty}</strong>
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                            <button
-                              type="button"
-                              className="mart-btn mart-btn--sm"
-                              disabled={row.warehouseQty <= 0 || busy}
-                              onClick={() => openLocationAction(row, 'put')}
+                    locationBrowseRows.map((row) => {
+                      const place = placeLabel(row.warehouseQty, row.storeQty);
+                      const whShare =
+                        row.totalQty > 0 ? Math.round((row.warehouseQty / row.totalQty) * 100) : 0;
+                      return (
+                        <tr key={row.lotId}>
+                          <td data-label="Product">
+                            <div className="stock-name">
+                              {row.productName}
+                              {row.sku ? <span>{row.sku}</span> : null}
+                            </div>
+                          </td>
+                          <td data-label="Lot">{row.lotBarcode || row.batchNumber || '—'}</td>
+                          <td data-label="Place">
+                            <span
+                              className={`stock-place ${
+                                row.warehouseQty > 0 && row.storeQty > 0
+                                  ? 'stock-place--both'
+                                  : row.warehouseQty > 0
+                                    ? 'stock-place--wh'
+                                    : 'stock-place--mart'
+                              }`}
                             >
-                              Put on shelf
-                            </button>
-                            <button
-                              type="button"
-                              className="mart-btn mart-btn--ghost mart-btn--sm"
-                              disabled={row.storeQty <= 0 || busy}
-                              onClick={() => openLocationAction(row, 'return')}
-                            >
-                              Return to WH
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
+                              {place}
+                            </span>
+                          </td>
+                          <td data-label="Warehouse">
+                            <div className="stock-qtycell">
+                              <strong className={row.warehouseQty > 0 ? undefined : 'mart-muted'}>
+                                {row.warehouseQty}
+                              </strong>
+                              <span className="mart-muted">back stock</span>
+                            </div>
+                          </td>
+                          <td data-label="Mart">
+                            <div className="stock-qtycell">
+                              <strong className={row.storeQty > 0 ? undefined : 'mart-muted'}>
+                                {row.storeQty}
+                              </strong>
+                              <span className="mart-muted">
+                                {row.aisleShelfLocation?.trim() || 'shelf / POS'}
+                              </span>
+                            </div>
+                          </td>
+                          <td data-label="Total">
+                            <div className="stock-total">
+                              <strong>{row.totalQty}</strong>
+                              {row.totalQty > 0 ? (
+                                <div className="stock-splitbar" title={`Warehouse ${whShare}% · Mart ${100 - whShare}%`}>
+                                  <span style={{ width: `${whShare}%` }} />
+                                  <span style={{ width: `${100 - whShare}%` }} />
+                                </div>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td data-label="MRP">₹{Number(row.mrp || 0).toFixed(2)}</td>
+                          <td data-label="Actions">
+                            <div className="stock-row-actions">
+                              <button
+                                type="button"
+                                className="mart-btn mart-btn--sm"
+                                disabled={row.warehouseQty <= 0 || busy}
+                                onClick={() => openLocationAction(row, 'put')}
+                              >
+                                Put on shelf
+                              </button>
+                              <button
+                                type="button"
+                                className="mart-btn mart-btn--ghost mart-btn--sm"
+                                disabled={row.storeQty <= 0 || busy}
+                                onClick={() => openLocationAction(row, 'return')}
+                              >
+                                Return to WH
+                              </button>
+                              {mode === 'browse' ? (
+                                <button
+                                  type="button"
+                                  className="mart-btn mart-btn--ghost mart-btn--sm"
+                                  onClick={() => openFixFromLocation(row)}
+                                >
+                                  Fix qty
+                                </button>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

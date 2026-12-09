@@ -85,7 +85,14 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
 
     async getSyncStatus(): Promise<SyncStatusSnapshot> {
       try {
-        await fetch(`${opts.apiBaseUrl}/api/v1/health`, { signal: AbortSignal.timeout(5000) });
+        const response = await fetch(`${opts.apiBaseUrl}/api/v1/health`, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!response.ok) {
+          throw new Error(`Health check failed (${response.status})`);
+        }
         const now = new Date().toISOString();
         return {
           online: true,
@@ -96,7 +103,8 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
           lastSynced: EMPTY_PENDING,
           errors: [],
         };
-      } catch {
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : 'API unreachable';
         return {
           online: false,
           timestamp: new Date().toISOString(),
@@ -104,7 +112,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
           lastSyncAt: null,
           pending: EMPTY_PENDING,
           lastSynced: EMPTY_PENDING,
-          errors: ['API unreachable'],
+          errors: [detail.includes('Health') || detail.includes('fetch') ? detail : 'API unreachable'],
         };
       }
     },

@@ -19,11 +19,16 @@ export function humanizeSyncError(raw: string): string {
     return 'Server is slow. Your bills are safe on this PC — try Sync Now later.';
   }
 
+  if (lower.includes('api unreachable') || lower.includes('health check failed')) {
+    return 'Cannot reach the API. Check your connection or API URL.';
+  }
+
   if (
     lower.includes('enotfound') ||
     lower.includes('econnrefused') ||
     lower.includes('network') ||
-    lower.includes('offline')
+    lower.includes('offline') ||
+    lower.includes('failed to fetch')
   ) {
     return 'No internet right now. Keep billing — sync will retry automatically.';
   }

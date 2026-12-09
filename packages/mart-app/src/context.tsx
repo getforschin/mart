@@ -32,14 +32,25 @@ export function MartAppProvider({
 
   useEffect(() => {
     let cancelled = false;
-    void port.getSyncStatus().then((status) => {
+
+    const refresh = (): void => {
+      void port.getSyncStatus().then((status) => {
+        if (!cancelled) setSyncStatus(status);
+      });
+    };
+
+    refresh();
+    // Online admin has no push subscription — poll so a brief outage recovers.
+    const pollMs = port.mode === 'online' ? 15_000 : 0;
+    const timer = pollMs > 0 ? window.setInterval(refresh, pollMs) : undefined;
+
+    const unsubscribe = port.subscribeSyncStatus?.((status) => {
       if (!cancelled) setSyncStatus(status);
     });
-    const unsubscribe = port.subscribeSyncStatus?.((status) => {
-      setSyncStatus(status);
-    });
+
     return () => {
       cancelled = true;
+      if (timer != null) window.clearInterval(timer);
       unsubscribe?.();
     };
   }, [port]);

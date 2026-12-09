@@ -54,7 +54,8 @@ export function SyncStatusHeader({ compact = false }: { compact?: boolean }): JS
 
   // Only show "Syncing…" for cashier-triggered Sync Now — not every background tick.
   const syncing = busy;
-  const showManual = port.mode === 'offline' && typeof port.requestManualSync === 'function';
+  const isOnlineMode = port.mode === 'online';
+  const showManual = !isOnlineMode && typeof port.requestManualSync === 'function';
 
   const onSyncNow = async (): Promise<void> => {
     if (!port.requestManualSync || syncing) return;
@@ -79,6 +80,18 @@ export function SyncStatusHeader({ compact = false }: { compact?: boolean }): JS
     }
   };
 
+  const stateLabel = syncing
+    ? isOnlineMode
+      ? 'Checking…'
+      : 'Updating…'
+    : status.online
+      ? isOnlineMode
+        ? 'Connected'
+        : 'Online'
+      : isOnlineMode
+        ? 'Server unreachable'
+        : 'Offline · bills saved here';
+
   return (
     <div
       className={`mart-sync ${status.online ? 'mart-sync--online' : 'mart-sync--offline'} ${
@@ -87,19 +100,23 @@ export function SyncStatusHeader({ compact = false }: { compact?: boolean }): JS
       title={status.errors[0] ? `Support detail: ${status.errors[0]}` : undefined}
     >
       <span className="mart-sync__dot" />
-      <span className="mart-sync__state">
-        {syncing ? 'Updating…' : status.online ? 'Online' : 'Offline · bills saved here'}
-      </span>
+      <span className="mart-sync__state">{stateLabel}</span>
       {!compact ? (
         <>
           <span className="mart-sync__sep">·</span>
-          <span className="mart-sync__meta">Cloud {formatRelative(status.lastApiContactAt)}</span>
+          <span className="mart-sync__meta">
+            {isOnlineMode ? 'API' : 'Cloud'} {formatRelative(status.lastApiContactAt)}
+          </span>
         </>
       ) : null}
-      <span className="mart-sync__sep">·</span>
-      <span className={`mart-sync__pending ${totalPending > 0 ? 'mart-sync__pending--warn' : ''}`}>
-        {formatPending(status.pending)}
-      </span>
+      {!isOnlineMode ? (
+        <>
+          <span className="mart-sync__sep">·</span>
+          <span className={`mart-sync__pending ${totalPending > 0 ? 'mart-sync__pending--warn' : ''}`}>
+            {formatPending(status.pending)}
+          </span>
+        </>
+      ) : null}
       {showManual ? (
         <button
           type="button"

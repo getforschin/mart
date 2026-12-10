@@ -14,6 +14,7 @@ import {
   EMPTY_PENDING,
   type MartReturnableLineHit,
   type MartStockRow,
+  type MartStocktakeSession,
   type SyncStatusSnapshot,
 } from '../types';
 
@@ -808,15 +809,22 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       });
     },
     async commitStocktake(sessionId) {
-      const session = await api(opts, `/api/v1/stock/stocktakes/${sessionId}/commit`, {
-        method: 'POST',
-        body: '{}',
-      });
+      const session = await api<MartStocktakeSession>(
+        opts,
+        `/api/v1/stock/stocktakes/${sessionId}/commit`,
+        {
+          method: 'POST',
+          body: '{}',
+        },
+      );
       invalidateStockCatalog();
       return session;
     },
     async cancelStocktake(sessionId) {
-      return api(opts, `/api/v1/stock/stocktakes/${sessionId}/cancel`, { method: 'POST', body: '{}' });
+      return api<MartStocktakeSession>(opts, `/api/v1/stock/stocktakes/${sessionId}/cancel`, {
+        method: 'POST',
+        body: '{}',
+      });
     },
 
     async listPurchases() {

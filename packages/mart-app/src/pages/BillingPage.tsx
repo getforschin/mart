@@ -1612,7 +1612,8 @@ export function BillingPage(): JSX.Element {
             <p>{lotModal.productName}</p>
             <ul>
               {lotModal.candidateLots.map((lot) => {
-                const sale = lot.saleRate > 0 ? lot.saleRate : lot.mrp;
+                const saleRate = Number(lot.saleRate) || 0;
+                const sale = saleRate > 0 ? saleRate : lot.mrp;
                 return (
                   <li key={lot.id}>
                     <button

@@ -24,6 +24,7 @@ RUN npm install \
   && ln -sfn /app/web-apps/admin-portal/node_modules/react-dom /app/node_modules/react-dom \
   && ln -sfn /app/web-apps/admin-portal/node_modules/react-router-dom /app/node_modules/react-router-dom \
   && ln -sfn /app/web-apps/admin-portal/node_modules/@types /app/node_modules/@types \
+  && ln -sfn /app/web-apps/admin-portal/node_modules/uqr /app/node_modules/uqr \
   && npm run build
 
 FROM nginx:1.27-alpine AS runtime

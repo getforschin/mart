@@ -1,5 +1,6 @@
 /** Browser receipt print for admin/web billing (thermal-friendly templates). */
 
+import { formatDateTimeDisplay } from './dateFormat';
 import {
   DEFAULT_RECEIPT_FORMAT_SETTINGS,
   type ReceiptFormatSettings,
@@ -45,12 +46,7 @@ function escapeHtml(value: string): string {
 }
 
 function formatWhen(iso?: string): string {
-  if (!iso) return new Date().toLocaleString();
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso.slice(0, 19).replace('T', ' ');
-  }
+  return formatDateTimeDisplay(iso ?? new Date());
 }
 
 function buildUpiPayload(input: {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   BILLING_BTN_HINT,
   BILLING_DISC_HEADER,
@@ -10,6 +10,7 @@ import {
   BILLING_SHORTCUT_HELP_LINES,
   billingScanPlaceholder,
   formatShortcutBarItem,
+  useBillingSurfaceActive,
 } from '@mart/app';
 import {
   InvoiceStatus,
@@ -20,7 +21,59 @@ import {
   ProductSearchHit,
   ReturnableLineHit,
   SaleType,
+  UserRole,
 } from '../../shared/types';
+
+function canRevealPurchaseCost(role?: string | null): boolean {
+  const r = String(role ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '_');
+  return (
+    r === UserRole.MART_ADMIN ||
+    r === UserRole.STORE_MANAGER ||
+    r === UserRole.SUPERADMIN ||
+    r === 'STORE_ADMIN'
+  );
+}
+
+/** Text-like numeric entry (no spinner); keeps intermediate values like "12.". */
+function sanitizeDecimalInput(raw: string): string {
+  const cleaned = raw.replace(/[^\d.]/g, '');
+  const dot = cleaned.indexOf('.');
+  if (dot < 0) return cleaned;
+  return `${cleaned.slice(0, dot + 1)}${cleaned.slice(dot + 1).replace(/\./g, '')}`;
+}
+
+function parseDecimalInput(raw: string): number | null {
+  if (raw.trim() === '' || raw.trim() === '.') return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function sanitizeIntegerInput(raw: string): string {
+  return raw.replace(/\D/g, '');
+}
+
+function parseIntegerInput(raw: string): number | null {
+  if (raw.trim() === '') return 1;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) ? n : null;
+}
+
+function lineSaleRate(item: {
+  mrp: number;
+  discountPercent: number;
+  quantity: number;
+  netAmount: number;
+}): number {
+  const mrp = Number(item.mrp) || 0;
+  const pct = Number(item.discountPercent) || 0;
+  if (mrp > 0) return Number((mrp * (1 - pct / 100)).toFixed(2));
+  return Number(
+    (item.quantity > 0 ? item.netAmount / item.quantity : item.mrp).toFixed(2),
+  );
+}
 import { usePosBilling } from '../hooks/usePosBilling';
 import { LotSelectionModal } from '../components/LotSelectionModal';
 import { CustomerEntryModal } from '../components/CustomerEntryModal';
@@ -40,11 +93,14 @@ function normalizeIndianMobile(raw: string): string {
 }
 
 export function PosBillingPage({ session, onLogout, embedded = false }: PosBillingPageProps): JSX.Element {
+  const surfaceActive = useBillingSurfaceActive();
   const billing = usePosBilling(session);
   const [barcodeInput, setBarcodeInput] = useState('');
   const [searchHits, setSearchHits] = useState<ProductSearchHit[]>([]);
   const [returnHits, setReturnHits] = useState<ReturnableLineHit[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [suggestIndex, setSuggestIndex] = useState(0);
+  const [customerSuggestIndex, setCustomerSuggestIndex] = useState(0);
   const [customerMobileInput, setCustomerMobileInput] = useState('');
   const [customerNameInput, setCustomerNameInput] = useState('');
   const [customerHits, setCustomerHits] = useState<PosCustomer[]>([]);
@@ -59,6 +115,176 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
   const customerNameRef = useRef<HTMLInputElement>(null);
   const searchTimer = useRef<number | null>(null);
   const customerTimer = useRef<number | null>(null);
+  const [costTip, setCostTip] = useState<{
+    lineId: string;
+    label: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const costTipTimer = useRef<number | null>(null);
+  const nameClickRef = useRef<{ lineId: string; count: number; at: number }>({
+    lineId: '',
+    count: 0,
+    at: 0,
+  });
+  /** Draft text while editing Qty / Sale / Disc so typing feels like a normal textbox. */
+  const [rateDraft, setRateDraft] = useState<{ key: string; value: string } | null>(null);
+  const canSeePurchaseCost = canRevealPurchaseCost(session.user.role);
+
+  useEffect(() => {
+    const query = billing.pendingReturnSearch?.trim();
+    if (!query) return;
+    let cancelled = false;
+    setBarcodeInput(query);
+    void billing.searchReturnableLines(query).then((hits) => {
+      if (cancelled) return;
+      const invoiceId = billing.returnOfInvoiceId;
+      const forInvoice = invoiceId ? hits.filter((h) => h.invoiceId === invoiceId) : hits;
+      const usable = (forInvoice.length > 0 ? forInvoice : hits).filter(
+        (h) => Number(h.quantityReturnable) > 0,
+      );
+      setReturnHits(usable);
+      setSuggestIndex(0);
+      setSearchOpen(usable.length > 0);
+      billing.consumePendingReturnSearch();
+      inputRef.current?.focus();
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-run when return seed changes
+  }, [billing.pendingReturnSearch, billing.returnOfInvoiceId]);
+
+  type LineEditField = 'sale' | 'disc' | 'qty';
+
+  const rateFieldKey = (lineId: string, field: LineEditField): string => `${lineId}:${field}`;
+
+  const rateFieldValue = (lineId: string, field: LineEditField, current: number): string => {
+    const key = rateFieldKey(lineId, field);
+    if (rateDraft?.key === key) return rateDraft.value;
+    return String(current);
+  };
+
+  const clampRateInput = (
+    lineId: string,
+    field: 'sale' | 'disc',
+    value: number,
+  ): number => {
+    if (field === 'disc') return Math.max(0, Math.min(100, value));
+    const item = billing.cartItems.find((x) => x.lineId === lineId);
+    const mrp = Number(item?.mrp) || 0;
+    const sale = Math.max(0, value);
+    return mrp > 0 ? Math.min(sale, mrp) : sale;
+  };
+
+  const clampQtyInput = (lineId: string, value: number): number => {
+    const item = billing.cartItems.find((x) => x.lineId === lineId);
+    const next = Math.max(1, Math.floor(value) || 1);
+    if (item?.maxQuantity != null) return Math.min(next, item.maxQuantity);
+    return next;
+  };
+
+  const onRateFieldFocus = (lineId: string, field: LineEditField, current: number): void => {
+    setRateDraft({ key: rateFieldKey(lineId, field), value: String(current) });
+  };
+
+  const onQtyFieldChange = (lineId: string, raw: string): void => {
+    const cleaned = sanitizeIntegerInput(raw);
+    if (cleaned === '') {
+      setRateDraft({ key: rateFieldKey(lineId, 'qty'), value: cleaned });
+      return;
+    }
+    const parsed = parseIntegerInput(cleaned);
+    if (parsed == null) {
+      setRateDraft({ key: rateFieldKey(lineId, 'qty'), value: cleaned });
+      return;
+    }
+    const clamped = clampQtyInput(lineId, parsed);
+    setRateDraft({ key: rateFieldKey(lineId, 'qty'), value: String(clamped) });
+    billing.updateLineQuantity(lineId, clamped);
+  };
+
+  const onQtyFieldBlur = (lineId: string): void => {
+    const key = rateFieldKey(lineId, 'qty');
+    if (rateDraft?.key === key) {
+      const parsed = parseIntegerInput(rateDraft.value) ?? 1;
+      billing.updateLineQuantity(lineId, clampQtyInput(lineId, parsed));
+    }
+    setRateDraft((cur) => (cur?.key === key ? null : cur));
+  };
+
+  const onRateFieldChange = (
+    lineId: string,
+    field: 'sale' | 'disc',
+    raw: string,
+  ): void => {
+    const cleaned = sanitizeDecimalInput(raw);
+    // Keep incomplete drafts ("", ".", "12.") so typing stays textbox-like.
+    if (cleaned === '' || cleaned === '.' || cleaned.endsWith('.')) {
+      setRateDraft({ key: rateFieldKey(lineId, field), value: cleaned });
+      if (cleaned === '' || cleaned === '.') {
+        if (field === 'sale') billing.updateLineSaleRate(lineId, 0);
+        else billing.updateLineDiscountPercent(lineId, 0);
+      }
+      return;
+    }
+    const parsed = parseDecimalInput(cleaned);
+    if (parsed == null) {
+      setRateDraft({ key: rateFieldKey(lineId, field), value: cleaned });
+      return;
+    }
+    const clamped = clampRateInput(lineId, field, parsed);
+    setRateDraft({ key: rateFieldKey(lineId, field), value: String(clamped) });
+    if (field === 'sale') billing.updateLineSaleRate(lineId, clamped);
+    else billing.updateLineDiscountPercent(lineId, clamped);
+  };
+
+  const onRateFieldBlur = (lineId: string, field: 'sale' | 'disc'): void => {
+    const key = rateFieldKey(lineId, field);
+    if (rateDraft?.key === key) {
+      const parsed = parseDecimalInput(rateDraft.value) ?? 0;
+      const clamped = clampRateInput(lineId, field, parsed);
+      if (field === 'sale') billing.updateLineSaleRate(lineId, clamped);
+      else billing.updateLineDiscountPercent(lineId, clamped);
+    }
+    setRateDraft((cur) => (cur?.key === key ? null : cur));
+  };
+
+  const revealPurchaseCost = (
+    event: ReactMouseEvent<HTMLElement>,
+    lineId: string,
+    purchaseRate: number,
+  ): void => {
+    event.stopPropagation();
+    event.preventDefault();
+    if (!canSeePurchaseCost) return;
+
+    const now = Date.now();
+    const clicks = nameClickRef.current;
+    if (clicks.lineId !== lineId || now - clicks.at > 900) {
+      clicks.lineId = lineId;
+      clicks.count = 1;
+    } else {
+      clicks.count += 1;
+    }
+    clicks.at = now;
+    if (clicks.count < 3) return;
+    clicks.count = 0;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const cost = Number(purchaseRate) || 0;
+    if (costTipTimer.current) window.clearTimeout(costTipTimer.current);
+    setCostTip({
+      lineId,
+      label: `Purchase ₹${cost.toFixed(2)}`,
+      x: rect.left + rect.width / 2,
+      y: rect.top,
+    });
+    costTipTimer.current = window.setTimeout(() => {
+      setCostTip((cur) => (cur?.lineId === lineId ? null : cur));
+      costTipTimer.current = null;
+    }, 2000);
+  };
 
   useEffect(() => {
     if (billing.customer) {
@@ -73,10 +299,12 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
   }, [billing.customer, billing.customerMobile, billing.customerName]);
 
   useEffect(() => {
+    if (!surfaceActive) return;
     inputRef.current?.focus();
-  }, []);
+  }, [surfaceActive]);
 
   useEffect(() => {
+    if (!surfaceActive) return;
     const onKey = (event: KeyboardEvent): void => {
       const target = event.target as HTMLElement | null;
       const typing =
@@ -156,7 +384,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [billing]);
+  }, [billing, surfaceActive]);
 
   const runSearch = (value: string): void => {
     if (searchTimer.current !== null) {
@@ -171,6 +399,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
       setSearchHits([]);
       setReturnHits([]);
       setSearchOpen(false);
+      setSuggestIndex(0);
       return;
     }
     searchTimer.current = window.setTimeout(() => {
@@ -178,6 +407,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
         void billing.searchReturnableLines(trimmed).then((hits) => {
           setReturnHits(hits);
           setSearchHits([]);
+          setSuggestIndex(0);
           setSearchOpen(hits.length > 0);
         });
         return;
@@ -185,6 +415,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
       void billing.searchProducts(trimmed).then((hits) => {
         setSearchHits(hits);
         setReturnHits([]);
+        setSuggestIndex(0);
         setSearchOpen(hits.length > 0);
       });
     }, 180);
@@ -199,12 +430,14 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
     if (query.length < 2) {
       setCustomerHits([]);
       setCustomerSuggestOpen(false);
+      setCustomerSuggestIndex(0);
       return;
     }
     setCustomerSearchField(field);
     customerTimer.current = window.setTimeout(() => {
       void billing.searchCustomers(query).then((hits) => {
         setCustomerHits(hits);
+        setCustomerSuggestIndex(0);
         setCustomerSuggestOpen(true);
       });
     }, 180);
@@ -220,6 +453,22 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
 
   const handleScan = (event: React.FormEvent): void => {
     event.preventDefault();
+    if (searchOpen) {
+      if (billing.saleType === SaleType.RETURN && returnHits.length > 0) {
+        const hit = returnHits[Math.max(0, Math.min(suggestIndex, returnHits.length - 1))];
+        if (hit) {
+          pickReturnable(hit);
+          return;
+        }
+      }
+      if (billing.saleType !== SaleType.RETURN && searchHits.length > 0) {
+        const hit = searchHits[Math.max(0, Math.min(suggestIndex, searchHits.length - 1))];
+        if (hit) {
+          void pickProduct(hit);
+          return;
+        }
+      }
+    }
     const value = barcodeInput.trim();
     if (!value) return;
 
@@ -235,9 +484,11 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
               billing.setScanError(`No bill / sold lines matching "${value}"`);
               setReturnHits([]);
               setSearchOpen(false);
+              setSuggestIndex(0);
               return;
             }
             setReturnHits(hits);
+            setSuggestIndex(0);
             setSearchOpen(true);
             // Invoice-number hits can span many lines — open list; don't auto-pick.
             const uniqueBills = new Set(hits.map((h) => h.invoiceId));
@@ -254,11 +505,19 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
             billing.setScanError(`No products matching "${value}"`);
             setSearchHits([]);
             setSearchOpen(false);
+            setSuggestIndex(0);
+            return;
+          }
+          if (hits.length === 1) {
+            setSearchHits(hits);
+            setSuggestIndex(0);
+            await pickProduct(hits[0]);
             return;
           }
           setSearchHits(hits);
+          setSuggestIndex(0);
           setSearchOpen(true);
-          await pickProduct(hits[0]);
+          billing.setScanError(null);
         } catch (error) {
           billing.setScanError(
             error instanceof Error ? error.message : 'Product search failed',
@@ -273,7 +532,39 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
     setSearchHits([]);
     setReturnHits([]);
     setSearchOpen(false);
+    setSuggestIndex(0);
     inputRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const selected = document.querySelector<HTMLElement>(
+      '.product-suggest [aria-selected="true"]',
+    );
+    selected?.scrollIntoView({ block: 'nearest' });
+  }, [suggestIndex, searchOpen, searchHits.length, returnHits.length]);
+
+  const onScanKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    const count =
+      billing.saleType === SaleType.RETURN ? returnHits.length : searchHits.length;
+    const listOpen = searchOpen && count > 0;
+    if (!listOpen) return;
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setSuggestIndex((i) => Math.min(count - 1, i + 1));
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setSuggestIndex((i) => Math.max(0, i - 1));
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setSearchOpen(false);
+      setSuggestIndex(0);
+    }
   };
 
   const pickProduct = async (hit: ProductSearchHit): Promise<void> => {
@@ -281,6 +572,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
     setSearchHits([]);
     setReturnHits([]);
     setSearchOpen(false);
+    setSuggestIndex(0);
     await billing.addProductByBarcode(hit.baseBarcode);
     inputRef.current?.focus();
   };
@@ -290,6 +582,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
     setSearchHits([]);
     setReturnHits([]);
     setSearchOpen(false);
+    setSuggestIndex(0);
     billing.addReturnableLine(hit);
     setCustomerMobileInput(hit.customerMobile);
     setCustomerNameInput(hit.customerName === 'Walk-in' ? '' : hit.customerName);
@@ -302,7 +595,63 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
     setCustomerNameInput(selected.name);
     setCustomerHits([]);
     setCustomerSuggestOpen(false);
+    setCustomerSuggestIndex(0);
     setCustomerModal(null);
+  };
+
+  const customerListOptionCount = customerHits.length > 0 ? customerHits.length : 1;
+
+  const pickCustomerSuggest = (): boolean => {
+    if (!customerSuggestOpen || billing.customer) return false;
+    if (customerHits.length > 0) {
+      const hit =
+        customerHits[Math.max(0, Math.min(customerSuggestIndex, customerHits.length - 1))];
+      if (!hit) return false;
+      pickCustomer(hit);
+      inputRef.current?.focus();
+      return true;
+    }
+    openNewCustomerModal({
+      mobile: customerMobileInput,
+      name: customerNameInput,
+    });
+    return true;
+  };
+
+  const onCustomerFieldKeyDown = (
+    event: KeyboardEvent<HTMLInputElement>,
+    field: 'mobile' | 'name',
+  ): void => {
+    const listOpen = customerSuggestOpen && !billing.customer;
+    if (listOpen) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setCustomerSuggestIndex((i) => Math.min(customerListOptionCount - 1, i + 1));
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setCustomerSuggestIndex((i) => Math.max(0, i - 1));
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setCustomerSuggestOpen(false);
+        setCustomerSuggestIndex(0);
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        pickCustomerSuggest();
+        return;
+      }
+    }
+
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void handleCustomerEnter(field);
+    }
   };
 
   const handleMobileChange = (value: string): void => {
@@ -330,6 +679,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
       else customerMobileRef.current?.focus();
       return;
     }
+    if (customerSuggestOpen && !billing.customer && pickCustomerSuggest()) return;
 
     const hits =
       customerHits.length > 0 && customerSearchField === field
@@ -337,6 +687,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
         : await billing.searchCustomers(query);
 
     setCustomerHits(hits);
+    setCustomerSuggestIndex(0);
     setCustomerSuggestOpen(true);
     setCustomerSearchField(field);
 
@@ -357,7 +708,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
         inputRef.current?.focus();
         return;
       }
-      // Keep dropdown open so cashier picks the right customer.
+      // Keep dropdown open — ↑↓ then Enter to pick.
       return;
     }
 
@@ -375,8 +726,17 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
     setCustomerNameInput('');
     setCustomerHits([]);
     setCustomerSuggestOpen(false);
+    setCustomerSuggestIndex(0);
     customerMobileRef.current?.focus();
   };
+
+  useEffect(() => {
+    if (!customerSuggestOpen || billing.customer) return;
+    const selected = document.querySelector<HTMLElement>(
+      '.customer-suggest [aria-selected="true"]',
+    );
+    selected?.scrollIntoView({ block: 'nearest' });
+  }, [customerSuggestIndex, customerSuggestOpen, billing.customer, customerHits.length]);
 
   const handleDeleteDraft = (): void => {
     if (!billing.draftId) return;
@@ -523,77 +883,91 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
           </div>
           <div className="billing-field--suggest billing-field--customer">
             <div className="customer-dual-fields">
-              <label>
-                Mobile <span className="shortcut-inline-hint">{BILLING_MOBILE_LABEL_HINT}</span>
+              <label className="customer-dual-fields__mobile">
+                <span className="customer-dual-fields__label">
+                  Mobile <span className="shortcut-inline-hint">{BILLING_MOBILE_LABEL_HINT}</span>
+                </span>
                 <input
                   ref={customerMobileRef}
                   value={customerMobileInput}
                   onChange={(e) => handleMobileChange(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      void handleCustomerEnter('mobile');
-                    }
-                    if (e.key === 'Escape') setCustomerSuggestOpen(false);
-                  }}
+                  onKeyDown={(e) => onCustomerFieldKeyDown(e, 'mobile')}
                   onBlur={() => {
                     window.setTimeout(() => setCustomerSuggestOpen(false), 280);
                   }}
                   placeholder={BILLING_MOBILE_PLACEHOLDER}
                   inputMode="numeric"
                   autoComplete="off"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={customerSuggestOpen && !billing.customer}
+                  aria-controls="pos-customer-suggest"
                 />
               </label>
-              <label>
-                Name
-                <div className="customer-search-row">
-                  <input
-                    ref={customerNameRef}
-                    value={customerNameInput}
-                    onChange={(e) => handleNameChange(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        void handleCustomerEnter('name');
-                      }
-                      if (e.key === 'Escape') setCustomerSuggestOpen(false);
-                    }}
-                    onBlur={() => {
-                      window.setTimeout(() => setCustomerSuggestOpen(false), 280);
-                    }}
-                    placeholder={BILLING_NAME_PLACEHOLDER}
-                    autoComplete="off"
-                  />
-                  {(billing.customer || customerMobileInput || customerNameInput) && (
-                    <button
-                      type="button"
-                      className="btn btn--ghost customer-clear-btn"
-                      onClick={handleClearCustomer}
-                      title="Clear customer"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
+              <label className="customer-dual-fields__name">
+                <span className="customer-dual-fields__label">Name</span>
+                <input
+                  ref={customerNameRef}
+                  value={customerNameInput}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                  onKeyDown={(e) => onCustomerFieldKeyDown(e, 'name')}
+                  onBlur={() => {
+                    window.setTimeout(() => setCustomerSuggestOpen(false), 280);
+                  }}
+                  placeholder={BILLING_NAME_PLACEHOLDER}
+                  autoComplete="off"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={customerSuggestOpen && !billing.customer}
+                  aria-controls="pos-customer-suggest"
+                />
               </label>
+              <div className="customer-dual-fields__clear">
+                <span className="customer-dual-fields__label" aria-hidden="true">
+                  &nbsp;
+                </span>
+                {billing.customer || customerMobileInput || customerNameInput ? (
+                  <button
+                    type="button"
+                    className="btn btn--ghost customer-clear-btn"
+                    onClick={handleClearCustomer}
+                    title="Clear customer"
+                    aria-label="Clear customer"
+                  >
+                    ✕
+                  </button>
+                ) : (
+                  <span className="customer-clear-slot" aria-hidden="true" />
+                )}
+              </div>
+              {billing.customer ? (
+                <p className="customer-selected-note">
+                  Selected · {billing.customer.name} · {billing.customer.mobile}
+                  {billing.customer.previousDue > 0
+                    ? ` · due ₹${billing.customer.previousDue.toFixed(2)}`
+                    : ''}
+                </p>
+              ) : null}
             </div>
-            {billing.customer ? (
-              <p className="customer-selected-note">
-                Selected · {billing.customer.name} · {billing.customer.mobile}
-                {billing.customer.previousDue > 0
-                  ? ` · due ₹${billing.customer.previousDue.toFixed(2)}`
-                  : ''}
-              </p>
-            ) : null}
             {customerSuggestOpen && !billing.customer && (
               <ul
+                id="pos-customer-suggest"
                 className="product-suggest customer-suggest"
+                role="listbox"
                 onMouseDown={(e) => e.preventDefault()}
               >
                 {customerHits.length > 0 ? (
-                  customerHits.map((hit) => (
-                    <li key={hit.id}>
-                      <button type="button" onMouseDown={() => pickCustomer(hit)}>
+                  customerHits.map((hit, index) => (
+                    <li key={hit.id} role="option" aria-selected={index === customerSuggestIndex}>
+                      <button
+                        type="button"
+                        className={index === customerSuggestIndex ? 'is-active' : undefined}
+                        onMouseEnter={() => setCustomerSuggestIndex(index)}
+                        onMouseDown={() => {
+                          pickCustomer(hit);
+                          inputRef.current?.focus();
+                        }}
+                      >
                         <span className="product-suggest__name">{hit.name}</span>
                         <span className="product-suggest__meta">
                           {hit.mobile}
@@ -605,10 +979,10 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                     </li>
                   ))
                 ) : (
-                  <li>
+                  <li role="option" aria-selected={customerSuggestIndex === 0}>
                     <button
                       type="button"
-                      className="customer-suggest__new"
+                      className={`customer-suggest__new${customerSuggestIndex === 0 ? ' is-active' : ''}`}
                       onMouseDown={() =>
                         openNewCustomerModal({
                           mobile: customerMobileInput,
@@ -646,8 +1020,9 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                   setBarcodeInput(e.target.value);
                   runSearch(e.target.value);
                 }}
+                onKeyDown={onScanKeyDown}
                 onFocus={() => {
-                  if (searchHits.length > 0) setSearchOpen(true);
+                  if (searchHits.length > 0 || returnHits.length > 0) setSearchOpen(true);
                 }}
                 onBlur={() => {
                   window.setTimeout(() => setSearchOpen(false), 150);
@@ -655,12 +1030,25 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                 placeholder={billingScanPlaceholder(billing.saleType === SaleType.RETURN)}
                 disabled={billing.processing}
                 autoComplete="off"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={searchOpen}
+                aria-controls="pos-scan-suggest"
               />
               {searchOpen && billing.saleType === SaleType.RETURN && returnHits.length > 0 && (
-                <ul className="product-suggest">
-                  {returnHits.map((hit) => (
-                    <li key={`${hit.orderItemId}-${hit.invoiceId}`}>
-                      <button type="button" onMouseDown={() => pickReturnable(hit)}>
+                <ul id="pos-scan-suggest" className="product-suggest" role="listbox">
+                  {returnHits.map((hit, index) => (
+                    <li
+                      key={`${hit.orderItemId}-${hit.invoiceId}`}
+                      role="option"
+                      aria-selected={index === suggestIndex}
+                    >
+                      <button
+                        type="button"
+                        className={index === suggestIndex ? 'is-active' : undefined}
+                        onMouseEnter={() => setSuggestIndex(index)}
+                        onMouseDown={() => pickReturnable(hit)}
+                      >
                         <span className="product-suggest__name">{hit.productName}</span>
                         <span className="product-suggest__meta">
                           {hit.customerName}
@@ -675,10 +1063,15 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                 </ul>
               )}
               {searchOpen && billing.saleType !== SaleType.RETURN && searchHits.length > 0 && (
-                <ul className="product-suggest">
-                  {searchHits.map((hit) => (
-                    <li key={hit.productId}>
-                      <button type="button" onMouseDown={() => void pickProduct(hit)}>
+                <ul id="pos-scan-suggest" className="product-suggest" role="listbox">
+                  {searchHits.map((hit, index) => (
+                    <li key={hit.productId} role="option" aria-selected={index === suggestIndex}>
+                      <button
+                        type="button"
+                        className={index === suggestIndex ? 'is-active' : undefined}
+                        onMouseEnter={() => setSuggestIndex(index)}
+                        onMouseDown={() => void pickProduct(hit)}
+                      >
                         <span className="product-suggest__name">{hit.productName}</span>
                         <span className="product-suggest__meta">
                           {hit.baseBarcode ? `${hit.baseBarcode} · ` : ''}
@@ -741,38 +1134,89 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                     >
                       <td>{index + 1}</td>
                       <td>{item.barcode || item.productSku}</td>
-                      <td>{item.productName}</td>
+                      <td>
+                        <span
+                          className="item-name"
+                          onClick={(e) => revealPurchaseCost(e, item.lineId, item.purchaseRate)}
+                          onMouseDown={(e) => {
+                            if (canSeePurchaseCost && e.detail >= 2) e.preventDefault();
+                          }}
+                        >
+                          {item.productName}
+                        </span>
+                      </td>
                       <td>{item.company}</td>
                       <td>{item.size}</td>
                       <td>{item.batchNumber}</td>
                       <td>
-                        <input
-                          className="qty-input"
-                          type="number"
-                          min={1}
-                          step={1}
-                          value={item.quantity}
-                          onChange={(e) =>
-                            billing.updateLineQuantity(item.lineId, Number(e.target.value))
-                          }
-                        />
+                        <div
+                          className="qty-stepper"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            className="qty-input"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            value={rateFieldValue(item.lineId, 'qty', item.quantity)}
+                            onFocus={() => onRateFieldFocus(item.lineId, 'qty', item.quantity)}
+                            onChange={(e) => onQtyFieldChange(item.lineId, e.target.value)}
+                            onBlur={() => onQtyFieldBlur(item.lineId)}
+                            aria-label="Quantity"
+                          />
+                          <button
+                            type="button"
+                            aria-label="Decrease quantity"
+                            onClick={() => {
+                              setRateDraft((cur) =>
+                                cur?.key === rateFieldKey(item.lineId, 'qty') ? null : cur,
+                              );
+                              billing.updateLineQuantity(item.lineId, item.quantity - 1);
+                            }}
+                          >
+                            −
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Increase quantity"
+                            onClick={() => {
+                              setRateDraft((cur) =>
+                                cur?.key === rateFieldKey(item.lineId, 'qty') ? null : cur,
+                              );
+                              billing.updateLineQuantity(item.lineId, item.quantity + 1);
+                            }}
+                          >
+                            +
+                          </button>
+                        </div>
                       </td>
                       <td>₹{item.mrp.toFixed(2)}</td>
-                      <td>₹{(item.quantity > 0 ? item.netAmount / item.quantity : item.mrp).toFixed(2)}</td>
                       <td>
                         <input
                           className="qty-input"
-                          type="number"
-                          min={0}
-                          max={100}
-                          step={0.5}
-                          value={item.discountPercent}
-                          onChange={(e) =>
-                            billing.updateLineDiscountPercent(
-                              item.lineId,
-                              Number(e.target.value),
-                            )
-                          }
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={rateFieldValue(item.lineId, 'sale', lineSaleRate(item))}
+                          onFocus={() => onRateFieldFocus(item.lineId, 'sale', lineSaleRate(item))}
+                          onChange={(e) => onRateFieldChange(item.lineId, 'sale', e.target.value)}
+                          onBlur={() => onRateFieldBlur(item.lineId, 'sale')}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label="Sale rate"
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="qty-input"
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={rateFieldValue(item.lineId, 'disc', item.discountPercent)}
+                          onFocus={() => onRateFieldFocus(item.lineId, 'disc', item.discountPercent)}
+                          onChange={(e) => onRateFieldChange(item.lineId, 'disc', e.target.value)}
+                          onBlur={() => onRateFieldBlur(item.lineId, 'disc')}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label="Discount percent"
                         />
                       </td>
                       <td>₹{item.discountAmount.toFixed(2)}</td>
@@ -1044,6 +1488,16 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
           }}
         />
       )}
+
+      {costTip ? (
+        <div
+          className="item-cost-tip-fixed"
+          role="status"
+          style={{ left: costTip.x, top: costTip.y }}
+        >
+          {costTip.label}
+        </div>
+      ) : null}
     </div>
   );
 }

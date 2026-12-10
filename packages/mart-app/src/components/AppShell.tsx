@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   applyCachedAppearance,
   applyColorScheme,
@@ -8,11 +8,13 @@ import {
   writeCachedAppearance,
   type MartColorScheme,
 } from '../appearance';
+import { BILLING_BTN_HINT } from '../billingShortcuts';
 import { MODULE_LABELS, type MartModule, type MartSessionInfo } from '../types';
 import { moduleFromPath, pathForModule } from '../moduleRoutes';
 import { getAppBuildMeta } from '../buildMeta';
 import { useDataPort } from '../context';
 import { BillingAmendProvider } from '../billingAmendContext';
+import { BillingSurfaceActiveProvider } from '../billingSurfaceContext';
 import { SyncStatusHeader } from './SyncStatusHeader';
 import { BrandMark } from './BrandMark';
 import { NavIcon } from './NavIcon';
@@ -42,6 +44,13 @@ function resolveTenantKey(session: MartSessionInfo | null): string {
 function resolveInitialModule(fallback: MartModule, syncUrl: boolean): MartModule {
   if (!syncUrl || typeof window === 'undefined') return fallback;
   return moduleFromPath(window.location.pathname) ?? fallback;
+}
+
+function backgroundFallback(preferred: MartModule, allowed: (id: MartModule) => boolean): MartModule {
+  if (preferred !== 'billing' && allowed(preferred)) return preferred;
+  if (allowed('dashboard')) return 'dashboard';
+  if (allowed('sales')) return 'sales';
+  return preferred === 'billing' ? 'dashboard' : preferred;
 }
 
 const NAV_ORDER: MartModule[] = [
@@ -95,7 +104,33 @@ export function AppShell({
 }: AppShellProps): JSX.Element {
   const port = useDataPort();
   const buildMeta = getAppBuildMeta();
-  const [module, setModule] = useState<MartModule>(() => resolveInitialModule(initialModule, syncUrl));
+
+  const isNavAllowed = useCallback(
+    (id: MartModule): boolean => {
+      if (id === 'printers') return printersSlot != null || port.mode === 'online';
+      if (id === 'downloads') return downloadsSlot != null;
+      if (id === 'support') return port.mode === 'online';
+      return true;
+    },
+    [downloadsSlot, port.mode, printersSlot],
+  );
+
+  const bootModule = resolveInitialModule(initialModule, syncUrl);
+  const bootBilling = bootModule === 'billing' || initialModule === 'billing';
+  const bootBackground = backgroundFallback(
+    bootModule === 'billing' ? 'dashboard' : bootModule,
+    (id) => {
+      if (id === 'printers') return printersSlot != null || port.mode === 'online';
+      if (id === 'downloads') return downloadsSlot != null;
+      if (id === 'support') return port.mode === 'online';
+      return true;
+    },
+  );
+
+  const [module, setModule] = useState<MartModule>(bootBackground);
+  const [billingOpen, setBillingOpen] = useState(bootBilling);
+  const [billingMounted, setBillingMounted] = useState(bootBilling);
+  const [returnModule, setReturnModule] = useState<MartModule>(bootBackground);
   const [session, setSession] = useState<MartSessionInfo | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [colorScheme, setColorScheme] = useState<MartColorScheme>(() => {
@@ -103,6 +138,13 @@ export function AppShell({
     return applyCachedAppearance(key);
   });
   const [themeBusy, setThemeBusy] = useState(false);
+
+  const moduleRef = useRef(module);
+  const billingOpenRef = useRef(billingOpen);
+  const returnModuleRef = useRef(returnModule);
+  moduleRef.current = module;
+  billingOpenRef.current = billingOpen;
+  returnModuleRef.current = returnModule;
 
   useEffect(() => {
     void port.getSessionInfo().then(setSession);
@@ -158,39 +200,69 @@ export function AppShell({
     }
   }, [colorScheme, port, session]);
 
-  const navItems = NAV_ORDER.filter((id) => {
-    // Web: built-in central receipt settings. POS: host passes printersSlot (device + format).
-    if (id === 'printers') return printersSlot != null || port.mode === 'online';
-    if (id === 'downloads') return downloadsSlot != null;
-    if (id === 'support') return port.mode === 'online';
-    return true;
-  });
+  const navItems = NAV_ORDER.filter((id) => isNavAllowed(id));
 
-  const isNavAllowed = useCallback(
-    (id: MartModule): boolean => {
-      if (id === 'printers') return printersSlot != null || port.mode === 'online';
-      if (id === 'downloads') return downloadsSlot != null;
-      if (id === 'support') return port.mode === 'online';
-      return true;
+  const writeUrl = useCallback(
+    (id: MartModule, historyMode: 'push' | 'replace' | 'none'): void => {
+      if (!syncUrl || historyMode === 'none' || typeof window === 'undefined') return;
+      const path = pathForModule(id);
+      if (window.location.pathname === path) return;
+      if (historyMode === 'replace') {
+        window.history.replaceState({ module: id }, '', path);
+      } else {
+        window.history.pushState({ module: id }, '', path);
+      }
     },
-    [downloadsSlot, port.mode, printersSlot],
+    [syncUrl],
+  );
+
+  const openBilling = useCallback(
+    (historyMode: 'push' | 'replace' | 'none' = 'push'): void => {
+      if (!billingOpenRef.current) {
+        const current = moduleRef.current;
+        const back = current === 'billing' ? returnModuleRef.current : current;
+        setReturnModule(back);
+        returnModuleRef.current = back;
+      }
+      setBillingMounted(true);
+      setBillingOpen(true);
+      billingOpenRef.current = true;
+      setMenuOpen(false);
+      writeUrl('billing', historyMode);
+    },
+    [writeUrl],
+  );
+
+  const closeBilling = useCallback(
+    (historyMode: 'push' | 'replace' | 'none' = 'push'): void => {
+      const back = backgroundFallback(returnModuleRef.current, isNavAllowed);
+      setBillingOpen(false);
+      billingOpenRef.current = false;
+      setModule(back);
+      moduleRef.current = back;
+      setMenuOpen(false);
+      writeUrl(back, historyMode);
+    },
+    [isNavAllowed, writeUrl],
   );
 
   const go = useCallback(
     (id: MartModule, historyMode: 'push' | 'replace' | 'none' = 'push'): void => {
-      const next = isNavAllowed(id) ? id : initialModule;
-      setModule(next);
-      setMenuOpen(false);
-      if (!syncUrl || historyMode === 'none' || typeof window === 'undefined') return;
-      const path = pathForModule(next);
-      if (window.location.pathname === path) return;
-      if (historyMode === 'replace') {
-        window.history.replaceState({ module: next }, '', path);
-      } else {
-        window.history.pushState({ module: next }, '', path);
+      if (id === 'billing') {
+        openBilling(historyMode);
+        return;
       }
+      const next = isNavAllowed(id) ? id : backgroundFallback(initialModule, isNavAllowed);
+      setBillingOpen(false);
+      billingOpenRef.current = false;
+      setModule(next);
+      moduleRef.current = next;
+      setReturnModule(next);
+      returnModuleRef.current = next;
+      setMenuOpen(false);
+      writeUrl(next, historyMode);
     },
-    [initialModule, isNavAllowed, syncUrl],
+    [initialModule, isNavAllowed, openBilling, writeUrl],
   );
 
   useEffect(() => {
@@ -199,45 +271,78 @@ export function AppShell({
     const resolveFromLocation = (): MartModule => {
       const fromUrl = moduleFromPath(window.location.pathname);
       if (fromUrl && isNavAllowed(fromUrl)) return fromUrl;
-      return isNavAllowed(initialModule) ? initialModule : 'dashboard';
+      return backgroundFallback(initialModule, isNavAllowed);
     };
 
-    const syncPath = (next: MartModule, mode: 'replace' | 'none' = 'replace'): void => {
-      const path = pathForModule(next);
-      if (mode === 'none' || window.location.pathname === path) return;
-      window.history.replaceState({ module: next }, '', path);
+    const applyLocation = (mode: 'replace' | 'none' = 'replace'): void => {
+      const next = resolveFromLocation();
+      if (next === 'billing') {
+        if (!billingOpenRef.current) {
+          const back = backgroundFallback(moduleRef.current, isNavAllowed);
+          setReturnModule(back);
+          returnModuleRef.current = back;
+          if (moduleRef.current === 'billing') {
+            setModule(back);
+            moduleRef.current = back;
+          }
+        }
+        setBillingMounted(true);
+        setBillingOpen(true);
+        billingOpenRef.current = true;
+        writeUrl('billing', mode);
+        return;
+      }
+      setBillingOpen(false);
+      billingOpenRef.current = false;
+      setModule(next);
+      moduleRef.current = next;
+      setReturnModule(next);
+      returnModuleRef.current = next;
+      writeUrl(next, mode);
     };
 
-    const next = resolveFromLocation();
-    setModule(next);
-    syncPath(next);
+    applyLocation('replace');
 
     const onPopState = (): void => {
-      const popped = resolveFromLocation();
-      setModule(popped);
       setMenuOpen(false);
-      syncPath(popped);
+      applyLocation('none');
     };
 
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [syncUrl, isNavAllowed, initialModule]);
+  }, [syncUrl, isNavAllowed, initialModule, writeUrl]);
 
   useEffect(() => {
     if (!syncUrl || typeof document === 'undefined') return;
-    document.title = `${MODULE_LABELS[module]} · ${brand}`;
-  }, [syncUrl, module, brand]);
+    const label = billingOpen ? MODULE_LABELS.billing : MODULE_LABELS[module];
+    document.title = `${label} · ${brand}`;
+  }, [syncUrl, module, brand, billingOpen]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'F1') return;
+      event.preventDefault();
+      if (billingOpenRef.current) closeBilling();
+      else openBilling();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [closeBilling, openBilling]);
 
   const onStartAmend = useCallback(() => {
-    go('billing');
-  }, [go]);
+    openBilling();
+  }, [openBilling]);
+
+  const onStartReturn = useCallback(() => {
+    openBilling();
+  }, [openBilling]);
 
   const renderModule = (): ReactNode => {
     switch (module) {
       case 'dashboard':
         return <DashboardPage onNavigate={go} />;
       case 'billing':
-        return billingSlot ?? <BillingPage />;
+        return <DashboardPage onNavigate={go} />;
       case 'customers':
         return <CustomersPage />;
       case 'suppliers':
@@ -279,13 +384,14 @@ export function AppShell({
   };
 
   const mobileFirst = port.mode === 'online';
+  const billingActive = billingOpen;
 
   return (
-    <BillingAmendProvider onStartAmend={onStartAmend}>
+    <BillingAmendProvider onStartAmend={onStartAmend} onStartReturn={onStartReturn}>
       <div
         className={`mart-shell mart-shell--${port.mode} ${mobileFirst ? 'mart-shell--mobile-first' : ''} ${
           menuOpen ? 'mart-shell--menu-open' : ''
-        } ${module === 'billing' ? 'mart-shell--billing' : ''}`}
+        } ${billingActive ? 'mart-shell--billing-overlay-open' : ''}`}
       >
         <aside className="mart-sidebar">
           <div className="mart-brand-block">
@@ -324,11 +430,24 @@ export function AppShell({
               <button
                 key={id}
                 type="button"
-                className={module === id ? 'active' : undefined}
+                className={
+                  id === 'billing'
+                    ? billingActive
+                      ? 'active'
+                      : undefined
+                    : !billingActive && module === id
+                      ? 'active'
+                      : undefined
+                }
                 onClick={() => go(id)}
               >
                 <NavIcon module={id} />
-                <span>{MODULE_LABELS[id]}</span>
+                <span>
+                  {MODULE_LABELS[id]}
+                  {id === 'billing' ? (
+                    <span className="mart-nav__hint"> {BILLING_BTN_HINT.closeOverlay}</span>
+                  ) : null}
+                </span>
               </button>
             ))}
           </nav>
@@ -348,7 +467,7 @@ export function AppShell({
         ) : null}
 
         <div className="mart-main">
-          <header className={`mart-topbar${module === 'billing' ? ' mart-topbar--billing' : ''}`}>
+          <header className="mart-topbar">
             <div className="mart-topbar__left">
               {mobileFirst ? (
                 <button
@@ -360,19 +479,17 @@ export function AppShell({
                   ☰
                 </button>
               ) : null}
-              {module !== 'billing' ? (
-                <div>
-                  <strong>{MODULE_LABELS[module]}</strong>
-                  {session ? (
-                    <span>
-                      {syncUrl ? `${pathForModule(module)} · ` : ''}
-                      {session.facilityName} · {session.displayName}
-                    </span>
-                  ) : syncUrl ? (
-                    <span>{pathForModule(module)}</span>
-                  ) : null}
-                </div>
-              ) : null}
+              <div>
+                <strong>{MODULE_LABELS[module]}</strong>
+                {session ? (
+                  <span>
+                    {syncUrl ? `${pathForModule(module)} · ` : ''}
+                    {session.facilityName} · {session.displayName}
+                  </span>
+                ) : syncUrl ? (
+                  <span>{pathForModule(module)}</span>
+                ) : null}
+              </div>
             </div>
             <div className="mart-topbar__right">
               <ThemeToggle
@@ -381,9 +498,9 @@ export function AppShell({
                   void toggleColorScheme();
                 }}
                 disabled={themeBusy}
-                compact={mobileFirst || module === 'billing'}
+                compact={mobileFirst}
               />
-              <SyncStatusHeader compact={mobileFirst || module === 'billing'} />
+              <SyncStatusHeader compact={mobileFirst} />
               {onLogout ? (
                 <button type="button" className="mart-btn mart-btn--ghost" onClick={onLogout}>
                   Logout
@@ -392,7 +509,7 @@ export function AppShell({
             </div>
           </header>
           <div className="mart-content">{renderModule()}</div>
-          {!mobileFirst && module !== 'billing' ? (
+          {!mobileFirst ? (
             <footer className="mart-app-footer">
               <span>CNP Mart</span>
               <span aria-hidden="true">·</span>
@@ -409,7 +526,15 @@ export function AppShell({
               <button
                 key={id}
                 type="button"
-                className={module === id ? 'active' : undefined}
+                className={
+                  id === 'billing'
+                    ? billingActive
+                      ? 'active'
+                      : undefined
+                    : !billingActive && module === id
+                      ? 'active'
+                      : undefined
+                }
                 onClick={() => go(id)}
               >
                 <NavIcon module={id} />
@@ -421,6 +546,50 @@ export function AppShell({
               <span className="mart-bottom-nav__label">More</span>
             </button>
           </nav>
+        ) : null}
+
+        {billingMounted ? (
+          <div
+            className={`mart-billing-overlay${billingOpen ? ' is-open' : ''}`}
+            role="dialog"
+            aria-modal={billingOpen}
+            aria-label={MODULE_LABELS.billing}
+            aria-hidden={!billingOpen}
+          >
+            <header className="mart-billing-overlay__bar mart-topbar mart-topbar--billing">
+              <div className="mart-topbar__left">
+                <button
+                  type="button"
+                  className="mart-btn mart-btn--ghost mart-btn--sm mart-billing-overlay__close"
+                  onClick={() => closeBilling()}
+                >
+                  Close · {BILLING_BTN_HINT.closeOverlay}
+                </button>
+                <strong className="mart-billing-overlay__title">{MODULE_LABELS.billing}</strong>
+              </div>
+              <div className="mart-topbar__right">
+                <ThemeToggle
+                  colorScheme={colorScheme}
+                  onToggle={() => {
+                    void toggleColorScheme();
+                  }}
+                  disabled={themeBusy}
+                  compact
+                />
+                <SyncStatusHeader compact />
+                {onLogout ? (
+                  <button type="button" className="mart-btn mart-btn--ghost" onClick={onLogout}>
+                    Logout
+                  </button>
+                ) : null}
+              </div>
+            </header>
+            <div className="mart-billing-overlay__body">
+              <BillingSurfaceActiveProvider active={billingOpen}>
+                {billingSlot ?? <BillingPage />}
+              </BillingSurfaceActiveProvider>
+            </div>
+          </div>
         ) : null}
       </div>
     </BillingAmendProvider>

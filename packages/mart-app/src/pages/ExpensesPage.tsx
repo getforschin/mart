@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
+import { formatDateDisplay } from '../dateFormat';
 import type { MartExpense, MartExpenseSchedule } from '../types';
 
 const CATEGORIES = ['RENT', 'SALARY', 'UTILITIES', 'TRANSPORT', 'MAINTENANCE', 'PACKAGING', 'MISC'];
@@ -472,7 +473,7 @@ export function ExpensesPage(): JSX.Element {
                 ) : (
                   filtered.map((e) => (
                     <tr key={e.id}>
-                      <td data-label="Date">{e.expenseDate}</td>
+                      <td data-label="Date">{formatDateDisplay(e.expenseDate)}</td>
                       <td data-label="Purpose" data-span="">
                         {e.purpose}
                         {e.isRecurringGenerated ? ' · auto' : ''}

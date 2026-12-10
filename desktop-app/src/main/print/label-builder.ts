@@ -3,6 +3,7 @@ import {
   suggestSymbology,
   type BarcodeSymbology,
 } from '../../shared/barcode-utils';
+import { formatDateDisplay } from '../../shared/dateFormat';
 import type {
   LabelItemPayload,
   LabelPrintSettings,
@@ -27,8 +28,7 @@ function money(value: number): string {
 
 function formatExpiry(iso: string | undefined): string {
   if (!iso) return '';
-  const d = iso.slice(0, 10);
-  return d;
+  return formatDateDisplay(iso, '');
 }
 
 function mmToDots(mm: number, dpi = 203): number {

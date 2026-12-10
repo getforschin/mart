@@ -1,3 +1,4 @@
+import { formatDateTimeDisplay } from '../../shared/dateFormat';
 import type { LocalOrderInvoice, PosConfig } from '../../shared/types';
 import type {
   ReceiptPrintSettings,
@@ -30,7 +31,7 @@ function shopTitle(ctx: ReceiptRenderContext): string {
 }
 
 function formatWhen(iso: string): string {
-  return iso.slice(0, 19).replace('T', ' ');
+  return formatDateTimeDisplay(iso);
 }
 
 /** UPI intent with payee name, VPA, amount, and invoice note. */
@@ -196,7 +197,7 @@ export function buildEscPosTestPage(settings: ReceiptPrintSettings, shopName: st
     .textLine(`Template: ${settings.templateId}`)
     .textLine(`Paper: ${settings.paperWidthMm}mm`)
     .textLine(`Connection: ${settings.connection}`)
-    .textLine(`Time: ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`)
+    .textLine(`Time: ${formatDateTimeDisplay(new Date())}`)
     .line('-')
     .align('center')
     .textLine('If you can read this, ESC/POS works.')

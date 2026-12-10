@@ -60,11 +60,11 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: 'Cash sale — quick counter bill',
     category: 'selling',
     module: 'billing',
-    where: `Left menu → ${MODULE_LABELS.billing} → Cash Sale`,
+    where: `F1 or left menu → ${MODULE_LABELS.billing} → Cash Sale`,
     what: 'Standard walk-in bill: scan or search products, take Cash / Card / UPI, save and print.',
     why: 'Most counter sales. Keeps stock correct and prints a receipt for the customer.',
     how: [
-      'Open Sale / Billing.',
+      'Press F1 (or open Sale / Billing) for the full-screen register.',
       'Select Cash Sale.',
       'Scan barcode or type product name, then set qty.',
       'Optional: attach a customer by mobile or name.',

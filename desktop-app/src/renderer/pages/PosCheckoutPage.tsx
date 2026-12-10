@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { formatDateDisplay } from '@mart/app';
 import { PaymentChannel } from '../../shared/types';
 import { usePosTerminal } from '../hooks/usePosTerminal';
 import { LotSelectionModal } from '../components/LotSelectionModal';
@@ -103,7 +104,7 @@ export function PosCheckoutPage(): JSX.Element {
                       <strong>{item.productName}</strong>
                       <span>{item.productSku} · Batch {item.batchNumber}</span>
                       <span className="cart-line__expiry">
-                        Exp: {new Date(item.expiryDate).toLocaleDateString()}
+                        Exp: {formatDateDisplay(item.expiryDate)}
                       </span>
                     </div>
                     <div className="cart-line__pricing">

@@ -11,6 +11,11 @@ export { AppShell } from './components/AppShell';
 export type { AppShellProps } from './components/AppShell';
 export { getAppBuildMeta, setAppBuildMeta } from './buildMeta';
 export type { AppBuildMeta } from './buildMeta';
+export {
+  formatDateDisplay,
+  formatDateTimeDisplay,
+  parseDisplayDate,
+} from './dateFormat';
 export { MODULE_SLUGS, moduleFromPath, pathForModule } from './moduleRoutes';
 export { BrandMark } from './components/BrandMark';
 export { MartLoader } from './components/MartLoader';
@@ -21,7 +26,11 @@ export {
   useBillingAmend,
   useBillingAmendOptional,
 } from './billingAmendContext';
-export type { BillingAmendSession } from './billingAmendContext';
+export type { BillingAmendSession, BillingReturnSession } from './billingAmendContext';
+export {
+  BillingSurfaceActiveProvider,
+  useBillingSurfaceActive,
+} from './billingSurfaceContext';
 export {
   BILLING_SHORTCUT_KEYS,
   BILLING_SHORTCUT_BAR,

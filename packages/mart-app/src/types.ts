@@ -399,6 +399,8 @@ export interface ListSalesOptions {
   from?: string;
   to?: string;
   query?: string;
+  customerId?: string;
+  customerMobile?: string;
   sortBy?: 'createdAt' | 'finalPayable' | 'invoiceNumber';
   sortDir?: 'asc' | 'desc';
   status?: string;

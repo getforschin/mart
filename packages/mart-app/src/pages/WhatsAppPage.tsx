@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
+import { formatDateTimeDisplay } from '../dateFormat';
 import type {
   MartWhatsAppBroadcast,
   MartWhatsAppMessage,
@@ -412,7 +413,7 @@ export function WhatsAppPage(): JSX.Element {
                         {b.sentCount}/{b.totalRecipients}
                         {b.failedCount ? ` · ${b.failedCount} failed` : ''}
                       </td>
-                      <td>{new Date(b.createdAt).toLocaleString('en-IN')}</td>
+                      <td>{formatDateTimeDisplay(b.createdAt)}</td>
                       <td>
                         {b.status === 'QUEUED' || b.status === 'RUNNING' || b.status === 'PENDING' ? (
                           <button
@@ -455,7 +456,7 @@ export function WhatsAppPage(): JSX.Element {
               ) : (
                 messages.map((m) => (
                   <tr key={m.id}>
-                    <td>{new Date(m.createdAt).toLocaleString('en-IN')}</td>
+                    <td>{formatDateTimeDisplay(m.createdAt)}</td>
                     <td>{m.mobile}</td>
                     <td>{m.purpose}</td>
                     <td>{m.status}</td>

@@ -1,6 +1,7 @@
 /** Shared POS billing shortcut display strings (desktop + web). */
 
 export const BILLING_SHORTCUT_KEYS = {
+  openBilling: 'F1',
   search: 'F2',
   customer: 'F3',
   lineDisc: 'F4',
@@ -16,6 +17,7 @@ export const BILLING_SHORTCUT_KEYS = {
 } as const;
 
 export const BILLING_SHORTCUT_BAR: ReadonlyArray<{ key: string; label: string }> = [
+  { key: 'F1', label: 'Close' },
   { key: 'F2', label: 'Search' },
   { key: 'F3', label: 'Customer' },
   { key: 'F4', label: 'Disc%' },
@@ -25,7 +27,8 @@ export const BILLING_SHORTCUT_BAR: ReadonlyArray<{ key: string; label: string }>
   { key: '+/−', label: 'Qty' },
   { key: 'Del', label: '' },
   { key: 'Esc', label: '' },
-  { key: '↑↓', label: '' },
+  { key: '↑↓', label: 'List' },
+  { key: 'Enter', label: 'Pick' },
   { key: '?', label: '' },
 ];
 
@@ -48,20 +51,24 @@ export const BILLING_BTN_HINT = {
   draft: 'F6',
   clear: 'Esc',
   remove: 'Delete',
+  closeOverlay: 'F1',
 } as const;
 
 /** Multiline help text for `?` alert. */
 export const BILLING_SHORTCUT_HELP_LINES: readonly string[] = [
+  'F1 Open / close Billing',
   'F2 Search / barcode',
-  'F3 Customer',
+  'F3 Customer (mobile)',
   'F4 Line discount %',
   'F6 Save as Draft',
   'F8 Save (no print)',
   'F12 Save & Print',
   '+ / − Quantity',
   'Delete Remove line',
-  '↑↓ Select line',
-  'Esc Clear / close',
+  '↑↓ Search / customer / lot list',
+  'Enter Pick highlighted result',
+  '1–9 Pick lot in MRP modal',
+  'Esc Close list / clear bill',
 ];
 
 export function formatShortcutBarItem(item: { key: string; label: string }): string {

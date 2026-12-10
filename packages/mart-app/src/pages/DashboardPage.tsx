@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
+import { formatDateTimeDisplay } from '../dateFormat';
 import type {
   MartDashboard,
   MartDashboardHourlyPoint,
@@ -295,13 +296,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}): JSX.Elem
     return hourly.reduce((best, row) => (row.orders > best.orders ? row : best), hourly[0]);
   }, [hourly]);
 
-  const nowLabel = (asOf ?? new Date()).toLocaleString('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const nowLabel = formatDateTimeDisplay(asOf ?? new Date());
 
   const go = (module: MartModule): void => {
     onNavigate?.(module);

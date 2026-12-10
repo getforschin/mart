@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
+import { formatDateTimeDisplay } from '../dateFormat';
 import { buildSampleReceiptHtml, printWebReceipt } from '../printReceipt';
 import {
   DEFAULT_RECEIPT_FORMAT_SETTINGS,
@@ -214,7 +215,7 @@ export function PrinterSettingsPage(): JSX.Element {
       {error ? <p className="mart-error">{error}</p> : null}
       {info ? <p className="printers-status">{info}</p> : null}
       {savedAt ? (
-        <p className="mart-muted">Last saved: {new Date(savedAt).toLocaleString()}</p>
+        <p className="mart-muted">Last saved: {formatDateTimeDisplay(savedAt)}</p>
       ) : null}
       {!canEdit ? (
         <p className="mart-error">

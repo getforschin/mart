@@ -1,6 +1,15 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FormEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { MartApiError, humanizeThrownError } from '../apiErrors';
 import { useBillingAmend } from '../billingAmendContext';
+import { useBillingSurfaceActive } from '../billingSurfaceContext';
 import {
   deleteBillingDraft,
   getBillingDraft,
@@ -21,6 +30,7 @@ import {
   formatShortcutBarItem,
 } from '../billingShortcuts';
 import { useDataPort } from '../context';
+import { formatDateDisplay, formatDateTimeDisplay } from '../dateFormat';
 import { printWebReceipt } from '../printReceipt';
 import {
   DEFAULT_RECEIPT_FORMAT_SETTINGS,
@@ -33,6 +43,7 @@ import type {
   MartProductSearchHit,
   MartReturnableLineHit,
   MartSaleRow,
+  MartStockRow,
 } from '../types';
 
 type SaleType = 'CASH_SALE' | 'CREDIT_SALE' | 'RETURN';
@@ -49,12 +60,47 @@ interface CartLine {
   size: string;
   batchNumber: string;
   quantity: number;
+  /** Cap: stock on hand for sales, or returnable qty for returns. */
   maxQuantity?: number;
+  /** Purchase / cost rate — only revealed to managers via triple-click. */
+  costPrice: number;
   mrp: number;
   unitPrice: number;
   discountPercent: number;
   discountAmount: number;
   netAmount: number;
+}
+
+function canRevealPurchaseCost(role?: string | null): boolean {
+  const r = String(role ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '_');
+  return r === 'MART_ADMIN' || r === 'STORE_MANAGER' || r === 'SUPERADMIN' || r === 'STORE_ADMIN';
+}
+
+/** Text-like numeric entry (no spinner); keeps intermediate values like "12.". */
+function sanitizeDecimalInput(raw: string): string {
+  const cleaned = raw.replace(/[^\d.]/g, '');
+  const dot = cleaned.indexOf('.');
+  if (dot < 0) return cleaned;
+  return `${cleaned.slice(0, dot + 1)}${cleaned.slice(dot + 1).replace(/\./g, '')}`;
+}
+
+function parseDecimalInput(raw: string): number | null {
+  if (raw.trim() === '' || raw.trim() === '.') return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function sanitizeIntegerInput(raw: string): string {
+  return raw.replace(/\D/g, '');
+}
+
+function parseIntegerInput(raw: string): number | null {
+  if (raw.trim() === '') return 1;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) ? n : null;
 }
 
 function round2(n: number): number {
@@ -104,24 +150,98 @@ function isValidMobile(mobile: string): boolean {
   return /^\d{10}$/.test(mobile);
 }
 
+function stockRowToLot(row: MartStockRow): MartBarcodeLot {
+  return {
+    id: row.lotId,
+    productId: row.productId,
+    batchNumber: row.batchNumber,
+    costPrice: row.costPrice,
+    mrp: row.mrp,
+    saleRate: row.saleRate > 0 ? row.saleRate : row.mrp,
+    manufactureDate: '',
+    expiryDate: row.expiryDate,
+    lotBarcode: row.lotBarcode,
+    quantityOnHand: row.quantityOnHand,
+    aisleShelfLocation: row.aisleShelfLocation,
+  };
+}
+
+/** Build a barcode resolution from cached stock rows — avoids a network round-trip. */
+function resolutionFromStockRows(
+  rows: MartStockRow[],
+  meta?: { productName?: string; productSku?: string; productId?: string },
+): MartBarcodeResolution | null {
+  const inStock = rows.filter((r) => r.quantityOnHand > 0);
+  if (inStock.length === 0) return null;
+
+  const productId = meta?.productId ?? inStock[0].productId;
+  const productLots = inStock
+    .filter((r) => r.productId === productId)
+    .slice()
+    .sort((a, b) => String(a.expiryDate).localeCompare(String(b.expiryDate)));
+  if (productLots.length === 0) return null;
+
+  const candidates = productLots.map(stockRowToLot);
+  const distinctMrp = new Set(candidates.map((c) => c.mrp)).size;
+  const multi = distinctMrp > 1 && candidates.length > 1;
+
+  return {
+    resolutionType: multi ? 'MULTI_MRP_SELECTION' : 'SINGLE_LOT',
+    productId,
+    productName: meta?.productName ?? productLots[0].productName,
+    productSku: meta?.productSku ?? productLots[0].sku,
+    suggestedLot: candidates[0],
+    candidateLots: candidates,
+    fifoRecommendation: candidates[0],
+  };
+}
+
+function matchStockByBarcode(rows: MartStockRow[], barcode: string): MartStockRow[] {
+  const q = barcode.trim().toLowerCase();
+  if (!q) return [];
+  return rows.filter(
+    (r) =>
+      r.quantityOnHand > 0 &&
+      (r.lotBarcode.toLowerCase() === q || r.sku.toLowerCase() === q),
+  );
+}
+
 /**
  * POS-parity billing: mobile card layout + desktop register layout (table + side summary).
  */
 export function BillingPage(): JSX.Element {
+  const surfaceActive = useBillingSurfaceActive();
   const port = useDataPort();
-  const { amend, remark, setRemark, clearAmend } = useBillingAmend();
+  const { amend, remark, setRemark, clearAmend, returnSession, clearReturn } = useBillingAmend();
   const [saleType, setSaleType] = useState<SaleType>('CASH_SALE');
   const [paymentChannel, setPaymentChannel] = useState<PayChannel>('CASH');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [amountTendered, setAmountTendered] = useState(0);
+  const [sessionRole, setSessionRole] = useState<string | undefined>();
+  const [costTip, setCostTip] = useState<{
+    lineId: string;
+    label: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const costTipTimer = useRef<number | null>(null);
+  const nameClickRef = useRef<{ lineId: string; count: number; at: number }>({
+    lineId: '',
+    count: 0,
+    at: 0,
+  });
+  /** Draft text while editing Qty / Sale / Disc so typing feels like a normal textbox. */
+  const [rateDraft, setRateDraft] = useState<{ key: string; value: string } | null>(null);
 
   const [customer, setCustomer] = useState<MartCustomer | null>(null);
   const [customerMobile, setCustomerMobile] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerHits, setCustomerHits] = useState<MartCustomer[]>([]);
   const [customerOpen, setCustomerOpen] = useState(false);
+  const [customerSuggestIndex, setCustomerSuggestIndex] = useState(0);
   const [customerSearchField, setCustomerSearchField] = useState<'mobile' | 'name'>('mobile');
+  const [lotSuggestIndex, setLotSuggestIndex] = useState(0);
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newMobile, setNewMobile] = useState('');
@@ -135,6 +255,7 @@ export function BillingPage(): JSX.Element {
   const [searchHits, setSearchHits] = useState<MartProductSearchHit[]>([]);
   const [returnHits, setReturnHits] = useState<MartReturnableLineHit[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [suggestIndex, setSuggestIndex] = useState(0);
   const [lotModal, setLotModal] = useState<MartBarcodeResolution | null>(null);
   const [returnOfInvoiceId, setReturnOfInvoiceId] = useState<string | null>(null);
   const [returnOfInvoiceNumber, setReturnOfInvoiceNumber] = useState<string | null>(null);
@@ -144,6 +265,7 @@ export function BillingPage(): JSX.Element {
   const [message, setMessage] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const [loadedAmendId, setLoadedAmendId] = useState<string | null>(null);
+  const [loadedReturnId, setLoadedReturnId] = useState<string | null>(null);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<BillingDraftRecord[]>([]);
   const [shopName, setShopName] = useState('CNP Mart');
@@ -154,6 +276,22 @@ export function BillingPage(): JSX.Element {
   const scanRef = useRef<HTMLInputElement>(null);
   const searchTimer = useRef<number | null>(null);
   const customerTimer = useRef<number | null>(null);
+  const errorClearTimer = useRef<number | null>(null);
+
+  const showTransientError = (msg: string, ms = 2500): void => {
+    if (errorClearTimer.current) window.clearTimeout(errorClearTimer.current);
+    setError(msg);
+    errorClearTimer.current = window.setTimeout(() => {
+      setError((cur) => (cur === msg ? null : cur));
+      errorClearTimer.current = null;
+    }, ms);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (errorClearTimer.current) window.clearTimeout(errorClearTimer.current);
+    };
+  }, []);
 
   const draftTenantKey =
     typeof window !== 'undefined'
@@ -176,6 +314,7 @@ export function BillingPage(): JSX.Element {
     });
     void port.getSessionInfo?.().then((info) => {
       if (info?.facilityName) setShopName((prev) => (prev === 'CNP Mart' ? info.facilityName : prev));
+      setSessionRole(info?.role ? String(info.role) : undefined);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- draft tenant key is stable per login
   }, [port, draftTenantKey]);
@@ -196,6 +335,13 @@ export function BillingPage(): JSX.Element {
           setError('Only completed sales can be amended');
           return;
         }
+        setLoadedReturnId(null);
+        setReturnOfInvoiceId(null);
+        setReturnOfInvoiceNumber(null);
+        setReturnOfInvoiceTotal(null);
+        setReturnHits([]);
+        setSearchOpen(false);
+        setDraftId(null);
         setCart(
           (sale.items ?? []).map((line) =>
             recalc({
@@ -209,6 +355,7 @@ export function BillingPage(): JSX.Element {
               size: '',
               batchNumber: line.batchNumber || '',
               quantity: line.quantity,
+              costPrice: 0,
               mrp: line.mrp ?? line.unitPrice,
               unitPrice: line.unitPrice,
               discountPercent: line.discountPercent ?? 0,
@@ -261,6 +408,138 @@ export function BillingPage(): JSX.Element {
     };
   }, [amend?.invoiceId, loadedAmendId, port]);
 
+  useEffect(() => {
+    if (!returnSession?.invoiceId) return;
+    if (loadedReturnId === returnSession.invoiceId) return;
+    if (!port.getSale && !port.searchReturnableLinesForBilling) {
+      setError('Return against invoice is not available');
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        setLoadedAmendId(null);
+        setDraftId(null);
+        setCart([]);
+        setSelectedLineId(null);
+        setAmountTendered(0);
+        setSaleType('RETURN');
+        setPaymentChannel('CASH');
+        setSearchHits([]);
+        setSuggestIndex(0);
+
+        let invoiceNumber = returnSession.invoiceNumber?.trim() || null;
+        let linkedTotal: number | null = null;
+        if (port.getSale) {
+          const sale = await port.getSale(returnSession.invoiceId);
+          if (cancelled) return;
+          if (sale.status && sale.status !== 'COMPLETED') {
+            setError('Only completed sales can be returned');
+            clearReturn();
+            return;
+          }
+          if (sale.saleType === 'RETURN') {
+            setError('Cannot create a return against another return bill');
+            clearReturn();
+            return;
+          }
+          invoiceNumber = sale.invoiceNumber?.trim() || invoiceNumber || sale.id.slice(0, 8);
+          linkedTotal = Number(sale.netPayable ?? sale.finalPayable ?? 0) || 0;
+          if (sale.customerId || sale.customerMobile) {
+            const cust: MartCustomer = {
+              id: sale.customerId || `walkin-${sale.customerMobile}`,
+              name: sale.customerName || 'Walk-in',
+              mobile: sale.customerMobile || '',
+              email: null,
+              address: null,
+              city: null,
+              state: null,
+              pincode: null,
+              previousDue: 0,
+              membershipCard: null,
+              loyaltyPoints: 0,
+              isSynced: 1,
+            };
+            setCustomer(cust);
+            setCustomerMobile(cust.mobile);
+            setCustomerName(cust.name === 'Walk-in' ? '' : cust.name);
+          } else {
+            setCustomer(null);
+            setCustomerMobile('');
+            setCustomerName('');
+          }
+        }
+
+        setReturnOfInvoiceId(returnSession.invoiceId);
+        setReturnOfInvoiceNumber(invoiceNumber);
+        setReturnOfInvoiceTotal(linkedTotal);
+
+        const query = invoiceNumber || returnSession.invoiceId;
+        setScanInput(query);
+
+        if (port.searchReturnableLinesForBilling) {
+          const hits = await port.searchReturnableLinesForBilling(query);
+          if (cancelled) return;
+          const forInvoice = hits.filter((h) => h.invoiceId === returnSession.invoiceId);
+          const usable = (forInvoice.length > 0 ? forInvoice : hits).filter(
+            (h) => Number(h.quantityReturnable) > 0,
+          );
+          if (usable.length === 0) {
+            setReturnHits([]);
+            setSearchOpen(false);
+            setError(`No returnable items left on ${invoiceNumber || 'this bill'}`);
+          } else {
+            setReturnHits(usable);
+            setSearchOpen(true);
+            setSuggestIndex(0);
+            setError(null);
+            if (usable[0]) {
+              setReturnOfInvoiceNumber(
+                usable[0].invoiceNumber || invoiceNumber || usable[0].invoiceId.slice(0, 8),
+              );
+              setReturnOfInvoiceTotal(Number(usable[0].invoiceTotal) || linkedTotal);
+              if (!port.getSale && (usable[0].customerMobile || usable[0].customerName)) {
+                setCustomerMobile(usable[0].customerMobile || '');
+                setCustomerName(
+                  usable[0].customerName === 'Walk-in' ? '' : usable[0].customerName || '',
+                );
+                if (usable[0].customerId && !usable[0].customerId.startsWith('walkin-')) {
+                  setCustomer({
+                    id: usable[0].customerId,
+                    name: usable[0].customerName || 'Customer',
+                    mobile: usable[0].customerMobile || '',
+                    email: null,
+                    address: null,
+                    city: null,
+                    state: null,
+                    pincode: null,
+                    previousDue: 0,
+                    membershipCard: null,
+                    loyaltyPoints: 0,
+                  });
+                }
+              }
+            }
+          }
+        } else {
+          setError(null);
+        }
+
+        setLoadedReturnId(returnSession.invoiceId);
+        setMessage(`Return against ${invoiceNumber || returnSession.invoiceId.slice(0, 8)} — pick items`);
+        scanRef.current?.focus();
+      } catch (err) {
+        if (!cancelled) {
+          setError(humanizeThrownError(err, 'Failed to open sale for return'));
+          clearReturn();
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [returnSession?.invoiceId, loadedReturnId, port, clearReturn]);
+
   const totals = useMemo(() => {
     const totalMrp = cart.reduce((s, i) => s + i.mrp * i.quantity, 0);
     const discountAmount = round2(cart.reduce((s, i) => s + i.discountAmount, 0));
@@ -282,21 +561,154 @@ export function BillingPage(): JSX.Element {
     };
   }, [cart, amountTendered]);
 
+  const qtyCapMessage = (max: number): string =>
+    saleType === 'RETURN'
+      ? `Only ${max} returnable for this line`
+      : `Only ${max} available in stock`;
+
   const updateQty = (lineId: string, quantity: number): void => {
+    const line = cart.find((x) => x.lineId === lineId);
+    const requested = Math.max(1, Math.floor(quantity) || 1);
+    if (line?.maxQuantity != null && requested > line.maxQuantity) {
+      showTransientError(qtyCapMessage(line.maxQuantity));
+    }
     setCart((c) =>
       c.map((x) => {
         if (x.lineId !== lineId) return x;
+        const next = Math.max(1, Math.floor(quantity) || 1);
         const capped =
-          x.maxQuantity != null
-            ? Math.min(Math.max(1, Math.floor(quantity) || 1), x.maxQuantity)
-            : quantity;
+          x.maxQuantity != null ? Math.min(next, x.maxQuantity) : next;
         return recalc({ ...x, quantity: capped });
       }),
     );
   };
 
   const updateDisc = (lineId: string, discountPercent: number): void => {
-    setCart((c) => c.map((x) => (x.lineId === lineId ? recalc({ ...x, discountPercent }) : x)));
+    const pct = Math.max(0, Math.min(100, Number(discountPercent) || 0));
+    setCart((c) => c.map((x) => (x.lineId === lineId ? recalc({ ...x, discountPercent: pct }) : x)));
+  };
+
+  /** Effective per-unit sale rate after line discount (from MRP). */
+  const lineSaleRate = (line: CartLine): number => {
+    const mrp = Number(line.mrp) || 0;
+    const pct = Number(line.discountPercent) || 0;
+    if (mrp > 0) return round2(mrp * (1 - pct / 100));
+    return round2(line.quantity > 0 ? line.netAmount / line.quantity : Number(line.unitPrice) || 0);
+  };
+
+  /** Edit sale rate → discount % recalculates from MRP (and vice versa via updateDisc). */
+  const updateSaleRate = (lineId: string, saleRate: number): void => {
+    setCart((c) =>
+      c.map((x) => {
+        if (x.lineId !== lineId) return x;
+        const mrp = Number(x.mrp) || 0;
+        const sale = Math.max(0, Number(saleRate) || 0);
+        if (mrp <= 0) {
+          return recalc({ ...x, unitPrice: sale, discountPercent: 0 });
+        }
+        const capped = Math.min(sale, mrp);
+        return recalc({
+          ...x,
+          unitPrice: mrp,
+          discountPercent: discountPercentFromMrpSale(mrp, capped),
+        });
+      }),
+    );
+  };
+
+  type LineEditField = 'sale' | 'disc' | 'qty';
+
+  const rateFieldKey = (lineId: string, field: LineEditField): string => `${lineId}:${field}`;
+
+  const rateFieldValue = (lineId: string, field: LineEditField, current: number): string => {
+    const key = rateFieldKey(lineId, field);
+    if (rateDraft?.key === key) return rateDraft.value;
+    return String(current);
+  };
+
+  const clampRateInput = (
+    lineId: string,
+    field: 'sale' | 'disc',
+    value: number,
+  ): number => {
+    if (field === 'disc') return Math.max(0, Math.min(100, value));
+    const line = cart.find((x) => x.lineId === lineId);
+    const mrp = Number(line?.mrp) || 0;
+    const sale = Math.max(0, value);
+    return mrp > 0 ? Math.min(sale, mrp) : sale;
+  };
+
+  const clampQtyInput = (lineId: string, value: number): number => {
+    const line = cart.find((x) => x.lineId === lineId);
+    const next = Math.max(1, Math.floor(value) || 1);
+    if (line?.maxQuantity != null) return Math.min(next, line.maxQuantity);
+    return next;
+  };
+
+  const onRateFieldFocus = (lineId: string, field: LineEditField, current: number): void => {
+    setRateDraft({ key: rateFieldKey(lineId, field), value: String(current) });
+  };
+
+  const onQtyFieldChange = (lineId: string, raw: string): void => {
+    const cleaned = sanitizeIntegerInput(raw);
+    if (cleaned === '') {
+      setRateDraft({ key: rateFieldKey(lineId, 'qty'), value: cleaned });
+      return;
+    }
+    const parsed = parseIntegerInput(cleaned);
+    if (parsed == null) {
+      setRateDraft({ key: rateFieldKey(lineId, 'qty'), value: cleaned });
+      return;
+    }
+    const clamped = clampQtyInput(lineId, parsed);
+    setRateDraft({ key: rateFieldKey(lineId, 'qty'), value: String(clamped) });
+    updateQty(lineId, clamped);
+  };
+
+  const onQtyFieldBlur = (lineId: string): void => {
+    const key = rateFieldKey(lineId, 'qty');
+    if (rateDraft?.key === key) {
+      const parsed = parseIntegerInput(rateDraft.value) ?? 1;
+      updateQty(lineId, clampQtyInput(lineId, parsed));
+    }
+    setRateDraft((cur) => (cur?.key === key ? null : cur));
+  };
+
+  const onRateFieldChange = (
+    lineId: string,
+    field: 'sale' | 'disc',
+    raw: string,
+  ): void => {
+    const cleaned = sanitizeDecimalInput(raw);
+    // Keep incomplete drafts ("", ".", "12.") so typing stays textbox-like.
+    if (cleaned === '' || cleaned === '.' || cleaned.endsWith('.')) {
+      setRateDraft({ key: rateFieldKey(lineId, field), value: cleaned });
+      if (cleaned === '' || cleaned === '.') {
+        if (field === 'sale') updateSaleRate(lineId, 0);
+        else updateDisc(lineId, 0);
+      }
+      return;
+    }
+    const parsed = parseDecimalInput(cleaned);
+    if (parsed == null) {
+      setRateDraft({ key: rateFieldKey(lineId, field), value: cleaned });
+      return;
+    }
+    const clamped = clampRateInput(lineId, field, parsed);
+    setRateDraft({ key: rateFieldKey(lineId, field), value: String(clamped) });
+    if (field === 'sale') updateSaleRate(lineId, clamped);
+    else updateDisc(lineId, clamped);
+  };
+
+  const onRateFieldBlur = (lineId: string, field: 'sale' | 'disc'): void => {
+    const key = rateFieldKey(lineId, field);
+    if (rateDraft?.key === key) {
+      const parsed = parseDecimalInput(rateDraft.value) ?? 0;
+      const clamped = clampRateInput(lineId, field, parsed);
+      if (field === 'sale') updateSaleRate(lineId, clamped);
+      else updateDisc(lineId, clamped);
+    }
+    setRateDraft((cur) => (cur?.key === key ? null : cur));
   };
 
   const removeLine = (lineId: string): void => {
@@ -304,19 +716,109 @@ export function BillingPage(): JSX.Element {
     setSelectedLineId((cur) => (cur === lineId ? null : cur));
   };
 
+  const revealPurchaseCost = async (
+    event: ReactMouseEvent<HTMLElement>,
+    line: CartLine,
+  ): Promise<void> => {
+    event.stopPropagation();
+    event.preventDefault();
+    if (!canRevealPurchaseCost(sessionRole)) return;
+
+    const now = Date.now();
+    const clicks = nameClickRef.current;
+    if (clicks.lineId !== line.lineId || now - clicks.at > 900) {
+      clicks.lineId = line.lineId;
+      clicks.count = 1;
+    } else {
+      clicks.count += 1;
+    }
+    clicks.at = now;
+    if (clicks.count < 3) return;
+    clicks.count = 0;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    let cost = Number(line.costPrice) || 0;
+    if (cost <= 0) {
+      try {
+        const stock = await port.listStock();
+        const match =
+          stock.find((s) => s.lotId === line.lotId) ??
+          stock.find((s) => s.productId === line.productId && s.quantityOnHand > 0) ??
+          stock.find((s) => s.productId === line.productId);
+        cost = Number(match?.costPrice) || 0;
+        if (cost > 0) {
+          setCart((prev) =>
+            prev.map((row) => (row.lineId === line.lineId ? { ...row, costPrice: cost } : row)),
+          );
+        }
+      } catch {
+        /* keep 0 */
+      }
+    }
+
+    if (costTipTimer.current) window.clearTimeout(costTipTimer.current);
+    setCostTip({
+      lineId: line.lineId,
+      label: `Purchase ₹${cost.toFixed(2)}`,
+      x: rect.left + rect.width / 2,
+      y: rect.top,
+    });
+    costTipTimer.current = window.setTimeout(() => {
+      setCostTip((cur) => (cur?.lineId === line.lineId ? null : cur));
+      costTipTimer.current = null;
+    }, 2000);
+  };
+
+  const renderItemName = (line: CartLine): JSX.Element => {
+    const privileged = canRevealPurchaseCost(sessionRole);
+    return (
+      <span
+        className="pos-reg__item-name"
+        onClick={(e) => {
+          void revealPurchaseCost(e, line);
+        }}
+        onMouseDown={(e) => {
+          // Keep triple-click from selecting the whole table cell.
+          if (privileged && e.detail >= 2) e.preventDefault();
+        }}
+      >
+        {line.productName}
+      </span>
+    );
+  };
+
   const addLotToCart = (
     resolution: MartBarcodeResolution,
     lot: MartBarcodeLot,
     barcode: string,
   ): void => {
+    const available = Math.max(0, Math.floor(Number(lot.quantityOnHand) || 0));
+    if (available <= 0) {
+      showTransientError('No stock available for this item');
+      return;
+    }
     const mrp = lot.mrp;
     const saleRate = lot.saleRate && lot.saleRate > 0 ? lot.saleRate : mrp;
     const discountPercent = discountPercentFromMrpSale(mrp, saleRate);
+    let blockedAt: number | null = null;
     setCart((prev) => {
       const existing = prev.find((l) => l.lotId === lot.id);
       if (existing) {
+        const max = existing.maxQuantity ?? available;
+        if (existing.quantity >= max) {
+          blockedAt = max;
+          return prev.map((l) =>
+            l.lotId === lot.id ? { ...l, maxQuantity: max } : l,
+          );
+        }
         return prev.map((l) =>
-          l.lotId === lot.id ? recalc({ ...l, quantity: l.quantity + 1 }) : l,
+          l.lotId === lot.id
+            ? recalc({
+                ...l,
+                maxQuantity: max,
+                quantity: Math.min(l.quantity + 1, max),
+              })
+            : l,
         );
       }
       return [
@@ -332,6 +834,8 @@ export function BillingPage(): JSX.Element {
           size: lot.size ?? '',
           batchNumber: lot.batchNumber,
           quantity: 1,
+          maxQuantity: available,
+          costPrice: Number(lot.costPrice) || 0,
           mrp,
           unitPrice: mrp,
           discountPercent,
@@ -340,7 +844,8 @@ export function BillingPage(): JSX.Element {
         }),
       ];
     });
-    setError(null);
+    if (blockedAt != null) showTransientError(qtyCapMessage(blockedAt));
+    else setError(null);
     setScanInput('');
     setSearchOpen(false);
     scanRef.current?.focus();
@@ -348,6 +853,7 @@ export function BillingPage(): JSX.Element {
 
   const applyResolution = (resolution: MartBarcodeResolution, barcode: string): void => {
     if (resolution.resolutionType === 'MULTI_MRP_SELECTION' && resolution.candidateLots.length > 1) {
+      setLotSuggestIndex(0);
       setLotModal(resolution);
       return;
     }
@@ -437,6 +943,7 @@ export function BillingPage(): JSX.Element {
           batchNumber: hit.batchNumber,
           quantity: 1,
           maxQuantity: hit.quantityReturnable,
+          costPrice: 0,
           mrp,
           unitPrice: mrp,
           discountPercent,
@@ -454,6 +961,22 @@ export function BillingPage(): JSX.Element {
 
   const handleScanSubmit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
+    if (searchOpen) {
+      if (saleType === 'RETURN' && returnHits.length > 0) {
+        const hit = returnHits[Math.max(0, Math.min(suggestIndex, returnHits.length - 1))];
+        if (hit) {
+          pickReturnableHit(hit);
+          return;
+        }
+      }
+      if (saleType !== 'RETURN' && searchHits.length > 0) {
+        const hit = searchHits[Math.max(0, Math.min(suggestIndex, searchHits.length - 1))];
+        if (hit) {
+          void pickProductHit(hit);
+          return;
+        }
+      }
+    }
     const value = scanInput.trim();
     if (!value) return;
     setError(null);
@@ -471,9 +994,11 @@ export function BillingPage(): JSX.Element {
           setError(`No bill / sold lines matching “${value}”`);
           setReturnHits([]);
           setSearchOpen(false);
+          setSuggestIndex(0);
           return;
         }
         setReturnHits(hits);
+        setSuggestIndex(0);
         setSearchOpen(true);
         // Invoice no. often returns many lines — let cashier pick; auto-add only single hit.
         const uniqueBills = new Set(hits.map((h) => h.invoiceId));
@@ -482,20 +1007,34 @@ export function BillingPage(): JSX.Element {
         }
         return;
       }
-      if (port.resolveBarcode && looksLikeBarcode(value)) {
-        applyResolution(await port.resolveBarcode(value), value);
-        return;
+      if (looksLikeBarcode(value)) {
+        // Prefer cached facility stock (instant) before network barcode resolve.
+        try {
+          const stock = await port.listStock();
+          const local = resolutionFromStockRows(matchStockByBarcode(stock, value));
+          if (local) {
+            applyResolution(local, value);
+            return;
+          }
+        } catch {
+          /* fall through to network resolve */
+        }
+        if (port.resolveBarcode) {
+          applyResolution(await port.resolveBarcode(value), value);
+          return;
+        }
       }
       if (port.searchProductsForBilling) {
-        const hits = await port.searchProductsForBilling(value);
-        if (hits.length === 1 && port.resolveBarcode) {
-          applyResolution(
-            await port.resolveBarcode(hits[0].baseBarcode || hits[0].productSku),
-            hits[0].baseBarcode || value,
-          );
+        const hits =
+          searchOpen && searchHits.length > 0
+            ? searchHits
+            : await port.searchProductsForBilling(value);
+        if (hits.length === 1) {
+          await pickProductHit(hits[0]);
           return;
         }
         setSearchHits(hits);
+        setSuggestIndex(0);
         setSearchOpen(hits.length > 0);
         if (hits.length === 0) {
           setError(
@@ -516,6 +1055,7 @@ export function BillingPage(): JSX.Element {
       setSearchHits([]);
       setReturnHits([]);
       setSearchOpen(false);
+      setSuggestIndex(0);
       return;
     }
     searchTimer.current = window.setTimeout(() => {
@@ -524,6 +1064,7 @@ export function BillingPage(): JSX.Element {
         void port.searchReturnableLinesForBilling(trimmed).then((hits) => {
           setReturnHits(hits);
           setSearchHits([]);
+          setSuggestIndex(0);
           setSearchOpen(hits.length > 0);
         });
         return;
@@ -532,6 +1073,7 @@ export function BillingPage(): JSX.Element {
       void port.searchProductsForBilling(trimmed).then((hits) => {
         setSearchHits(hits);
         setReturnHits([]);
+        setSuggestIndex(0);
         setSearchOpen(hits.length > 0);
       });
     }, 40);
@@ -540,79 +1082,106 @@ export function BillingPage(): JSX.Element {
   const pickProductHit = async (hit: MartProductSearchHit): Promise<void> => {
     setSearchOpen(false);
     setScanInput('');
+    setError(null);
+    const barcode = hit.baseBarcode || hit.productSku;
     try {
-      if (!port.resolveBarcode) {
-        setError('Barcode resolve not available');
-        return;
-      }
-      const resolution = await port.resolveBarcode(hit.baseBarcode || hit.productSku);
-      applyResolution(
+      // Instant path: search already came from cached stock — add without network resolve.
+      const stock = await port.listStock();
+      const local = resolutionFromStockRows(
+        stock.filter((s) => s.productId === hit.productId),
         {
-          ...resolution,
+          productId: hit.productId,
           productName: hit.productName,
           productSku: hit.productSku,
-          productId: hit.productId,
         },
-        hit.baseBarcode,
+      );
+      if (local) {
+        applyResolution(local, barcode);
+        return;
+      }
+
+      if (port.resolveBarcode) {
+        const resolution = await port.resolveBarcode(barcode);
+        applyResolution(
+          {
+            ...resolution,
+            productName: hit.productName,
+            productSku: hit.productSku,
+            productId: hit.productId,
+          },
+          barcode,
+        );
+        return;
+      }
+
+      setError(
+        'Product is in catalog but has no stock at this store. Receive a purchase first, then bill.',
       );
     } catch (err) {
       try {
-        // Force refresh — barcode resolve already failed; don't trust stale cache qty.
+        // Last resort: force-refresh stock then add.
         const stock = await port.listStock(hit.productName, { forceRefresh: true });
-        const lots = stock.filter((s) => s.productId === hit.productId && s.quantityOnHand > 0);
-        if (!lots.length) {
-          setError(
-            humanizeThrownError(
-              err,
-              'Product is in catalog but has no stock at this store. Receive a purchase first, then bill.',
-            ),
-          );
-          return;
-        }
-        const preferred = [...lots].sort((a, b) => a.mrp - b.mrp)[0];
-        const candidates = lots.map((l) => ({
-          id: l.lotId,
-          productId: l.productId,
-          batchNumber: l.batchNumber,
-          costPrice: l.costPrice,
-          mrp: l.mrp,
-          saleRate: l.saleRate > 0 ? l.saleRate : l.mrp,
-          manufactureDate: '',
-          expiryDate: l.expiryDate,
-          lotBarcode: l.lotBarcode,
-          quantityOnHand: l.quantityOnHand,
-          aisleShelfLocation: l.aisleShelfLocation,
-        }));
-        if (lots.length > 1) {
-          setLotModal({
-            resolutionType: 'MULTI_MRP_SELECTION',
-            productId: hit.productId,
-            productName: hit.productName,
-            productSku: hit.productSku,
-            suggestedLot: null,
-            candidateLots: candidates,
-            fifoRecommendation: candidates[0],
-          });
-          return;
-        }
-        addLotToCart(
+        const local = resolutionFromStockRows(
+          stock.filter((s) => s.productId === hit.productId),
           {
-            resolutionType: 'SINGLE_LOT',
             productId: hit.productId,
             productName: hit.productName,
             productSku: hit.productSku,
-            suggestedLot: null,
-            candidateLots: candidates,
-            fifoRecommendation: null,
           },
-          candidates[0],
-          preferred.lotBarcode,
+        );
+        if (local) {
+          applyResolution(local, barcode);
+          return;
+        }
+        setError(
+          humanizeThrownError(
+            err,
+            'Product is in catalog but has no stock at this store. Receive a purchase first, then bill.',
+          ),
         );
       } catch (inner) {
         setError(humanizeThrownError(inner, humanizeThrownError(err, 'Could not add item')));
       }
     }
   };
+
+  const onScanKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
+    const count = saleType === 'RETURN' ? returnHits.length : searchHits.length;
+    const listOpen = searchOpen && count > 0;
+    if (!listOpen) return;
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setSuggestIndex((i) => Math.min(count - 1, i + 1));
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setSuggestIndex((i) => Math.max(0, i - 1));
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setSearchOpen(false);
+      setSuggestIndex(0);
+    }
+  };
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const selected = document.querySelector<HTMLElement>(
+      '.pos-reg__suggest--scan [aria-selected="true"]',
+    );
+    selected?.scrollIntoView({ block: 'nearest' });
+  }, [suggestIndex, searchOpen, searchHits.length, returnHits.length]);
+
+  useEffect(() => {
+    if (!customerOpen || customer) return;
+    const selected = document.querySelector<HTMLElement>(
+      '.pos-reg__suggest--customer [aria-selected="true"]',
+    );
+    selected?.scrollIntoView({ block: 'nearest' });
+  }, [customerSuggestIndex, customerOpen, customer, customerHits.length]);
 
   const runCustomerSuggest = (value: string, field: 'mobile' | 'name'): void => {
     if (customerTimer.current) window.clearTimeout(customerTimer.current);
@@ -621,12 +1190,14 @@ export function BillingPage(): JSX.Element {
     if (query.length < 2) {
       setCustomerHits([]);
       setCustomerOpen(false);
+      setCustomerSuggestIndex(0);
       return;
     }
     setCustomerSearchField(field);
     customerTimer.current = window.setTimeout(() => {
       void port.listCustomers(query).then((hits) => {
         setCustomerHits(hits);
+        setCustomerSuggestIndex(0);
         setCustomerOpen(true);
       });
     }, 180);
@@ -638,6 +1209,7 @@ export function BillingPage(): JSX.Element {
     setCustomerName(c.name);
     setCustomerHits([]);
     setCustomerOpen(false);
+    setCustomerSuggestIndex(0);
     setNewCustomerOpen(false);
     setNewCustomerError(null);
   };
@@ -648,6 +1220,72 @@ export function BillingPage(): JSX.Element {
     setCustomerName('');
     setCustomerHits([]);
     setCustomerOpen(false);
+    setCustomerSuggestIndex(0);
+  };
+
+  const customerListOptionCount = customerHits.length > 0 ? customerHits.length : 1;
+
+  const pickCustomerSuggest = (): boolean => {
+    if (!customerOpen || customer) return false;
+    if (customerHits.length > 0) {
+      const hit =
+        customerHits[Math.max(0, Math.min(customerSuggestIndex, customerHits.length - 1))];
+      if (!hit) return false;
+      pickCustomer(hit);
+      scanRef.current?.focus();
+      return true;
+    }
+    openNewCustomer({
+      mobile: customerMobile,
+      name: customerName,
+    });
+    return true;
+  };
+
+  const onCustomerFieldKeyDown = (
+    event: ReactKeyboardEvent<HTMLInputElement>,
+    field: 'mobile' | 'name',
+  ): void => {
+    const listOpen = customerOpen && !customer;
+    if (listOpen) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setCustomerSuggestIndex((i) => Math.min(customerListOptionCount - 1, i + 1));
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setCustomerSuggestIndex((i) => Math.max(0, i - 1));
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setCustomerOpen(false);
+        setCustomerSuggestIndex(0);
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        pickCustomerSuggest();
+        return;
+      }
+    }
+
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (field === 'mobile') onMobileEnter();
+      else onNameEnter();
+      return;
+    }
+
+    if (event.key === 'Delete' && (customer || customerMobile || customerName) && !listOpen) {
+      const target = event.currentTarget;
+      if (target.selectionStart === 0 && target.selectionEnd === target.value.length) {
+        event.preventDefault();
+        clearCustomer();
+      }
+    }
   };
 
   const openNewCustomer = (opts?: { mobile?: string; name?: string }): void => {
@@ -705,6 +1343,7 @@ export function BillingPage(): JSX.Element {
     hits: MartCustomer[],
   ): void => {
     setCustomerHits(hits);
+    setCustomerSuggestIndex(0);
     setCustomerOpen(true);
     setCustomerSearchField(field);
 
@@ -715,16 +1354,17 @@ export function BillingPage(): JSX.Element {
     }
 
     if (hits.length > 1) {
-      const exact = hits.find((h) =>
+      const exactIdx = hits.findIndex((h) =>
         field === 'mobile'
           ? normalizeIndianMobile(h.mobile) === query
           : h.name.trim().toLowerCase() === query.toLowerCase(),
       );
-      if (exact) {
-        pickCustomer(exact);
+      if (exactIdx >= 0) {
+        pickCustomer(hits[exactIdx]);
         scanRef.current?.focus();
+        return;
       }
-      // Multiple matches: keep dropdown open for an explicit pick.
+      // Multiple matches: keep dropdown open — ↑↓ then Enter to pick.
       return;
     }
 
@@ -740,6 +1380,7 @@ export function BillingPage(): JSX.Element {
       customerNameRef.current?.focus();
       return;
     }
+    if (customerOpen && !customer && pickCustomerSuggest()) return;
     if (customerHits.length > 0 && customerSearchField === 'mobile') {
       settleCustomerHits('mobile', mobile, customerHits);
       return;
@@ -755,6 +1396,7 @@ export function BillingPage(): JSX.Element {
       customerMobileRef.current?.focus();
       return;
     }
+    if (customerOpen && !customer && pickCustomerSuggest()) return;
     if (customerHits.length > 0 && customerSearchField === 'name') {
       settleCustomerHits('name', name, customerHits);
       return;
@@ -792,9 +1434,13 @@ export function BillingPage(): JSX.Element {
     setReturnOfInvoiceNumber(null);
     setReturnOfInvoiceTotal(null);
     setReturnHits([]);
+    setSearchOpen(false);
+    setScanInput('');
     setLoadedAmendId(null);
+    setLoadedReturnId(null);
     setDraftId(null);
     clearAmend();
+    clearReturn();
     refreshDrafts();
     scanRef.current?.focus();
   };
@@ -901,7 +1547,14 @@ export function BillingPage(): JSX.Element {
     setDraftId(draft.id);
     setSaleType(draft.saleType);
     setPaymentChannel(draft.paymentChannel);
-    setCart(draft.cart.map((line) => recalc({ ...line })));
+    setCart(
+      draft.cart.map((line) =>
+        recalc({
+          ...line,
+          costPrice: Number(line.costPrice) || 0,
+        }),
+      ),
+    );
     setCustomerName(draft.customerName === 'Walk-in' ? '' : draft.customerName);
     setCustomerMobile(draft.customerMobile);
     if (draft.customerId) {
@@ -1031,6 +1684,17 @@ export function BillingPage(): JSX.Element {
               : ''
           }${shouldPrint ? ' · printing…' : ''}`,
         );
+        if (saleType === 'RETURN') {
+          clearReturn();
+          setLoadedReturnId(null);
+          setReturnOfInvoiceId(null);
+          setReturnOfInvoiceNumber(null);
+          setReturnOfInvoiceTotal(null);
+          setReturnHits([]);
+          setSearchOpen(false);
+          setScanInput('');
+          setSaleType('CASH_SALE');
+        }
       }
 
       if (shouldPrint) {
@@ -1056,6 +1720,7 @@ export function BillingPage(): JSX.Element {
   };
 
   useEffect(() => {
+    if (!surfaceActive) return;
     const onKey = (event: KeyboardEvent): void => {
       const target = event.target as HTMLElement | null;
       const typing =
@@ -1077,6 +1742,50 @@ export function BillingPage(): JSX.Element {
         customerMobileRef.current?.select();
         return;
       }
+      if (lotModal) {
+        const lots = lotModal.candidateLots;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setLotModal(null);
+          setLotSuggestIndex(0);
+          scanRef.current?.focus();
+          return;
+        }
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          setLotSuggestIndex((i) => Math.min(lots.length - 1, i + 1));
+          return;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          setLotSuggestIndex((i) => Math.max(0, i - 1));
+          return;
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          const lot = lots[Math.max(0, Math.min(lotSuggestIndex, lots.length - 1))];
+          if (lot) {
+            addLotToCart(lotModal, lot, lot.lotBarcode);
+            setLotModal(null);
+            setLotSuggestIndex(0);
+            scanRef.current?.focus();
+          }
+          return;
+        }
+        if (/^[1-9]$/.test(event.key)) {
+          const idx = Number(event.key) - 1;
+          if (idx < lots.length) {
+            event.preventDefault();
+            const lot = lots[idx];
+            addLotToCart(lotModal, lot, lot.lotBarcode);
+            setLotModal(null);
+            setLotSuggestIndex(0);
+            scanRef.current?.focus();
+          }
+          return;
+        }
+      }
+
       if (event.key === 'F4') {
         event.preventDefault();
         const lineId = selectedLineId ?? cart[cart.length - 1]?.lineId;
@@ -1125,8 +1834,12 @@ export function BillingPage(): JSX.Element {
         if (lineId) removeLine(lineId);
       } else if (event.key === 'Escape') {
         event.preventDefault();
-        if (lotModal) setLotModal(null);
-        else if (window.confirm('Clear current bill?')) clearBill();
+        if (newCustomerOpen) {
+          setNewCustomerOpen(false);
+          setNewCustomerError(null);
+          return;
+        }
+        if (window.confirm('Clear current bill?')) clearBill();
       } else if (event.key === 'ArrowDown') {
         event.preventDefault();
         const idx = cart.findIndex((i) => i.lineId === selectedLineId);
@@ -1141,68 +1854,91 @@ export function BillingPage(): JSX.Element {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+    // Rebind each render while open so handlers see latest cart / sale actions (same as prior behavior).
   });
 
   const customerBlock = (
     <div className="pos-reg__field pos-reg__field--customer">
       <div className="pos-reg__customer-fields">
         <label className="pos-reg__customer-mobile">
-          Mobile <span className="pos-reg__shortcut-hint">{BILLING_MOBILE_LABEL_HINT}</span>
-          <div className="pos-reg__customer-row">
-            <input
-              ref={customerMobileRef}
-              value={customerMobile}
-              placeholder={BILLING_MOBILE_PLACEHOLDER}
-              inputMode="numeric"
-              autoComplete="off"
-              onChange={(e) => onMobileChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  onMobileEnter();
-                }
-              }}
-              onBlur={() => window.setTimeout(() => setCustomerOpen(false), 280)}
-            />
-          </div>
+          <span className="pos-reg__customer-label">
+            Mobile <span className="pos-reg__shortcut-hint">{BILLING_MOBILE_LABEL_HINT}</span>
+          </span>
+          <input
+            ref={customerMobileRef}
+            value={customerMobile}
+            placeholder={BILLING_MOBILE_PLACEHOLDER}
+            inputMode="numeric"
+            autoComplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={customerOpen && !customer}
+            aria-controls="pos-reg-customer-suggest"
+            onChange={(e) => onMobileChange(e.target.value)}
+            onKeyDown={(e) => onCustomerFieldKeyDown(e, 'mobile')}
+            onBlur={() => window.setTimeout(() => setCustomerOpen(false), 280)}
+          />
         </label>
         <label className="pos-reg__customer-name">
-          Name
-          <div className="pos-reg__customer-row">
-            <input
-              ref={customerNameRef}
-              value={customerName}
-              placeholder={BILLING_NAME_PLACEHOLDER}
-              autoComplete="off"
-              onChange={(e) => onNameChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  onNameEnter();
-                }
-              }}
-              onBlur={() => window.setTimeout(() => setCustomerOpen(false), 280)}
-            />
-            {(customer || customerMobile || customerName) && (
-              <button type="button" className="pos-reg__ghost" onClick={clearCustomer} title="Clear customer">
-                ✕
-              </button>
-            )}
-          </div>
+          <span className="pos-reg__customer-label">Name</span>
+          <input
+            ref={customerNameRef}
+            value={customerName}
+            placeholder={BILLING_NAME_PLACEHOLDER}
+            autoComplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={customerOpen && !customer}
+            aria-controls="pos-reg-customer-suggest"
+            onChange={(e) => onNameChange(e.target.value)}
+            onKeyDown={(e) => onCustomerFieldKeyDown(e, 'name')}
+            onBlur={() => window.setTimeout(() => setCustomerOpen(false), 280)}
+          />
         </label>
+        <div className="pos-reg__customer-clear">
+          <span className="pos-reg__customer-label" aria-hidden="true">
+            &nbsp;
+          </span>
+          {(customer || customerMobile || customerName) ? (
+            <button
+              type="button"
+              className="pos-reg__ghost pos-reg__customer-clear-btn"
+              onClick={clearCustomer}
+              title="Clear customer"
+              aria-label="Clear customer"
+            >
+              ✕
+            </button>
+          ) : (
+            <span className="pos-reg__customer-clear-slot" aria-hidden="true" />
+          )}
+        </div>
+        {customer ? (
+          <p className="pos-reg__customer-selected">
+            Selected · {customer.name} · {customer.mobile}
+            {customer.previousDue > 0 ? ` · due ₹${customer.previousDue.toFixed(2)}` : ''}
+          </p>
+        ) : null}
       </div>
-      {customer ? (
-        <p className="pos-reg__customer-selected">
-          Selected · {customer.name} · {customer.mobile}
-          {customer.previousDue > 0 ? ` · due ₹${customer.previousDue.toFixed(2)}` : ''}
-        </p>
-      ) : null}
       {customerOpen && !customer && (
-        <ul className="pos-reg__suggest" onMouseDown={(e) => e.preventDefault()}>
+        <ul
+          id="pos-reg-customer-suggest"
+          className="pos-reg__suggest pos-reg__suggest--customer"
+          role="listbox"
+          onMouseDown={(e) => e.preventDefault()}
+        >
           {customerHits.length > 0 ? (
-            customerHits.map((hit) => (
-              <li key={hit.id}>
-                <button type="button" onMouseDown={() => pickCustomer(hit)}>
+            customerHits.map((hit, index) => (
+              <li key={hit.id} role="option" aria-selected={index === customerSuggestIndex}>
+                <button
+                  type="button"
+                  className={index === customerSuggestIndex ? 'is-active' : undefined}
+                  onMouseEnter={() => setCustomerSuggestIndex(index)}
+                  onMouseDown={() => {
+                    pickCustomer(hit);
+                    scanRef.current?.focus();
+                  }}
+                >
                   <strong>{hit.name}</strong>
                   <span>
                     {hit.mobile}
@@ -1212,9 +1948,10 @@ export function BillingPage(): JSX.Element {
               </li>
             ))
           ) : (
-            <li>
+            <li role="option" aria-selected={customerSuggestIndex === 0}>
               <button
                 type="button"
+                className={customerSuggestIndex === 0 ? 'is-active' : undefined}
                 onMouseDown={() =>
                   openNewCustomer({
                     mobile: customerMobile,
@@ -1243,17 +1980,31 @@ export function BillingPage(): JSX.Element {
           placeholder={billingScanPlaceholder(saleType === 'RETURN')}
           autoComplete="off"
           disabled={processing}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={searchOpen}
+          aria-controls="pos-reg-scan-suggest"
           onChange={(e) => {
             setScanInput(e.target.value);
             runProductSearch(e.target.value);
           }}
+          onKeyDown={onScanKeyDown}
           onBlur={() => window.setTimeout(() => setSearchOpen(false), 150)}
         />
         {searchOpen && saleType === 'RETURN' && returnHits.length > 0 && (
-          <ul className="pos-reg__suggest pos-reg__suggest--scan">
-            {returnHits.map((hit) => (
-              <li key={`${hit.orderItemId}-${hit.invoiceId}`}>
-                <button type="button" onMouseDown={() => pickReturnableHit(hit)}>
+          <ul
+            id="pos-reg-scan-suggest"
+            className="pos-reg__suggest pos-reg__suggest--scan"
+            role="listbox"
+          >
+            {returnHits.map((hit, index) => (
+              <li key={`${hit.orderItemId}-${hit.invoiceId}`} role="option" aria-selected={index === suggestIndex}>
+                <button
+                  type="button"
+                  className={index === suggestIndex ? 'is-active' : undefined}
+                  onMouseEnter={() => setSuggestIndex(index)}
+                  onMouseDown={() => pickReturnableHit(hit)}
+                >
                   <strong>{hit.productName}</strong>
                   <span>
                     {hit.customerName}
@@ -1268,10 +2019,19 @@ export function BillingPage(): JSX.Element {
           </ul>
         )}
         {searchOpen && saleType !== 'RETURN' && searchHits.length > 0 && (
-          <ul className="pos-reg__suggest pos-reg__suggest--scan">
-            {searchHits.map((hit) => (
-              <li key={hit.productId}>
-                <button type="button" onMouseDown={() => void pickProductHit(hit)}>
+          <ul
+            id="pos-reg-scan-suggest"
+            className="pos-reg__suggest pos-reg__suggest--scan"
+            role="listbox"
+          >
+            {searchHits.map((hit, index) => (
+              <li key={hit.productId} role="option" aria-selected={index === suggestIndex}>
+                <button
+                  type="button"
+                  className={index === suggestIndex ? 'is-active' : undefined}
+                  onMouseEnter={() => setSuggestIndex(index)}
+                  onMouseDown={() => void pickProductHit(hit)}
+                >
                   <strong>{hit.productName}</strong>
                   <span>
                     Qty {hit.quantityOnHand}
@@ -1480,7 +2240,7 @@ export function BillingPage(): JSX.Element {
               <option value="">Select draft…</option>
               {drafts.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.label} · {new Date(d.updatedAt).toLocaleString()}
+                  {d.label} · {formatDateTimeDisplay(d.updatedAt)}
                 </option>
               ))}
             </select>
@@ -1555,6 +2315,8 @@ export function BillingPage(): JSX.Element {
                   setReturnOfInvoiceNumber(null);
                   setReturnOfInvoiceTotal(null);
                   setReturnHits([]);
+                  setLoadedReturnId(null);
+                  clearReturn();
                 }
                 if (type === 'CREDIT_SALE') setPaymentChannel('CREDIT');
                 if (type === 'CASH_SALE' && paymentChannel === 'CREDIT') setPaymentChannel('CASH');
@@ -1565,13 +2327,7 @@ export function BillingPage(): JSX.Element {
             </button>
           ))}
         </div>
-        <div className="pos-reg__fields">
-          {customerBlock}
-          <label className="pos-reg__field pos-reg__field--mode">
-            Mode
-            <input readOnly value={port.mode === 'online' ? 'Admin (online)' : 'POS (local)'} />
-          </label>
-        </div>
+        <div className="pos-reg__fields">{customerBlock}</div>
       </section>
 
       {error ? <p className="pos-reg__error">{error}</p> : null}
@@ -1602,7 +2358,7 @@ export function BillingPage(): JSX.Element {
                   <header>
                     <span>{index + 1}</span>
                     <div>
-                      <strong>{line.productName}</strong>
+                      <strong>{renderItemName(line)}</strong>
                       <small>
                         {line.barcode || line.productSku}
                         {line.batchNumber ? ` · ${line.batchNumber}` : ''}
@@ -1621,42 +2377,75 @@ export function BillingPage(): JSX.Element {
                     <label className="pos-reg__qty-field">
                       {BILLING_QTY_HEADER}
                       <div className="pos-reg__stepper">
-                        <button
-                          type="button"
-                          aria-label="Decrease quantity"
-                          onClick={() => updateQty(line.lineId, line.quantity - 1)}
-                        >
-                          −
-                        </button>
                         <input
-                          type="number"
-                          min={1}
-                          value={line.quantity}
-                          onChange={(e) => updateQty(line.lineId, Number(e.target.value))}
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          value={rateFieldValue(line.lineId, 'qty', line.quantity)}
+                          onFocus={() => onRateFieldFocus(line.lineId, 'qty', line.quantity)}
+                          onChange={(e) => onQtyFieldChange(line.lineId, e.target.value)}
+                          onBlur={() => onQtyFieldBlur(line.lineId)}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label="Quantity"
                         />
                         <button
                           type="button"
+                          aria-label="Decrease quantity"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRateDraft((cur) =>
+                              cur?.key === rateFieldKey(line.lineId, 'qty') ? null : cur,
+                            );
+                            updateQty(line.lineId, line.quantity - 1);
+                          }}
+                        >
+                          −
+                        </button>
+                        <button
+                          type="button"
                           aria-label="Increase quantity"
-                          onClick={() => updateQty(line.lineId, line.quantity + 1)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRateDraft((cur) =>
+                              cur?.key === rateFieldKey(line.lineId, 'qty') ? null : cur,
+                            );
+                            updateQty(line.lineId, line.quantity + 1);
+                          }}
                         >
                           +
                         </button>
                       </div>
                     </label>
-                    <label>
-                      {BILLING_DISC_HEADER}
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        value={line.discountPercent}
-                        onChange={(e) => updateDisc(line.lineId, Number(e.target.value))}
-                      />
-                    </label>
                     <div>
                       <small>MRP</small>
                       <strong>₹{line.mrp.toFixed(2)}</strong>
                     </div>
+                    <label>
+                      Sale
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={rateFieldValue(line.lineId, 'sale', lineSaleRate(line))}
+                        onFocus={() => onRateFieldFocus(line.lineId, 'sale', lineSaleRate(line))}
+                        onChange={(e) => onRateFieldChange(line.lineId, 'sale', e.target.value)}
+                        onBlur={() => onRateFieldBlur(line.lineId, 'sale')}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    </label>
+                    <label>
+                      {BILLING_DISC_HEADER}
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={rateFieldValue(line.lineId, 'disc', line.discountPercent)}
+                        onFocus={() => onRateFieldFocus(line.lineId, 'disc', line.discountPercent)}
+                        onChange={(e) => onRateFieldChange(line.lineId, 'disc', e.target.value)}
+                        onBlur={() => onRateFieldBlur(line.lineId, 'disc')}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    </label>
                     <div>
                       <small>Net</small>
                       <strong>₹{line.netAmount.toFixed(2)}</strong>
@@ -1707,29 +2496,78 @@ export function BillingPage(): JSX.Element {
                     >
                       <td>{index + 1}</td>
                       <td>{line.barcode || line.productSku}</td>
-                      <td>{line.productName}</td>
+                      <td>{renderItemName(line)}</td>
                       <td>{line.company || '—'}</td>
                       <td>{line.size || '—'}</td>
                       <td>{line.batchNumber || '—'}</td>
                       <td>
-                        <input
-                          className="pos-reg__qty"
-                          type="number"
-                          min={1}
-                          value={line.quantity}
-                          onChange={(e) => updateQty(line.lineId, Number(e.target.value))}
-                        />
+                        <div
+                          className="pos-reg__stepper pos-reg__stepper--compact"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            value={rateFieldValue(line.lineId, 'qty', line.quantity)}
+                            onFocus={() => onRateFieldFocus(line.lineId, 'qty', line.quantity)}
+                            onChange={(e) => onQtyFieldChange(line.lineId, e.target.value)}
+                            onBlur={() => onQtyFieldBlur(line.lineId)}
+                            aria-label="Quantity"
+                          />
+                          <button
+                            type="button"
+                            aria-label="Decrease quantity"
+                            onClick={() => {
+                              setRateDraft((cur) =>
+                                cur?.key === rateFieldKey(line.lineId, 'qty') ? null : cur,
+                              );
+                              updateQty(line.lineId, line.quantity - 1);
+                            }}
+                          >
+                            −
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Increase quantity"
+                            onClick={() => {
+                              setRateDraft((cur) =>
+                                cur?.key === rateFieldKey(line.lineId, 'qty') ? null : cur,
+                              );
+                              updateQty(line.lineId, line.quantity + 1);
+                            }}
+                          >
+                            +
+                          </button>
+                        </div>
                       </td>
                       <td>₹{line.mrp.toFixed(2)}</td>
-                      <td>₹{(line.quantity > 0 ? line.netAmount / line.quantity : line.mrp).toFixed(2)}</td>
                       <td>
                         <input
                           className="pos-reg__qty"
-                          type="number"
-                          min={0}
-                          max={100}
-                          value={line.discountPercent}
-                          onChange={(e) => updateDisc(line.lineId, Number(e.target.value))}
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={rateFieldValue(line.lineId, 'sale', lineSaleRate(line))}
+                          onFocus={() => onRateFieldFocus(line.lineId, 'sale', lineSaleRate(line))}
+                          onChange={(e) => onRateFieldChange(line.lineId, 'sale', e.target.value)}
+                          onBlur={() => onRateFieldBlur(line.lineId, 'sale')}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label="Sale rate"
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="pos-reg__qty"
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={rateFieldValue(line.lineId, 'disc', line.discountPercent)}
+                          onFocus={() => onRateFieldFocus(line.lineId, 'disc', line.discountPercent)}
+                          onChange={(e) => onRateFieldChange(line.lineId, 'disc', e.target.value)}
+                          onBlur={() => onRateFieldBlur(line.lineId, 'disc')}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label="Discount percent"
                         />
                       </td>
                       <td>₹{line.discountAmount.toFixed(2)}</td>
@@ -1831,37 +2669,52 @@ export function BillingPage(): JSX.Element {
       </div>
 
       {lotModal && (
-        <div className="pos-reg__modal" role="dialog">
+        <div className="pos-reg__modal" role="dialog" aria-modal="true" aria-label="Select MRP / lot">
           <div className="pos-reg__modal-card">
             <h3>Select MRP / lot</h3>
             <p>{lotModal.productName}</p>
-            <ul>
-              {lotModal.candidateLots.map((lot) => {
+            <p className="pos-reg__modal-sub">↑↓ then Enter · or press 1–9 · Esc cancel</p>
+            <ul role="listbox">
+              {lotModal.candidateLots.map((lot, index) => {
                 const saleRate = Number(lot.saleRate) || 0;
                 const sale = saleRate > 0 ? saleRate : lot.mrp;
                 return (
-                  <li key={lot.id}>
+                  <li key={lot.id} role="option" aria-selected={index === lotSuggestIndex}>
                     <button
                       type="button"
+                      className={index === lotSuggestIndex ? 'is-active' : undefined}
+                      onMouseEnter={() => setLotSuggestIndex(index)}
                       onClick={() => {
                         addLotToCart(lotModal, lot, lot.lotBarcode);
                         setLotModal(null);
+                        setLotSuggestIndex(0);
+                        scanRef.current?.focus();
                       }}
                     >
-                      <strong>MRP ₹{lot.mrp.toFixed(2)}</strong>
+                      <strong>
+                        {index < 9 ? `${index + 1}. ` : ''}MRP ₹{lot.mrp.toFixed(2)}
+                      </strong>
                       <span>
                         Rate ₹{sale.toFixed(2)} · Qty {lot.quantityOnHand}
                         {lot.lotBarcode ? ` · ${lot.lotBarcode}` : ''}
                         {' · exp '}
-                        {String(lot.expiryDate).slice(0, 10)}
+                        {formatDateDisplay(lot.expiryDate)}
                       </span>
                     </button>
                   </li>
                 );
               })}
             </ul>
-            <button type="button" className="pos-reg__btn pos-reg__btn--ghost" onClick={() => setLotModal(null)}>
-              Cancel
+            <button
+              type="button"
+              className="pos-reg__btn pos-reg__btn--ghost"
+              onClick={() => {
+                setLotModal(null);
+                setLotSuggestIndex(0);
+                scanRef.current?.focus();
+              }}
+            >
+              Cancel · Esc
             </button>
           </div>
         </div>
@@ -1874,7 +2727,21 @@ export function BillingPage(): JSX.Element {
           aria-modal="true"
           aria-labelledby="new-cust-title"
         >
-          <div className="cust-sheet">
+          <form
+            className="cust-sheet"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveNewCustomer();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setNewCustomerOpen(false);
+                setNewCustomerError(null);
+              }
+            }}
+          >
             <header className="cust-sheet__head">
               <div className="cust-sheet__badge" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85">
@@ -1884,7 +2751,7 @@ export function BillingPage(): JSX.Element {
               </div>
               <div className="cust-sheet__titles">
                 <h3 id="new-cust-title">New customer</h3>
-                <p>No match found. Add name and mobile to continue billing.</p>
+                <p>No match found. Add name and mobile · Enter to save · Esc cancel</p>
               </div>
               <button
                 type="button"
@@ -1936,19 +2803,25 @@ export function BillingPage(): JSX.Element {
                   setNewCustomerError(null);
                 }}
               >
-                Cancel
+                Cancel · Esc
               </button>
-              <button
-                type="button"
-                className="cust-sheet__btn cust-sheet__btn--primary"
-                onClick={() => void saveNewCustomer()}
-              >
-                Save &amp; use
+              <button type="submit" className="cust-sheet__btn cust-sheet__btn--primary">
+                Save &amp; use · Enter
               </button>
             </footer>
-          </div>
+          </form>
         </div>
       )}
+
+      {costTip ? (
+        <div
+          className="pos-reg__cost-tip-fixed"
+          role="status"
+          style={{ left: costTip.x, top: costTip.y }}
+        >
+          {costTip.label}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -402,6 +402,8 @@ export function createOfflinePort(): DataPort {
               from: limitOrOptions.from,
               to: limitOrOptions.to,
               query: limitOrOptions.query,
+              customerId: limitOrOptions.customerId,
+              customerMobile: limitOrOptions.customerMobile,
               sortBy: limitOrOptions.sortBy,
               sortDir: limitOrOptions.sortDir,
             };

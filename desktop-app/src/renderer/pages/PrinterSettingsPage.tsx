@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { formatDateTimeDisplay } from '@mart/app';
 import {
   DEFAULT_LABEL_PRINT_SETTINGS,
   DEFAULT_RECEIPT_PRINT_SETTINGS,
@@ -621,7 +622,7 @@ export function PrinterSettingsPage(): JSX.Element {
           <p className="printers-central-banner" role="note">
             Template, paper width, and shop header come from the <strong>central database</strong>
             {formatSyncedAt
-              ? ` · last synced ${new Date(formatSyncedAt).toLocaleString()}`
+              ? ` · last synced ${formatDateTimeDisplay(formatSyncedAt)}`
               : ' · not synced yet — use Refresh or wait for Sync'}
             . Edit them in Mart Admin (or here if you are store/super admin). This terminal only
             owns printer connection (IP / system printer / cut / drawer).

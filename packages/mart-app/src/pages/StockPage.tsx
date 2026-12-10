@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MartLoader } from '../components/MartLoader';
 import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
 import { useDataPort } from '../context';
+import { formatDateDisplay, formatDateTimeDisplay } from '../dateFormat';
 import type {
   MartFacility,
   MartLocationStockRow,
@@ -61,21 +62,12 @@ function placeLabel(warehouseQty: number, storeQty: number): string {
 }
 
 function formatWhen(value: string): string {
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value).slice(0, 19);
-  return d.toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTimeDisplay(value, String(value).slice(0, 19));
 }
 
 function formatLastInvoice(value: string | null | undefined): string {
   if (!value) return 'Never billed';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return 'Never billed';
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDateDisplay(value, 'Never billed');
 }
 
 function statusLabel(status: string): string {
@@ -1346,7 +1338,7 @@ export function StockPage(): JSX.Element {
                           {formatLastInvoice(row.lastSoldAt)}
                         </td>
                         <td>₹{row.mrp.toFixed(2)}</td>
-                        <td>{String(row.expiryDate).slice(0, 10)}</td>
+                        <td>{formatDateDisplay(row.expiryDate)}</td>
                         <td>
                           <button
                             type="button"

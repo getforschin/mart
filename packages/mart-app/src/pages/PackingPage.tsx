@@ -1,20 +1,14 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
+import { formatDateTimeDisplay } from '../dateFormat';
 import type { MartFacility, MartPackingOrder, MartProduct, MartStockRow } from '../types';
 
 type OutputDraft = { productId: string; quantity: string; mrp: string };
 type ViewMode = 'pack' | 'history';
 
 function formatWhen(value: string): string {
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value).slice(0, 19);
-  return d.toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTimeDisplay(value, String(value).slice(0, 19));
 }
 
 export function PackingPage(): JSX.Element {

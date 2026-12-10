@@ -34,6 +34,17 @@ export function CustomerEntryModal({
     target?.select();
   }, [initialName]);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (!saving) onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel, saving]);
+
   const handleSubmit = (event: FormEvent): void => {
     event.preventDefault();
     const trimmedName = name.trim();
@@ -69,7 +80,7 @@ export function CustomerEntryModal({
           </div>
           <div className="cust-sheet__titles">
             <h2 id="cust-modal-title">New customer</h2>
-            <p>No match found. Add name and mobile to continue billing.</p>
+            <p>No match found. Enter to save · Esc cancel</p>
           </div>
           <button type="button" className="cust-sheet__close" aria-label="Close" onClick={onCancel} disabled={saving}>
             ×
@@ -116,10 +127,10 @@ export function CustomerEntryModal({
 
         <footer className="cust-sheet__footer">
           <button type="button" className="cust-sheet__btn cust-sheet__btn--ghost" onClick={onCancel} disabled={saving}>
-            Cancel
+            Cancel · Esc
           </button>
           <button type="submit" className="cust-sheet__btn cust-sheet__btn--primary" disabled={saving}>
-            {saving ? 'Saving…' : 'Save & use'}
+            {saving ? 'Saving…' : 'Save & use · Enter'}
           </button>
         </footer>
       </form>

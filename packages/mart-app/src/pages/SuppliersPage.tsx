@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
+import { formatDateDisplay } from '../dateFormat';
 import type { MartSupplier } from '../types';
 
 type SortKey = 'name' | 'mobile' | 'email' | 'gstin' | 'outstandingDue';
@@ -498,7 +499,7 @@ export function SuppliersPage(): JSX.Element {
                   <ul>
                     {ledgerPurchases.slice(0, 8).map((p, idx) => (
                       <li key={String(p.id ?? idx)}>
-                        {String(p.invoiceDate ?? '—')} · {String(p.invoiceNumber ?? 'No bill')} ·{' '}
+                        {formatDateDisplay(p.invoiceDate)} · {String(p.invoiceNumber ?? 'No bill')} ·{' '}
                         {money(Number(p.grandTotal ?? p.totalAmount ?? 0))}
                       </li>
                     ))}
@@ -511,7 +512,7 @@ export function SuppliersPage(): JSX.Element {
                   <ul>
                     {ledgerEntries.slice(0, 8).map((e, idx) => (
                       <li key={String(e.id ?? idx)}>
-                        {String(e.entryDate ?? '—')} · {String(e.entryType ?? 'ENTRY')} ·{' '}
+                        {formatDateDisplay(e.entryDate)} · {String(e.entryType ?? 'ENTRY')} ·{' '}
                         {money(Number(e.amount ?? 0))}
                         {e.paymentMode ? ` · ${String(e.paymentMode)}` : ''}
                       </li>

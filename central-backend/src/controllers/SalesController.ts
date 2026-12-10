@@ -65,10 +65,20 @@ export class SalesController extends Controller {
     @Query() from?: string,
     @Query() to?: string,
     @Query() query?: string,
+    @Query() customerId?: string,
+    @Query() customerMobile?: string,
     @Query() sortBy?: string,
     @Query() sortDir?: string,
   ): Promise<OrderInvoice[]> {
-    return erpService.listSales(tenantId, limit, { from, to, query, sortBy, sortDir });
+    return erpService.listSales(tenantId, limit, {
+      from,
+      to,
+      query,
+      customerId,
+      customerMobile,
+      sortBy,
+      sortDir,
+    });
   }
 
   @Get('{invoiceId}')

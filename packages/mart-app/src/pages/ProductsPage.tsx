@@ -3,6 +3,7 @@ import { humanizeThrownError } from '../apiErrors';
 import { MartLoader } from '../components/MartLoader';
 import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
 import { useDataPort } from '../context';
+import { formatDateDisplay } from '../dateFormat';
 import type { MartProduct, MartProductKind } from '../types';
 
 type ViewMode = 'catalog' | 'form';
@@ -30,9 +31,7 @@ const EMPTY_PRODUCT_FILTERS: ProductColumnFilters = {
 
 function formatLastInvoice(value: string | null | undefined): string {
   if (!value) return 'Never billed';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return 'Never billed';
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDateDisplay(value, 'Never billed');
 }
 
 function kindLabel(kind: string | undefined): string {

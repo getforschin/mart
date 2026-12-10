@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { humanizeThrownError } from '../apiErrors';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
+import { formatDateDisplay } from '../dateFormat';
 import type {
   MartFacility,
   MartProduct,
@@ -825,7 +826,7 @@ export function PurchasesPage(): JSX.Element {
                       <td>{row.invoiceNumber ?? row.id.slice(0, 8)}</td>
                       <td>{supplierNameById.get(row.supplierId) ?? '—'}</td>
                       <td>{facilityNameById.get(row.facilityId) ?? '—'}</td>
-                      <td>{row.invoiceDate}</td>
+                      <td>{formatDateDisplay(row.invoiceDate)}</td>
                       <td>{money(Number(row.grandTotal))}</td>
                       <td>{money(Number(row.paidAmount ?? 0))}</td>
                       <td className={Number(row.dueAmount ?? 0) > 0 ? 'purchases-due' : undefined}>

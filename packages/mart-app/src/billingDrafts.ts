@@ -11,6 +11,7 @@ export interface BillingDraftCartLine {
   size: string;
   batchNumber: string;
   quantity: number;
+  costPrice?: number;
   mrp: number;
   unitPrice: number;
   discountPercent: number;

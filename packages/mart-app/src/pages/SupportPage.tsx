@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { useDataPort } from '../context';
 import { humanizeThrownError } from '../apiErrors';
+import { formatDateDisplay, formatDateTimeDisplay } from '../dateFormat';
 import type {
   MartSupportStats,
   MartSupportTicket,
@@ -52,18 +53,11 @@ function formatAge(iso: string | null | undefined): string {
   if (hours < 24) return `${hours}h`;
   const days = Math.floor(hours / 24);
   if (days < 14) return `${days}d`;
-  return new Date(iso).toLocaleDateString();
+  return formatDateDisplay(iso);
 }
 
 function formatWhen(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTimeDisplay(iso, iso);
 }
 
 function statusClass(status: SupportTicketStatus): string {

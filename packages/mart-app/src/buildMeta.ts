@@ -9,11 +9,11 @@ export interface AppBuildMeta {
   version: string;
   /** ISO date YYYY-MM-DD or full ISO datetime */
   buildAt: string;
-  /** e.g. "10 Dec 2026" (IST) */
+  /** e.g. "10 DEC 26" (IST) */
   dateText: string;
   /** e.g. "15:24" — null when only a date was stamped */
   timeText: string | null;
-  /** e.g. "v1.6.0 · Updated 10 Dec 2026 · 15:24 IST" */
+  /** e.g. "v1.6.0 · Updated 10 DEC 26 · 15:24 IST" */
   label: string;
 }
 
@@ -30,18 +30,18 @@ let override: AppBuildMeta | null = null;
 const IST = 'Asia/Kolkata';
 
 const MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
+  'JAN',
+  'FEB',
+  'MAR',
+  'APR',
+  'MAY',
+  'JUN',
+  'JUL',
+  'AUG',
+  'SEP',
+  'OCT',
+  'NOV',
+  'DEC',
 ] as const;
 
 function pad2(n: number): string {
@@ -73,7 +73,7 @@ function formatIstParts(date: Date): { dateText: string; timeText: string } {
   const month = monthIdx >= 0 ? MONTHS[monthIdx] : monthRaw.slice(0, 3);
 
   return {
-    dateText: `${pad2(Number(day) || 0)} ${month} ${year}`,
+    dateText: `${pad2(Number(day) || 0)} ${month} ${String(year).slice(-2)}`,
     timeText: `${pad2(Number(hour) || 0)}:${pad2(Number(minute) || 0)}`,
   };
 }
@@ -91,7 +91,7 @@ function parseBuildAt(raw: string): { dateText: string; timeText: string | null;
     const [y, m, d] = value.split('-').map(Number);
     return {
       buildAt: value,
-      dateText: `${pad2(d)} ${MONTHS[m - 1]} ${y}`,
+      dateText: `${pad2(d)} ${MONTHS[m - 1]} ${String(y).slice(-2)}`,
       timeText: null,
     };
   }

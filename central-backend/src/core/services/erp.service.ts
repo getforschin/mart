@@ -1637,6 +1637,8 @@ export class ErpService {
       from?: string;
       to?: string;
       query?: string;
+      customerId?: string;
+      customerMobile?: string;
       sortBy?: string;
       sortDir?: string;
     },
@@ -1655,6 +1657,21 @@ export class ErpService {
     }
     if (options?.to) {
       qb.andWhere('o.createdAt <= :to', { to: new Date(options.to) });
+    }
+    const customerId = options?.customerId?.trim();
+    const customerMobile = options?.customerMobile?.trim();
+    if (customerId || customerMobile) {
+      const parts: string[] = [];
+      const params: Record<string, string> = {};
+      if (customerId) {
+        parts.push(`o.customerPayload->>'id' = :customerId`);
+        params.customerId = customerId;
+      }
+      if (customerMobile) {
+        parts.push(`o.customerMobile = :customerMobile`);
+        params.customerMobile = customerMobile;
+      }
+      qb.andWhere(`(${parts.join(' OR ')})`, params);
     }
     if (options?.query?.trim()) {
       const q = `%${options.query.trim()}%`;

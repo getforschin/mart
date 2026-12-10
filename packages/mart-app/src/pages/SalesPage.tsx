@@ -3,6 +3,7 @@ import { useBillingAmend } from '../billingAmendContext';
 import { MartLoader } from '../components/MartLoader';
 import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
 import { useDataPort } from '../context';
+import { formatDateDisplay, formatDateTimeDisplay } from '../dateFormat';
 import type { MartSaleEditLog, MartSaleRow } from '../types';
 
 type SalesSortKey = 'invoice' | 'customer' | 'type' | 'amount' | 'pay' | 'when' | 'sync';
@@ -63,15 +64,17 @@ function canManageSales(role?: string): boolean {
 }
 
 function formatRangeLabel(fromDate: string, toDate: string, fromTime: string, toTime: string): string {
+  const from = formatDateDisplay(fromDate, fromDate);
+  const to = formatDateDisplay(toDate, toDate);
   if (fromDate === toDate) {
-    return `${fromDate} · ${fromTime}–${toTime}`;
+    return `${from} · ${fromTime}–${toTime}`;
   }
-  return `${fromDate} ${fromTime} → ${toDate} ${toTime}`;
+  return `${from} ${fromTime} → ${to} ${toTime}`;
 }
 
 export function SalesPage(): JSX.Element {
   const port = useDataPort();
-  const { startAmend } = useBillingAmend();
+  const { startAmend, startReturn } = useBillingAmend();
   const [rows, setRows] = useState<MartSaleRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -164,7 +167,7 @@ export function SalesPage(): JSX.Element {
         type: row.saleType?.replace('_', ' ') ?? '',
         amount: String(row.finalPayable ?? 0),
         pay: row.paymentChannel ?? '',
-        when: String(row.createdAt).replace('T', ' ').slice(0, 19),
+        when: formatDateTimeDisplay(row.createdAt),
         sync: row.isSynced === 0 ? 'pending' : 'synced',
       };
       if (q) {
@@ -251,9 +254,20 @@ export function SalesPage(): JSX.Element {
     }
   };
 
+  const canReturnSale = (sale: MartSaleRow | null): boolean =>
+    Boolean(sale && sale.status === 'COMPLETED' && sale.saleType !== 'RETURN');
+
   const amendSale = (): void => {
     if (!detail) return;
     startAmend({
+      invoiceId: detail.id,
+      invoiceNumber: detail.invoiceNumber ?? null,
+    });
+  };
+
+  const returnSale = (): void => {
+    if (!canReturnSale(detail) || !detail) return;
+    startReturn({
       invoiceId: detail.id,
       invoiceNumber: detail.invoiceNumber ?? null,
     });
@@ -479,7 +493,7 @@ export function SalesPage(): JSX.Element {
                         ) : null}
                       </td>
                       <td>{row.paymentChannel}</td>
-                      <td>{String(row.createdAt).replace('T', ' ').slice(0, 19)}</td>
+                      <td>{formatDateTimeDisplay(row.createdAt)}</td>
                       <td>
                         {row.isSynced === 0 ? (
                           <span className="mart-badge mart-badge--warn">Pending</span>
@@ -514,7 +528,7 @@ export function SalesPage(): JSX.Element {
                   {' · '}
                   {detail.paymentChannel}
                   {' · '}
-                  {String(detail.createdAt).replace('T', ' ').slice(0, 16)}
+                  {formatDateTimeDisplay(detail.createdAt)}
                   {detail.amendVersion ? ` · edit #${detail.amendVersion}` : ''}
                 </p>
                 <p className="mart-muted">
@@ -531,6 +545,11 @@ export function SalesPage(): JSX.Element {
                 {manager && detail.status === 'COMPLETED' ? (
                   <button type="button" className="mart-btn mart-btn--sm" onClick={amendSale}>
                     Amend in Billing
+                  </button>
+                ) : null}
+                {canReturnSale(detail) ? (
+                  <button type="button" className="mart-btn mart-btn--sm" onClick={returnSale}>
+                    Return in Billing
                   </button>
                 ) : null}
                 <button
@@ -581,7 +600,7 @@ export function SalesPage(): JSX.Element {
                 <ul>
                   {editLog.map((entry) => (
                     <li key={entry.id}>
-                      {String(entry.editedAt).replace('T', ' ').slice(0, 19)} · {entry.editedByName}
+                      {formatDateTimeDisplay(entry.editedAt)} · {entry.editedByName}
                       {entry.remark ? ` — ${entry.remark}` : ''}
                     </li>
                   ))}

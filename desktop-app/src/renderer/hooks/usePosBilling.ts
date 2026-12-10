@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { humanizeThrownError, useBillingAmendOptional } from '@mart/app';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -70,6 +70,24 @@ export function usePosBilling(session: PosSession) {
   const [amendingInvoiceId, setAmendingInvoiceId] = useState<string | null>(null);
   const [amendingInvoiceNumber, setAmendingInvoiceNumber] = useState<string | null>(null);
   const [loadedAmendId, setLoadedAmendId] = useState<string | null>(null);
+  const [loadedReturnId, setLoadedReturnId] = useState<string | null>(null);
+  const [pendingReturnSearch, setPendingReturnSearch] = useState<string | null>(null);
+  const scanErrorClearTimer = useRef<number | null>(null);
+
+  const showTransientScanError = useCallback((msg: string, ms = 2500): void => {
+    if (scanErrorClearTimer.current) window.clearTimeout(scanErrorClearTimer.current);
+    setScanError(msg);
+    scanErrorClearTimer.current = window.setTimeout(() => {
+      setScanError((cur) => (cur === msg ? null : cur));
+      scanErrorClearTimer.current = null;
+    }, ms);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (scanErrorClearTimer.current) window.clearTimeout(scanErrorClearTimer.current);
+    };
+  }, []);
 
   const refreshInvoicePreview = useCallback(() => {
     void window.posApi!.previewNextInvoiceNumber().then(setNextInvoicePreview);
@@ -119,11 +137,20 @@ export function usePosBilling(session: PosSession) {
     };
   }, [cartItems, amountTendered]);
 
+  const qtyCapMessage = useCallback(
+    (max: number): string =>
+      saleType === SaleType.RETURN
+        ? `Only ${max} returnable for this line`
+        : `Only ${max} available in stock`,
+    [saleType],
+  );
+
   const buildLineItem = useCallback(
     (lot: LocalProductLot, resolution: BarcodeResolutionResult, barcode: string): CartLineItem => {
       const mrp = lot.mrp;
       const saleRate = lot.saleRate > 0 ? lot.saleRate : mrp;
       const discountPercent = discountPercentFromMrpSale(mrp, saleRate);
+      const available = Math.max(0, Math.floor(Number(lot.quantityOnHand) || 0));
       return recalcLine({
         lineId: uuidv4(),
         productId: resolution.productId,
@@ -142,6 +169,7 @@ export function usePosBilling(session: PosSession) {
         packetQty: 0,
         pieceQty: 1,
         quantity: 1,
+        maxQuantity: available > 0 ? available : undefined,
         purchaseRate: lot.costPrice,
         mrp,
         unitPrice: mrp,
@@ -157,12 +185,29 @@ export function usePosBilling(session: PosSession) {
 
   const addLotToCart = useCallback(
     (lot: LocalProductLot, resolution: BarcodeResolutionResult, barcode: string) => {
+      const available = Math.max(0, Math.floor(Number(lot.quantityOnHand) || 0));
+      if (available <= 0) {
+        showTransientScanError('No stock available for this item');
+        return;
+      }
+      let blockedAt: number | null = null;
       setCartItems((prev) => {
         const existing = prev.find((item) => item.lotId === lot.id);
         if (existing) {
+          const max = existing.maxQuantity ?? available;
+          if (existing.quantity >= max) {
+            blockedAt = max;
+            return prev.map((item) =>
+              item.lotId === lot.id ? { ...item, maxQuantity: max } : item,
+            );
+          }
           return prev.map((item) =>
             item.lotId === lot.id
-              ? recalcLine({ ...item, quantity: item.quantity + 1 })
+              ? recalcLine({
+                  ...item,
+                  maxQuantity: max,
+                  quantity: Math.min(item.quantity + 1, max),
+                })
               : item,
           );
         }
@@ -171,23 +216,31 @@ export function usePosBilling(session: PosSession) {
         return [...prev, line];
       });
       setLotSelection(null);
-      setScanError(null);
+      if (blockedAt != null) showTransientScanError(qtyCapMessage(blockedAt));
+      else setScanError(null);
     },
-    [buildLineItem],
+    [buildLineItem, qtyCapMessage, showTransientScanError],
   );
 
-  const updateLineQuantity = useCallback((lineId: string, quantity: number) => {
-    setCartItems((prev) =>
-      prev.map((item) => {
-        if (item.lineId !== lineId) return item;
-        const capped =
-          item.maxQuantity != null
-            ? Math.min(Math.max(1, Math.floor(quantity) || 1), item.maxQuantity)
-            : quantity;
-        return recalcLine({ ...item, quantity: capped });
-      }),
-    );
-  }, []);
+  const updateLineQuantity = useCallback(
+    (lineId: string, quantity: number) => {
+      setCartItems((prev) => {
+        const line = prev.find((item) => item.lineId === lineId);
+        const requested = Math.max(1, Math.floor(quantity) || 1);
+        if (line?.maxQuantity != null && requested > line.maxQuantity) {
+          showTransientScanError(qtyCapMessage(line.maxQuantity));
+        }
+        return prev.map((item) => {
+          if (item.lineId !== lineId) return item;
+          const next = Math.max(1, Math.floor(quantity) || 1);
+          const capped =
+            item.maxQuantity != null ? Math.min(next, item.maxQuantity) : next;
+          return recalcLine({ ...item, quantity: capped });
+        });
+      });
+    },
+    [qtyCapMessage, showTransientScanError],
+  );
 
   const updateLineDiscountPercent = useCallback((lineId: string, discountPercent: number) => {
     const pct = Math.max(0, Math.min(100, discountPercent || 0));
@@ -198,19 +251,45 @@ export function usePosBilling(session: PosSession) {
     );
   }, []);
 
-  const bumpSelectedQuantity = useCallback((delta: number) => {
-    setCartItems((prev) => {
-      if (prev.length === 0) return prev;
-      const targetId = selectedLineId ?? prev[prev.length - 1].lineId;
-      return prev.map((item) => {
-        if (item.lineId !== targetId) return item;
-        const next = Math.max(1, item.quantity + delta);
-        const capped =
-          item.maxQuantity != null ? Math.min(next, item.maxQuantity) : next;
-        return recalcLine({ ...item, quantity: capped });
+  /** Edit sale rate → discount % from MRP (unitPrice stays MRP basis). */
+  const updateLineSaleRate = useCallback((lineId: string, saleRate: number) => {
+    setCartItems((prev) =>
+      prev.map((item) => {
+        if (item.lineId !== lineId) return item;
+        const mrp = Number(item.mrp) || 0;
+        const sale = Math.max(0, Number(saleRate) || 0);
+        if (mrp <= 0) {
+          return recalcLine({ ...item, unitPrice: sale, discountPercent: 0 });
+        }
+        const capped = Math.min(sale, mrp);
+        return recalcLine({
+          ...item,
+          unitPrice: mrp,
+          discountPercent: discountPercentFromMrpSale(mrp, capped),
+        });
+      }),
+    );
+  }, []);
+
+  const bumpSelectedQuantity = useCallback(
+    (delta: number) => {
+      setCartItems((prev) => {
+        if (prev.length === 0) return prev;
+        const targetId = selectedLineId ?? prev[prev.length - 1].lineId;
+        return prev.map((item) => {
+          if (item.lineId !== targetId) return item;
+          const next = Math.max(1, item.quantity + delta);
+          const capped =
+            item.maxQuantity != null ? Math.min(next, item.maxQuantity) : next;
+          if (item.maxQuantity != null && next > item.maxQuantity) {
+            showTransientScanError(qtyCapMessage(item.maxQuantity));
+          }
+          return recalcLine({ ...item, quantity: capped });
+        });
       });
-    });
-  }, [selectedLineId]);
+    },
+    [selectedLineId, qtyCapMessage, showTransientScanError],
+  );
 
   const scanBarcode = useCallback(
     async (barcode: string) => {
@@ -395,8 +474,11 @@ export function usePosBilling(session: PosSession) {
     setAmendingInvoiceId(null);
     setAmendingInvoiceNumber(null);
     setLoadedAmendId(null);
+    setLoadedReturnId(null);
+    setPendingReturnSearch(null);
     billingAmend?.clearAmend();
-  }, [billingAmend?.clearAmend]);
+    billingAmend?.clearReturn();
+  }, [billingAmend?.clearAmend, billingAmend?.clearReturn]);
 
   const loadAmendInvoice = useCallback(async (invoiceId: string) => {
     const canAmend = [UserRole.STORE_MANAGER, UserRole.MART_ADMIN, UserRole.SUPERADMIN].includes(
@@ -415,6 +497,11 @@ export function usePosBilling(session: PosSession) {
       }
       setDraftId(null);
       setDraftInvoiceNumber(null);
+      setLoadedReturnId(null);
+      setPendingReturnSearch(null);
+      setReturnOfInvoiceId(null);
+      setReturnOfInvoiceNumber(null);
+      setReturnOfInvoiceTotal(null);
       setAmendingInvoiceId(invoice.id);
       setAmendingInvoiceNumber(invoice.invoiceNumber || null);
       setCartItems(invoice.items.map((item) => recalcLine(item)));
@@ -456,6 +543,88 @@ export function usePosBilling(session: PosSession) {
     }
   }, [session.user.role]);
 
+  const loadReturnInvoice = useCallback(async (invoiceId: string, invoiceNumber?: string | null) => {
+    setProcessing(true);
+    try {
+      const invoice = await window.posApi!.getInvoice(invoiceId);
+      if (invoice.status !== InvoiceStatus.COMPLETED) {
+        setScanError('Only completed sales can be returned');
+        billingAmend?.clearReturn();
+        return;
+      }
+      if (invoice.saleType === SaleType.RETURN) {
+        setScanError('Cannot create a return against another return bill');
+        billingAmend?.clearReturn();
+        return;
+      }
+
+      setDraftId(null);
+      setDraftInvoiceNumber(null);
+      setAmendingInvoiceId(null);
+      setAmendingInvoiceNumber(null);
+      setLoadedAmendId(null);
+      billingAmend?.clearAmend();
+      setCartItems([]);
+      setSelectedLineId(null);
+      setAmountTendered(0);
+      setSaleType(SaleType.RETURN);
+      setPaymentChannel(PaymentChannel.CASH);
+
+      const number =
+        invoice.invoiceNumber?.trim() ||
+        invoiceNumber?.trim() ||
+        invoice.id.slice(0, 8);
+      setReturnOfInvoiceId(invoice.id);
+      setReturnOfInvoiceNumber(number);
+      setReturnOfInvoiceTotal(Number(invoice.finalPayable) || 0);
+
+      setCustomerMobile(invoice.customerMobile || '');
+      const name =
+        invoice.customerPayload?.name && invoice.customerPayload.name !== 'Walk-in Customer'
+          ? invoice.customerPayload.name
+          : '';
+      setCustomerName(name);
+      const customerId = invoice.customerPayload?.id;
+      setCustomer(
+        invoice.customerMobile || customerId
+          ? {
+              id: customerId || `walkin-${invoice.customerMobile}`,
+              name: name || 'Walk-in',
+              mobile: invoice.customerMobile || '',
+              email: invoice.customerPayload?.email || null,
+              address: null,
+              city: null,
+              state: null,
+              pincode: null,
+              previousDue: 0,
+              membershipCard: null,
+              loyaltyPoints: 0,
+            }
+          : null,
+      );
+
+      const hits = await window.posApi!.searchReturnableLines(number);
+      const forInvoice = hits.filter((h) => h.invoiceId === invoice.id);
+      const usable = (forInvoice.length > 0 ? forInvoice : hits).filter(
+        (h) => Number(h.quantityReturnable) > 0,
+      );
+      if (usable.length === 0) {
+        setPendingReturnSearch(null);
+        setScanError(`No returnable items left on ${number}`);
+      } else {
+        setScanError(null);
+        setPendingReturnSearch(number);
+      }
+
+      setLoadedReturnId(invoice.id);
+    } catch (error) {
+      setScanError(error instanceof Error ? error.message : 'Failed to open sale for return');
+      billingAmend?.clearReturn();
+    } finally {
+      setProcessing(false);
+    }
+  }, [billingAmend]);
+
   useEffect(() => {
     const targetId = billingAmend?.amend?.invoiceId ?? null;
     if (!targetId) return;
@@ -466,6 +635,18 @@ export function usePosBilling(session: PosSession) {
     loadedAmendId,
     amendingInvoiceId,
     loadAmendInvoice,
+  ]);
+
+  useEffect(() => {
+    const targetId = billingAmend?.returnSession?.invoiceId ?? null;
+    if (!targetId) return;
+    if (loadedReturnId === targetId) return;
+    void loadReturnInvoice(targetId, billingAmend?.returnSession?.invoiceNumber);
+  }, [
+    billingAmend?.returnSession?.invoiceId,
+    billingAmend?.returnSession?.invoiceNumber,
+    loadedReturnId,
+    loadReturnInvoice,
   ]);
 
   const deleteDraft = useCallback(
@@ -722,6 +903,9 @@ export function usePosBilling(session: PosSession) {
       setReturnOfInvoiceId(null);
       setReturnOfInvoiceNumber(null);
       setReturnOfInvoiceTotal(null);
+      setLoadedReturnId(null);
+      setPendingReturnSearch(null);
+      billingAmend?.clearReturn();
     },
     paymentChannel,
     setPaymentChannel,
@@ -749,6 +933,7 @@ export function usePosBilling(session: PosSession) {
     addProductByBarcode,
     updateLineQuantity,
     updateLineDiscountPercent,
+    updateLineSaleRate,
     selectLot: (lot: LocalProductLot) => {
       if (!lotSelection) return;
       addLotToCart(lot, lotSelection.resolution, lot.baseBarcode);
@@ -762,5 +947,7 @@ export function usePosBilling(session: PosSession) {
     amendRemark: billingAmend?.remark ?? '',
     setAmendRemark: billingAmend?.setRemark ?? (() => undefined),
     cancelAmend: resetBill,
+    pendingReturnSearch,
+    consumePendingReturnSearch: () => setPendingReturnSearch(null),
   };
 }

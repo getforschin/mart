@@ -1,8 +1,10 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useBillingAmend } from '../billingAmendContext';
 import { MartLoader } from '../components/MartLoader';
 import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
 import { useDataPort } from '../context';
-import type { MartCustomer } from '../types';
+import { formatDateTimeDisplay } from '../dateFormat';
+import type { MartCustomer, MartSaleRow } from '../types';
 
 type CustSortKey = 'name' | 'mobile' | 'address' | 'card' | 'due' | 'status';
 
@@ -29,6 +31,37 @@ function money(value: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+function todayLocal(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function shiftDate(base: string, days: number): string {
+  const d = new Date(`${base}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function normalizeCustomerMobile(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length >= 10) return digits.slice(-10);
+  return digits;
+}
+
+function canManageSales(role?: string): boolean {
+  return role === 'STORE_MANAGER' || role === 'MART_ADMIN' || role === 'SUPERADMIN';
+}
+
+function canReturnSale(sale: MartSaleRow | null): boolean {
+  return Boolean(sale && sale.status === 'COMPLETED' && sale.saleType !== 'RETURN');
 }
 
 function initials(name: string): string {
@@ -81,6 +114,7 @@ function fromCustomer(row: MartCustomer): CustomerFormState {
 
 export function CustomersPage(): JSX.Element {
   const port = useDataPort();
+  const { startAmend, startReturn } = useBillingAmend();
   const [allRows, setAllRows] = useState<MartCustomer[]>([]);
   const [query, setQuery] = useState('');
   const [columnFilters, setColumnFilters] = useState<ColumnFilters>(EMPTY_COLUMN_FILTERS);
@@ -91,15 +125,30 @@ export function CustomersPage(): JSX.Element {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [role, setRole] = useState<string | undefined>();
   const formSectionRef = useRef<HTMLElement | null>(null);
+  const historySectionRef = useRef<HTMLElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [historyCustomer, setHistoryCustomer] = useState<MartCustomer | null>(null);
+  const [historyFrom, setHistoryFrom] = useState(() => shiftDate(todayLocal(), -89));
+  const [historyTo, setHistoryTo] = useState(todayLocal());
+  const [historyRows, setHistoryRows] = useState<MartSaleRow[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
+  const [invoiceDetail, setInvoiceDetail] = useState<MartSaleRow | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+
   const editing = Boolean(form.id);
+  const manager = canManageSales(role);
 
   const load = async (): Promise<void> => {
     setError(null);
     setLoading(true);
     try {
+      const session = await port.getSessionInfo();
+      setRole(session?.role);
       setAllRows(await port.listCustomers(''));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load customers');
@@ -117,6 +166,11 @@ export function CustomersPage(): JSX.Element {
     formSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     window.setTimeout(() => nameInputRef.current?.focus(), 50);
   }, [showForm, form.id]);
+
+  useEffect(() => {
+    if (!historyCustomer) return;
+    historySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [historyCustomer?.id]);
 
   const normalizedQuery = query.trim().toLowerCase();
   const activeColumnFilters = useMemo(
@@ -208,21 +262,109 @@ export function CustomersPage(): JSX.Element {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  const closeForm = (): void => {
+    setShowForm(false);
+    setForm(EMPTY_FORM);
+  };
+
+  const closeHistory = (): void => {
+    setHistoryCustomer(null);
+    setHistoryRows([]);
+    setHistoryError(null);
+    setSelectedInvoiceId(null);
+    setInvoiceDetail(null);
+  };
+
   const openAdd = (): void => {
+    closeHistory();
     setForm(EMPTY_FORM);
     setError(null);
     setShowForm(true);
   };
 
   const openEdit = (row: MartCustomer): void => {
+    closeHistory();
     setForm(fromCustomer(row));
     setError(null);
     setShowForm(true);
   };
 
-  const closeForm = (): void => {
-    setShowForm(false);
-    setForm(EMPTY_FORM);
+  const openHistory = (row: MartCustomer): void => {
+    closeForm();
+    setHistoryCustomer(row);
+    setHistoryFrom(shiftDate(todayLocal(), -89));
+    setHistoryTo(todayLocal());
+    setSelectedInvoiceId(null);
+    setInvoiceDetail(null);
+    setHistoryError(null);
+  };
+
+  const loadHistory = async (customer: MartCustomer, fromDate: string, toDate: string): Promise<void> => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const mobile = normalizeCustomerMobile(customer.mobile);
+      const list = await port.listSales({
+        limit: 5000,
+        from: `${fromDate}T00:00:00.000`,
+        to: `${toDate}T23:59:59.999`,
+        customerId: customer.id,
+        customerMobile: mobile || undefined,
+        sortBy: 'createdAt',
+        sortDir: 'desc',
+      });
+      setHistoryRows(list);
+    } catch (err) {
+      setHistoryRows([]);
+      setHistoryError(err instanceof Error ? err.message : 'Failed to load invoices');
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!historyCustomer) return;
+    void loadHistory(historyCustomer, historyFrom, historyTo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [port, historyCustomer?.id, historyFrom, historyTo]);
+
+  const historyStats = useMemo(() => {
+    const count = historyRows.length;
+    const totalNet = historyRows.reduce(
+      (sum, row) => sum + Number(row.netPayable ?? row.finalPayable ?? 0),
+      0,
+    );
+    return { count, totalNet };
+  }, [historyRows]);
+
+  const openInvoiceDetail = async (invoiceId: string): Promise<void> => {
+    setSelectedInvoiceId(invoiceId);
+    setDetailLoading(true);
+    try {
+      const detail = await port.getSale(invoiceId);
+      setInvoiceDetail(detail);
+    } catch (err) {
+      setInvoiceDetail(null);
+      setHistoryError(err instanceof Error ? err.message : 'Failed to load invoice detail');
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const amendInvoice = (): void => {
+    if (!invoiceDetail || invoiceDetail.status !== 'COMPLETED') return;
+    startAmend({
+      invoiceId: invoiceDetail.id,
+      invoiceNumber: invoiceDetail.invoiceNumber ?? null,
+    });
+  };
+
+  const returnInvoice = (): void => {
+    if (!canReturnSale(invoiceDetail) || !invoiceDetail) return;
+    startReturn({
+      invoiceId: invoiceDetail.id,
+      invoiceNumber: invoiceDetail.invoiceNumber ?? null,
+    });
   };
 
   const save = async (event?: FormEvent): Promise<void> => {
@@ -505,7 +647,14 @@ export function CustomersPage(): JSX.Element {
               rows.map((row) => {
                 const addressLabel = formatAddress(row);
                 return (
-                  <tr key={row.id} className={form.id === row.id ? 'cust-row--editing' : undefined}>
+                  <tr
+                    key={row.id}
+                    className={
+                      form.id === row.id || historyCustomer?.id === row.id
+                        ? 'cust-row--editing'
+                        : undefined
+                    }
+                  >
                     <td data-label="Customer">
                       <div className="cust-person">
                         <span className="cust-avatar" aria-hidden>
@@ -545,13 +694,22 @@ export function CustomersPage(): JSX.Element {
                       ) : null}
                     </td>
                     <td data-label="Actions">
-                      <button
-                        type="button"
-                        className="mart-btn mart-btn--ghost cust-edit-btn"
-                        onClick={() => openEdit(row)}
-                      >
-                        Edit
-                      </button>
+                      <div className="cust-row-actions">
+                        <button
+                          type="button"
+                          className="mart-btn mart-btn--ghost cust-edit-btn"
+                          onClick={() => openHistory(row)}
+                        >
+                          Invoices
+                        </button>
+                        <button
+                          type="button"
+                          className="mart-btn mart-btn--ghost cust-edit-btn"
+                          onClick={() => openEdit(row)}
+                        >
+                          Edit
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -560,6 +718,235 @@ export function CustomersPage(): JSX.Element {
           </tbody>
         </table>
       </div>
+
+      {historyCustomer ? (
+        <section
+          ref={historySectionRef}
+          className="cust-history"
+          aria-label="Customer invoice history"
+        >
+          <div className="cust-history__head">
+            <div>
+              <h3>Invoices · {historyCustomer.name}</h3>
+              <p className="mart-muted">
+                {historyCustomer.mobile}
+                {historyLoading
+                  ? ' · Loading…'
+                  : ` · ${historyStats.count.toLocaleString('en-IN')} bills · ${money(historyStats.totalNet)}`}
+              </p>
+            </div>
+            <button type="button" className="mart-btn mart-btn--ghost mart-btn--sm" onClick={closeHistory}>
+              Close
+            </button>
+          </div>
+
+          <div className="cust-history__range">
+            <label className="mart-field">
+              <span>From</span>
+              <input
+                type="date"
+                className="mart-input"
+                value={historyFrom}
+                max={historyTo}
+                onChange={(e) => setHistoryFrom(e.target.value)}
+              />
+            </label>
+            <label className="mart-field">
+              <span>To</span>
+              <input
+                type="date"
+                className="mart-input"
+                value={historyTo}
+                min={historyFrom}
+                onChange={(e) => setHistoryTo(e.target.value)}
+              />
+            </label>
+            <div className="cust-history__presets" role="group" aria-label="Quick ranges">
+              <button
+                type="button"
+                className="mart-btn mart-btn--ghost mart-btn--sm"
+                onClick={() => {
+                  const now = todayLocal();
+                  setHistoryFrom(shiftDate(now, -29));
+                  setHistoryTo(now);
+                }}
+              >
+                30 days
+              </button>
+              <button
+                type="button"
+                className="mart-btn mart-btn--ghost mart-btn--sm"
+                onClick={() => {
+                  const now = todayLocal();
+                  setHistoryFrom(shiftDate(now, -89));
+                  setHistoryTo(now);
+                }}
+              >
+                90 days
+              </button>
+              <button
+                type="button"
+                className="mart-btn mart-btn--ghost mart-btn--sm"
+                onClick={() => {
+                  const now = todayLocal();
+                  setHistoryFrom(shiftDate(now, -364));
+                  setHistoryTo(now);
+                }}
+              >
+                1 year
+              </button>
+            </div>
+          </div>
+
+          {historyError ? <p className="mart-error">{historyError}</p> : null}
+
+          <div className={`cust-history__layout ${selectedInvoiceId ? 'cust-history__layout--split' : ''}`}>
+            <div className="mart-table-wrap cust-history__table-wrap">
+              <table className="mart-table cust-history__table">
+                <thead>
+                  <tr>
+                    <th>Invoice</th>
+                    <th>When</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {historyLoading && historyRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5}>
+                        <MartLoader variant="inline" label="Loading invoices…" />
+                      </td>
+                    </tr>
+                  ) : null}
+                  {!historyLoading || historyRows.length > 0
+                    ? historyRows.map((sale) => (
+                        <tr
+                          key={sale.id}
+                          className={selectedInvoiceId === sale.id ? 'cust-history-row--active' : undefined}
+                          onClick={() => void openInvoiceDetail(sale.id)}
+                        >
+                          <td>{sale.invoiceNumber ?? sale.id.slice(0, 8)}</td>
+                          <td>{formatDateTimeDisplay(sale.createdAt)}</td>
+                          <td>{sale.saleType?.replace('_', ' ') ?? '—'}</td>
+                          <td>{sale.status ?? '—'}</td>
+                          <td>
+                            {money(sale.netPayable ?? sale.finalPayable)}
+                            {sale.linkedReturnTotal && sale.linkedReturnTotal > 0 ? (
+                              <div className="mart-muted" style={{ fontSize: '0.85em' }}>
+                                gross {money(sale.finalPayable)} − ret {money(sale.linkedReturnTotal)}
+                              </div>
+                            ) : null}
+                          </td>
+                        </tr>
+                      ))
+                    : null}
+                  {!historyLoading && historyRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="mart-muted">
+                        No invoices for this customer in the selected range.
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+
+            {selectedInvoiceId ? (
+              <aside className="sales-detail cust-history__detail">
+                {detailLoading && !invoiceDetail ? (
+                  <MartLoader variant="inline" label="Loading invoice…" />
+                ) : invoiceDetail ? (
+                  <>
+                    <div className="sales-detail__head">
+                      <div>
+                        <h3>{invoiceDetail.invoiceNumber ?? invoiceDetail.id.slice(0, 8)}</h3>
+                        <p className="mart-muted">
+                          Net {money(invoiceDetail.netPayable ?? invoiceDetail.finalPayable)}
+                          {invoiceDetail.linkedReturnTotal && invoiceDetail.linkedReturnTotal > 0
+                            ? ` (gross ${money(invoiceDetail.finalPayable)} − returns ${money(invoiceDetail.linkedReturnTotal)})`
+                            : ` · ${money(invoiceDetail.finalPayable)}`}
+                          {' · '}
+                          {invoiceDetail.paymentChannel}
+                          {' · '}
+                          {formatDateTimeDisplay(invoiceDetail.createdAt)}
+                        </p>
+                        <p className="mart-muted">
+                          {invoiceDetail.customerName ?? historyCustomer.name}
+                          {invoiceDetail.customerMobile ? ` · ${invoiceDetail.customerMobile}` : ''}
+                          {invoiceDetail.saleType ? ` · ${invoiceDetail.saleType.replace('_', ' ')}` : ''}
+                          {invoiceDetail.status ? ` · ${invoiceDetail.status}` : ''}
+                        </p>
+                      </div>
+                      <div className="sales-detail__actions">
+                        {manager && invoiceDetail.status === 'COMPLETED' ? (
+                          <button type="button" className="mart-btn mart-btn--sm" onClick={amendInvoice}>
+                            Amend in Billing
+                          </button>
+                        ) : null}
+                        {canReturnSale(invoiceDetail) ? (
+                          <button type="button" className="mart-btn mart-btn--sm" onClick={returnInvoice}>
+                            Return in Billing
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="mart-btn mart-btn--ghost mart-btn--sm"
+                          onClick={() => {
+                            setSelectedInvoiceId(null);
+                            setInvoiceDetail(null);
+                          }}
+                        >
+                          Close
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mart-table-wrap">
+                      <table className="mart-table">
+                        <thead>
+                          <tr>
+                            <th>Item</th>
+                            <th>Qty</th>
+                            <th>Rate</th>
+                            <th>Net</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(invoiceDetail.items ?? []).map((line) => {
+                            const meta = [line.batchNumber, line.barcode].filter(Boolean).join(' · ');
+                            return (
+                              <tr key={line.lineId}>
+                                <td>
+                                  <div>{line.productName || line.productId.slice(0, 8)}</div>
+                                  {meta ? <div className="mart-muted">{meta}</div> : null}
+                                </td>
+                                <td>{line.quantity}</td>
+                                <td>{money(line.unitPrice)}</td>
+                                <td>{money(line.netAmount)}</td>
+                              </tr>
+                            );
+                          })}
+                          {(invoiceDetail.items ?? []).length === 0 ? (
+                            <tr>
+                              <td colSpan={4} className="mart-muted">
+                                No line items on this invoice.
+                              </td>
+                            </tr>
+                          ) : null}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <p className="mart-muted">Could not load invoice detail.</p>
+                )}
+              </aside>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

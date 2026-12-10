@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatDateTimeDisplay } from '@mart/app';
 import { LocalOrderInvoice, PosSession, SalesReportSummary } from '../../shared/types';
 
 interface ReportsPageProps {
@@ -77,7 +78,7 @@ export function ReportsPage({ session }: ReportsPageProps): JSX.Element {
               invoices.map((invoice) => (
                 <tr key={invoice.id}>
                   <td>{invoice.invoiceNumber}</td>
-                  <td>{invoice.createdAt.replace('T', ' ').slice(0, 19)}</td>
+                  <td>{formatDateTimeDisplay(invoice.createdAt)}</td>
                   <td>{invoice.customerMobile || 'Walk-in'}</td>
                   <td>{invoice.saleType}</td>
                   <td>{invoice.paymentChannel}</td>

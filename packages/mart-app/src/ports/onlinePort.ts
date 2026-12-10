@@ -940,6 +940,8 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       if (options.from) params.set('from', options.from);
       if (options.to) params.set('to', options.to);
       if (options.query) params.set('query', options.query);
+      if (options.customerId) params.set('customerId', options.customerId);
+      if (options.customerMobile) params.set('customerMobile', options.customerMobile);
       if (options.sortBy) params.set('sortBy', options.sortBy);
       if (options.sortDir) params.set('sortDir', options.sortDir);
       const rows = await api<Array<Record<string, unknown>>>(

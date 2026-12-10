@@ -3044,6 +3044,8 @@ export function RegisterRoutes(app: Router) {
                 from: {"in":"query","name":"from","dataType":"string"},
                 to: {"in":"query","name":"to","dataType":"string"},
                 query: {"in":"query","name":"query","dataType":"string"},
+                customerId: {"in":"query","name":"customerId","dataType":"string"},
+                customerMobile: {"in":"query","name":"customerMobile","dataType":"string"},
                 sortBy: {"in":"query","name":"sortBy","dataType":"string"},
                 sortDir: {"in":"query","name":"sortDir","dataType":"string"},
         };

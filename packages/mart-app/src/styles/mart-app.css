@@ -397,6 +397,70 @@ html[data-theme='dark'] .mart-shell,
   display: none;
 }
 
+/* Full-screen Sale / Billing overlay (F1) */
+.mart-billing-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: none;
+  flex-direction: column;
+  background: var(--mart-bg, #f3f6f4);
+  color: var(--mart-fg);
+}
+
+.mart-billing-overlay.is-open {
+  display: flex;
+}
+
+.mart-billing-overlay__bar {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--mart-border);
+  background: var(--mart-surface, #fff);
+}
+
+.mart-billing-overlay__title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--mart-topbar-title, var(--mart-fg));
+}
+
+.mart-billing-overlay__close {
+  font-weight: 650;
+}
+
+.mart-billing-overlay__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mart-billing-overlay__body > .pos-reg,
+.mart-billing-overlay__body > .billing-app {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+}
+
+.mart-nav__hint {
+  font-size: 0.72em;
+  font-weight: 600;
+  opacity: 0.65;
+  margin-left: 0.15rem;
+}
+
+html[data-theme='dark'] .mart-billing-overlay {
+  background: var(--mart-bg, #101614);
+  color: var(--mart-fg, #e6eee8);
+}
+
+html[data-theme='dark'] .mart-billing-overlay__bar {
+  background: var(--mart-surface, #15201b);
+  border-color: var(--mart-border);
+}
+
 .mart-content {
   flex: 1;
   min-height: 0;
@@ -1431,8 +1495,118 @@ html[data-theme='dark'] .mart-shell,
   font-size: 0.8rem;
 }
 
+.cust-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+
 .cust-row--editing {
   background: rgba(47, 107, 79, 0.06);
+}
+
+.cust-history {
+  flex: 0 0 auto;
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid rgba(19, 32, 25, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: min(70vh, 36rem);
+  min-height: 0;
+}
+
+.cust-history__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.cust-history__head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.cust-history__head .mart-muted {
+  margin: 0.2rem 0 0;
+}
+
+.cust-history__range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: flex-end;
+}
+
+.cust-history__range .mart-field {
+  min-width: 9rem;
+}
+
+.cust-history__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.cust-history__layout {
+  display: grid;
+  gap: 0.45rem;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.cust-history__layout--split {
+  grid-template-columns: minmax(0, 1.25fr) minmax(15rem, 0.85fr);
+}
+
+.cust-history__table-wrap {
+  min-height: 0;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.cust-history__table {
+  font-size: 0.84rem;
+}
+
+.cust-history__table th,
+.cust-history__table td {
+  padding: 0.35rem 0.5rem;
+  white-space: nowrap;
+}
+
+.cust-history__table th:nth-child(5),
+.cust-history__table td:nth-child(5) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cust-history__table tbody tr {
+  cursor: pointer;
+}
+
+.cust-history-row--active td {
+  background: rgba(31, 111, 74, 0.1);
+}
+
+.cust-history__detail {
+  max-height: 100%;
+}
+
+@media (max-width: 960px) {
+  .cust-history__layout--split {
+    grid-template-columns: 1fr;
+  }
+
+  .cust-history {
+    max-height: none;
+  }
 }
 
 .cust-address--stacked {
@@ -2188,8 +2362,8 @@ html[data-theme='dark'] .mart-shell,
 
 .pos-reg__customer-fields {
   display: grid;
-  grid-template-columns: minmax(7.5rem, 9.5rem) minmax(0, 1fr);
-  gap: 0.45rem 0.55rem;
+  grid-template-columns: minmax(8rem, 10rem) minmax(0, 1fr) 2.35rem;
+  gap: 0.35rem 0.55rem;
   align-items: end;
 }
 
@@ -2207,10 +2381,6 @@ html[data-theme='dark'] .mart-shell,
   }
 
   .pos-reg__shortcuts {
-    display: none;
-  }
-
-  .pos-reg__field--mode {
     display: none;
   }
 
@@ -2306,18 +2476,31 @@ html[data-theme='dark'] .mart-shell,
 
 @media (max-width: 599px) {
   .pos-reg__customer-fields {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) 2.7rem;
     gap: 0.4rem;
   }
 
-  .pos-reg__customer-row input {
-    min-height: 2.7rem;
-    font-size: 0.95rem;
-    border-radius: 8px;
+  .pos-reg__customer-mobile {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .pos-reg__customer-clear {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .pos-reg__customer-name {
     grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .pos-reg__customer-fields label > input,
+  .pos-reg__customer-clear-btn,
+  .pos-reg__customer-clear-slot {
+    min-height: 2.7rem;
+    font-size: 0.95rem;
+    border-radius: 8px;
   }
 
   .mart-shell--mobile-first .pos-reg {
@@ -2330,29 +2513,107 @@ html[data-theme='dark'] .mart-shell,
 }
 
 .pos-reg__customer-fields label {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 0.2rem;
+  min-width: 0;
   font-size: 0.72rem;
   font-weight: 650;
   color: #4a5c52;
 }
 
-.pos-reg__customer-row {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
+.pos-reg__customer-label {
+  display: block;
+  line-height: 1.2;
+  min-height: 1.05em;
+  white-space: nowrap;
 }
 
-.pos-reg__customer-row input {
-  flex: 1;
+.pos-reg__customer-fields label > input {
+  width: 100%;
   min-width: 0;
+  min-height: 2.35rem;
+  box-sizing: border-box;
+}
+
+.pos-reg__customer-clear {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  align-items: stretch;
+  justify-content: flex-end;
+}
+
+.pos-reg__customer-clear-btn,
+.pos-reg__customer-clear-slot {
+  width: 2.35rem;
+  min-width: 2.35rem;
+  min-height: 2.35rem;
+  box-sizing: border-box;
+}
+
+.pos-reg__customer-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.pos-reg__customer-clear-slot {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .pos-reg__customer-selected {
-  margin: 0.3rem 0 0;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.35rem 0.55rem;
   font-size: 0.75rem;
   color: #1f4a36;
   font-weight: 600;
+  line-height: 1.35;
+  background: #e8f5ef;
+  border: 1px solid #b7dcc8;
+  border-radius: 6px;
+}
+
+.pos-reg__item-name {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.pos-reg__cost-tip-fixed {
+  position: fixed;
+  z-index: 220;
+  transform: translate(-50%, calc(-100% - 10px));
+  white-space: nowrap;
+  padding: 0.4rem 0.65rem;
+  border-radius: 6px;
+  background: #132019;
+  color: #e8f5ef;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.35);
+  pointer-events: none;
+  animation: pos-reg-cost-tip-in 0.12s ease-out;
+}
+
+@keyframes pos-reg-cost-tip-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 4px));
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, calc(-100% - 10px));
+  }
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__cost-tip-fixed {
+  background: #0c1410;
+  color: #d7ebe0;
+  border: 1px solid rgba(78, 167, 122, 0.35);
 }
 
 .pos-reg__modal-sub {
@@ -2407,7 +2668,9 @@ html[data-theme='dark'] .mart-shell,
   border-bottom: 1px solid #e2e8f0;
 }
 
-.pos-reg__suggest button:hover {
+.pos-reg__suggest button:hover,
+.pos-reg__suggest button.is-active,
+.pos-reg__suggest [aria-selected='true'] > button {
   background: #eff6ff;
 }
 
@@ -2669,22 +2932,36 @@ html[data-theme='dark'] .mart-shell,
 
 .pos-reg__stepper {
   display: grid;
-  grid-template-columns: 2.4rem 1fr 2.4rem;
+  grid-template-columns: 1fr 2.4rem 2.4rem;
   align-items: stretch;
   border: 1px solid var(--pos-border);
   border-radius: 8px;
   overflow: hidden;
   background: #fff;
+  max-width: 11rem;
+}
+
+.pos-reg__stepper--compact {
+  max-width: 8.5rem;
+  border-radius: 4px;
 }
 
 .pos-reg__stepper button {
   border: 0;
+  border-left: 1px solid var(--pos-border);
   background: #f1f5f9;
   color: #0f172a;
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   font-weight: 700;
   cursor: pointer;
   min-height: 2.6rem;
+  line-height: 1;
+  padding: 0;
+}
+
+.pos-reg__stepper--compact button {
+  min-height: 1.9rem;
+  font-size: 0.95rem;
 }
 
 .pos-reg__stepper input {
@@ -2695,6 +2972,15 @@ html[data-theme='dark'] .mart-shell,
   font-weight: 700;
   font-size: 1rem;
   padding: 0.35rem !important;
+  width: 100%;
+  min-width: 0;
+}
+
+.pos-reg__stepper--compact input {
+  min-height: 1.9rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.2rem !important;
 }
 
 .pos-reg__mobile-dock {
@@ -2982,7 +3268,9 @@ html[data-theme='dark'] .mart-shell,
   cursor: pointer;
 }
 
-.pos-reg__modal-card li button:hover {
+.pos-reg__modal-card li button:hover,
+.pos-reg__modal-card li button.is-active,
+.pos-reg__modal-card [aria-selected='true'] > button {
   border-color: var(--pos-primary);
   background: #eff6ff;
 }
@@ -3445,12 +3733,14 @@ html[data-theme='dark'] .mart-shell,
   }
 
   .pos-reg__field--customer {
-    min-width: 320px;
-    flex: 1.4;
+    min-width: 0;
+    flex: 1;
+    width: 100%;
   }
 
   .pos-reg__customer-fields {
-    grid-template-columns: 9rem minmax(0, 1fr);
+    grid-template-columns: 10rem minmax(0, 1fr) 2.35rem;
+    width: 100%;
   }
 
   .pos-reg__main {
@@ -3480,10 +3770,6 @@ html[data-theme='dark'] .mart-shell,
 
   .pos-reg__sale-label--full {
     display: inline;
-  }
-
-  .pos-reg__field--mode {
-    display: flex;
   }
 
   .pos-reg__scan-sticky {
@@ -6187,8 +6473,12 @@ html[data-theme='dark'] .mart-shell .help-detail__cat,
 html[data-theme='dark'] .mart-shell .dead-hero__sub,
 html[data-theme='dark'] .mart-shell .dead-kicker,
 html[data-theme='dark'] .mart-shell .dead-action__hint,
-html[data-theme='dark'] .mart-shell .cust-mono {
-  color: var(--mart-muted) !important;
+html[data-theme='dark'] .mart-shell .cust-mono,
+html[data-theme='dark'] .mart-shell .dash-list .mart-muted,
+html[data-theme='dark'] .mart-shell .dash-qty,
+html[data-theme='dark'] .mart-shell .dash-empty,
+html[data-theme='dark'] .mart-shell .dash-empty-block {
+  color: #b7c9be !important;
 }
 
 /* Broad light-panel → dark surface remap */
@@ -6330,12 +6620,48 @@ html[data-theme='dark'] .mart-shell :is(
   .pos-reg__mobile-dock__pay,
   .dead-pill--dead_with_stock,
   .dead-pill--discard_candidate,
-  .dead-pill--discarded,
-  .mart-badge,
-  .mart-badge--warn
+  .dead-pill--discarded
 ) {
-  /* keep intentional accent / status fills; only ensure readable text where needed */
+  /* keep intentional accent / status fills */
   border-color: transparent;
+}
+
+html[data-theme='dark'] .mart-shell .mart-badge {
+  background: rgba(78, 167, 122, 0.22) !important;
+  color: #b7f0d2 !important;
+  border: 1px solid rgba(78, 167, 122, 0.35) !important;
+}
+
+html[data-theme='dark'] .mart-shell .mart-badge--warn {
+  background: rgba(196, 138, 42, 0.24) !important;
+  color: #f6e2b3 !important;
+  border-color: rgba(246, 226, 179, 0.3) !important;
+}
+
+html[data-theme='dark'] .mart-shell .mart-sync,
+html[data-theme='dark'] .mart-shell .mart-sync--online {
+  background: rgba(47, 107, 79, 0.32) !important;
+  color: #b7f0d2 !important;
+  border: 1px solid rgba(78, 167, 122, 0.28);
+}
+
+html[data-theme='dark'] .mart-shell .sales-pill,
+html[data-theme='dark'] .mart-shell .purchases-pill,
+html[data-theme='dark'] .mart-shell .mod-pill,
+html[data-theme='dark'] .mart-shell .stock-pill--progress,
+html[data-theme='dark'] .mart-shell .dead-pill {
+  background: rgba(78, 167, 122, 0.18) !important;
+  color: #cfe8d9 !important;
+  border-color: rgba(78, 167, 122, 0.28) !important;
+}
+
+html[data-theme='dark'] .mart-shell .cust-avatar {
+  background: rgba(78, 167, 122, 0.22) !important;
+  color: #a7f3d0 !important;
+}
+
+html[data-theme='dark'] .mart-shell .cust-page :is(.mart-muted, .cust-mono, small, .cust-due span) {
+  color: #9bb0a4 !important;
 }
 
 html[data-theme='dark'] .mart-shell .dash-kpi--primary {
@@ -6411,8 +6737,36 @@ html[data-theme='dark'] .mart-shell :is(
 ) {
   background: var(--mart-input-bg) !important;
   border-color: var(--mart-input-border) !important;
-  color: var(--mart-fg) !important;
+  color: #e6eee8 !important;
   color-scheme: dark;
+}
+
+html[data-theme='dark'] .mart-shell :is(
+  input[type='date'],
+  input[type='time'],
+  input[type='datetime-local']
+) {
+  color-scheme: dark;
+  color: #e6eee8 !important;
+}
+
+html[data-theme='dark'] .mart-shell {
+  scrollbar-color: #3a4a42 #121a16;
+}
+
+html[data-theme='dark'] .mart-shell *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html[data-theme='dark'] .mart-shell *::-webkit-scrollbar-track {
+  background: #121a16;
+}
+
+html[data-theme='dark'] .mart-shell *::-webkit-scrollbar-thumb {
+  background: #3a4a42;
+  border-radius: 999px;
+  border: 2px solid #121a16;
 }
 
 html[data-theme='dark'] .mart-shell :is(input, select, textarea, .mart-input, .mart-select)::placeholder {
@@ -6426,6 +6780,12 @@ html[data-theme='dark'] .mart-shell .cust-edit-btn {
   background: transparent !important;
   color: var(--mart-fg) !important;
   border: 1px solid var(--mart-border) !important;
+}
+
+html[data-theme='dark'] .mart-shell .cust-history,
+html[data-theme='dark'] .mart-shell .cust-history__detail {
+  background: rgba(18, 26, 22, 0.95) !important;
+  border-color: var(--mart-border) !important;
 }
 
 html[data-theme='dark'] .mart-shell .mart-topbar {
@@ -6464,7 +6824,8 @@ html[data-theme='dark'] .mart-shell .pos-reg__suggest {
 }
 
 html[data-theme='dark'] .mart-shell .pos-reg__suggest button:hover,
-html[data-theme='dark'] .mart-shell .pos-reg__suggest [aria-selected='true'] {
+html[data-theme='dark'] .mart-shell .pos-reg__suggest button.is-active,
+html[data-theme='dark'] .mart-shell .pos-reg__suggest [aria-selected='true'] > button {
   background: rgba(78, 167, 122, 0.18) !important;
 }
 
@@ -6638,6 +6999,12 @@ html[data-theme='dark'] .mart-shell .pos-reg__scan input::placeholder {
 
 html[data-theme='dark'] .mart-shell .pos-reg {
   color: #e6eee8 !important;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__customer-selected {
+  background: rgba(47, 107, 79, 0.22) !important;
+  border-color: rgba(47, 107, 79, 0.45) !important;
+  color: #cfe3d8 !important;
 }
 
 html[data-theme='dark'] .mart-shell .pos-reg :is(

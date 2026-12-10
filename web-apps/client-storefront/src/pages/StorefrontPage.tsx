@@ -2,6 +2,15 @@ import { FormEvent, useRef, useState } from 'react';
 import { useCart } from '../hooks/useCart';
 import { checkoutCart } from '../services/storefront';
 
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'] as const;
+
+function formatDateDisplay(value: string): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${day} ${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(-2)}`;
+}
+
 export function StorefrontPage(): JSX.Element {
   const {
     items,
@@ -88,7 +97,7 @@ export function StorefrontPage(): JSX.Element {
                 >
                   {index === 0 && <span className="fifo-badge">FIFO Recommended</span>}
                   <span className="lot-mrp">₹{lot.mrp.toFixed(2)}</span>
-                  <span className="lot-expiry">Exp: {new Date(lot.expiryDate).toLocaleDateString()}</span>
+                  <span className="lot-expiry">Exp: {formatDateDisplay(lot.expiryDate)}</span>
                   <span className="lot-qty">Qty: {lot.quantityOnHand}</span>
                 </button>
               ))}

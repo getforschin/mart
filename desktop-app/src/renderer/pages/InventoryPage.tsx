@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatDateDisplay } from '@mart/app';
 import { InventoryRow, PosSession } from '../../shared/types';
 
 interface InventoryPageProps {
@@ -9,9 +10,7 @@ type SortBy = 'name' | 'mrp' | 'qty';
 
 function formatLastInvoice(value: string | null | undefined): string {
   if (!value) return 'Never billed';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return 'Never billed';
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDateDisplay(value, 'Never billed');
 }
 
 export function InventoryPage({ session }: InventoryPageProps): JSX.Element {

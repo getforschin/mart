@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
+import { formatDateDisplay } from '../dateFormat';
 import type { MartDeadStockReport, MartDeadStockRow } from '../types';
 
 type TabKey = 'stillOnShelf' | 'emptyUnused' | 'hidden';
@@ -21,9 +22,7 @@ const REASON_PRESETS = [
 
 function formatLastSale(value: string | null): string {
   if (!value) return 'Never billed';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return 'Never billed';
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDateDisplay(value, 'Never billed');
 }
 
 function formatIdle(days: number): string {

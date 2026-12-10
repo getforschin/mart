@@ -152,7 +152,7 @@ export interface CartLineItem {
   packetQty: number;
   pieceQty: number;
   quantity: number;
-  /** Cap for RETURN lines picked from an original bill. */
+  /** Cap: stock on hand for sales, or returnable qty for returns. */
   maxQuantity?: number;
   purchaseRate: number;
   mrp: number;
@@ -204,6 +204,8 @@ export interface ListInvoicesOptions {
   from?: string;
   to?: string;
   query?: string;
+  customerId?: string;
+  customerMobile?: string;
   sortBy?: 'createdAt' | 'finalPayable' | 'invoiceNumber';
   sortDir?: 'asc' | 'desc';
   status?: InvoiceStatus | 'ALL';

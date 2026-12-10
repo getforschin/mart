@@ -2749,6 +2749,20 @@ export class PosDatabaseService {
       );
       params.q = q;
     }
+    const customerId = options.customerId?.trim();
+    const customerMobile = options.customerMobile?.trim();
+    if (customerId || customerMobile) {
+      const parts: string[] = [];
+      if (customerId) {
+        parts.push(`json_extract(customer_payload, '$.id') = @customerId`);
+        params.customerId = customerId;
+      }
+      if (customerMobile) {
+        parts.push(`customer_mobile = @customerMobile`);
+        params.customerMobile = customerMobile;
+      }
+      where.push(`(${parts.join(' OR ')})`);
+    }
 
     const sql = `SELECT * FROM order_invoices_local
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}

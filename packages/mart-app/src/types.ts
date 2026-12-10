@@ -587,6 +587,8 @@ export interface MartLocationStockRow {
   lotBarcode: string;
   batchNumber: string;
   mrp: number;
+  /** Lot / catalog sell price (falls back to MRP when unset). */
+  saleRate: number;
   costPrice: number;
   warehouseQty: number;
   storeQty: number;

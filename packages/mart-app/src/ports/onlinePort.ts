@@ -693,6 +693,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
           lotBarcode: string;
           batchNumber: string;
           mrp: number;
+          saleRate: number;
           costPrice: number;
           warehouseQty: number;
           storeQty: number;
@@ -706,6 +707,8 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       for (const row of stock) {
         let agg = byLot.get(row.lotId);
         if (!agg) {
+          const mrp = Number(row.mrp) || 0;
+          const sale = Number(row.saleRate) > 0 ? Number(row.saleRate) : mrp;
           agg = {
             lotId: row.lotId,
             productId: row.productId,
@@ -713,7 +716,8 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
             sku: row.sku,
             lotBarcode: row.lotBarcode,
             batchNumber: row.batchNumber,
-            mrp: row.mrp,
+            mrp,
+            saleRate: sale,
             costPrice: row.costPrice,
             warehouseQty: 0,
             storeQty: 0,

@@ -24,6 +24,7 @@ type StockSortKey =
   | 'qty'
   | 'lastSold'
   | 'mrp'
+  | 'sale'
   | 'expiry';
 
 interface StockColumnFilters {
@@ -36,6 +37,7 @@ interface StockColumnFilters {
   qty: string;
   lastSold: string;
   mrp: string;
+  sale: string;
   expiry: string;
 }
 
@@ -49,8 +51,15 @@ const EMPTY_STOCK_FILTERS: StockColumnFilters = {
   qty: '',
   lastSold: '',
   mrp: '',
+  sale: '',
   expiry: '',
 };
+
+function sellPrice(mrp: number, saleRate?: number | null): number {
+  const sale = Number(saleRate);
+  if (Number.isFinite(sale) && sale > 0) return sale;
+  return Number(mrp) || 0;
+}
 
 function placeLabel(warehouseQty: number, storeQty: number): string {
   const wh = warehouseQty > 0;
@@ -336,6 +345,7 @@ export function StockPage(): JSX.Element {
 
   const locationBrowseRows = useMemo(() => {
     const filtered = locationRows.filter((row) => {
+      const sale = sellPrice(row.mrp, row.saleRate);
       const fields = {
         product: `${row.productName} ${row.sku}`,
         lot: `${row.lotBarcode} ${row.batchNumber}`,
@@ -346,6 +356,7 @@ export function StockPage(): JSX.Element {
         qty: String(row.totalQty),
         lastSold: formatLastInvoice(row.lastSoldAt),
         mrp: String(row.mrp),
+        sale: String(sale),
         expiry: row.expiryDate ? String(row.expiryDate).slice(0, 10) : '',
       };
       if (liveQuery) {
@@ -364,6 +375,9 @@ export function StockPage(): JSX.Element {
       if (sortKey === 'store') return compareSortable(a.storeQty, b.storeQty, sortDir);
       if (sortKey === 'total' || sortKey === 'qty') return compareSortable(a.totalQty, b.totalQty, sortDir);
       if (sortKey === 'mrp') return compareSortable(a.mrp, b.mrp, sortDir);
+      if (sortKey === 'sale') {
+        return compareSortable(sellPrice(a.mrp, a.saleRate), sellPrice(b.mrp, b.saleRate), sortDir);
+      }
       if (sortKey === 'lastSold') {
         const at = a.lastSoldAt ? new Date(a.lastSoldAt).getTime() : 0;
         const bt = b.lastSoldAt ? new Date(b.lastSoldAt).getTime() : 0;
@@ -388,6 +402,7 @@ export function StockPage(): JSX.Element {
 
   const browseRows = useMemo(() => {
     const filtered = rows.filter((row) => {
+      const sale = sellPrice(row.mrp, row.saleRate);
       const fields = {
         product: `${row.productName} ${row.sku}`,
         lot: `${row.lotBarcode} ${row.batchNumber}`,
@@ -398,6 +413,7 @@ export function StockPage(): JSX.Element {
         qty: String(row.quantityOnHand),
         lastSold: formatLastInvoice(row.lastSoldAt),
         mrp: String(row.mrp),
+        sale: String(sale),
         expiry: String(row.expiryDate).slice(0, 10),
       };
       if (liveQuery) {
@@ -416,6 +432,9 @@ export function StockPage(): JSX.Element {
         return compareSortable(a.quantityOnHand, b.quantityOnHand, sortDir);
       }
       if (sortKey === 'mrp') return compareSortable(a.mrp, b.mrp, sortDir);
+      if (sortKey === 'sale') {
+        return compareSortable(sellPrice(a.mrp, a.saleRate), sellPrice(b.mrp, b.saleRate), sortDir);
+      }
       if (sortKey === 'lastSold') {
         const at = a.lastSoldAt ? new Date(a.lastSoldAt).getTime() : 0;
         const bt = b.lastSoldAt ? new Date(b.lastSoldAt).getTime() : 0;
@@ -444,6 +463,7 @@ export function StockPage(): JSX.Element {
         key === 'warehouse' ||
         key === 'store' ||
         key === 'mrp' ||
+        key === 'sale' ||
         key === 'lastSold'
         ? 'desc'
         : 'asc',
@@ -787,7 +807,7 @@ export function StockPage(): JSX.Element {
       {info ? <p className="stock-info">{info}</p> : null}
 
       {mode === 'locations' || (mode === 'browse' && canLocations) ? (
-        <div>
+        <div className="stock-panel">
           <p className="stock-hint stock-hint--block">
             Each lot can sit in <strong>Warehouse</strong> (back stock) and <strong>Mart</strong> (shelf /
             POS). Qty below is split so you always see how much is where — and the true total.
@@ -854,6 +874,7 @@ export function StockPage(): JSX.Element {
                   {selected.lotBarcode || selected.batchNumber
                     ? ` · ${selected.lotBarcode || selected.batchNumber}`
                     : ''}
+                  {` · MRP ₹${selected.mrp.toFixed(2)} · Sell ₹${sellPrice(selected.mrp, selected.saleRate).toFixed(2)}`}
                 </span>
               </div>
               <label className="stock-adjust__qty">
@@ -895,6 +916,7 @@ export function StockPage(): JSX.Element {
                     <SortableTh label="Mart" sortKey="store" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                     <SortableTh label="Total" sortKey="total" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                     <SortableTh label="MRP" sortKey="mrp" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="Sell" sortKey="sale" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                     <th>Actions</th>
                   </tr>
                   <tr className="mart-col-filters">
@@ -961,13 +983,22 @@ export function StockPage(): JSX.Element {
                         aria-label="Filter MRP"
                       />
                     </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
+                        placeholder="Filter sell"
+                        value={columnFilters.sale}
+                        onChange={(e) => setColumnFilter('sale', e.target.value)}
+                        aria-label="Filter sell price"
+                      />
+                    </th>
                     <th aria-hidden />
                   </tr>
                 </thead>
                 <tbody>
                   {locationBrowseRows.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="mart-muted">
+                      <td colSpan={9} className="mart-muted">
                         {liveQuery || hasColumnFilters
                           ? 'No stock matches this search'
                           : 'No stock across warehouse/mart. Receive purchases into Warehouse first.'}
@@ -978,6 +1009,7 @@ export function StockPage(): JSX.Element {
                       const place = placeLabel(row.warehouseQty, row.storeQty);
                       const whShare =
                         row.totalQty > 0 ? Math.round((row.warehouseQty / row.totalQty) * 100) : 0;
+                      const sale = sellPrice(row.mrp, row.saleRate);
                       return (
                         <tr key={row.lotId}>
                           <td data-label="Product">
@@ -1030,6 +1062,7 @@ export function StockPage(): JSX.Element {
                             </div>
                           </td>
                           <td data-label="MRP">₹{Number(row.mrp || 0).toFixed(2)}</td>
+                          <td data-label="Sell">₹{sale.toFixed(2)}</td>
                           <td data-label="Actions">
                             <div className="stock-row-actions">
                               <button
@@ -1069,7 +1102,7 @@ export function StockPage(): JSX.Element {
           )}
         </div>
       ) : mode === 'transfer' ? (
-        <div style={{ display: 'grid', gap: 12, maxWidth: 720 }}>
+        <div className="stock-panel stock-panel--scroll" style={{ display: 'grid', gap: 12, maxWidth: 720 }}>
           <p className="stock-hint stock-hint--block">
             Move packed lots from warehouse to retail store. Same barcode/lot — stock location changes.
           </p>
@@ -1184,7 +1217,7 @@ export function StockPage(): JSX.Element {
           )}
         </div>
       ) : mode === 'browse' ? (
-        <>
+        <div className="stock-panel">
           {selected ? (
             <div className="stock-adjust" role="region" aria-label="Fix one item">
               <div className="stock-adjust__copy">
@@ -1192,6 +1225,10 @@ export function StockPage(): JSX.Element {
                 <span className="mart-muted">
                   Lot {selected.lotBarcode || selected.batchNumber || '—'} · System qty{' '}
                   {selected.quantityOnHand}
+                  {' · MRP ₹'}
+                  {selected.mrp.toFixed(2)}
+                  {' · Sell ₹'}
+                  {sellPrice(selected.mrp, selected.saleRate).toFixed(2)}
                   {' · Where seen '}
                   {selected.aisleShelfLocation?.trim() ? selected.aisleShelfLocation : '—'}
                   {' · Last invoice '}
@@ -1245,6 +1282,7 @@ export function StockPage(): JSX.Element {
                     <SortableTh label="System qty" sortKey="qty" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                     <SortableTh label="Last invoice" sortKey="lastSold" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                     <SortableTh label="MRP" sortKey="mrp" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                    <SortableTh label="Sell" sortKey="sale" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                     <SortableTh label="Expiry" sortKey="expiry" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                     <th></th>
                   </tr>
@@ -1306,6 +1344,15 @@ export function StockPage(): JSX.Element {
                     <th>
                       <input
                         className="mart-input mart-col-filter"
+                        placeholder="Filter sell"
+                        value={columnFilters.sale}
+                        onChange={(e) => setColumnFilter('sale', e.target.value)}
+                        aria-label="Filter by sell price"
+                      />
+                    </th>
+                    <th>
+                      <input
+                        className="mart-input mart-col-filter"
                         placeholder="Filter expiry"
                         value={columnFilters.expiry}
                         onChange={(e) => setColumnFilter('expiry', e.target.value)}
@@ -1318,7 +1365,7 @@ export function StockPage(): JSX.Element {
                 <tbody>
                   {browseRows.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="mart-muted">
+                      <td colSpan={9} className="mart-muted">
                         {query.trim() || hasColumnFilters ? 'No stock rows match this search' : 'No stock rows found.'}
                       </td>
                     </tr>
@@ -1338,6 +1385,7 @@ export function StockPage(): JSX.Element {
                           {formatLastInvoice(row.lastSoldAt)}
                         </td>
                         <td>₹{row.mrp.toFixed(2)}</td>
+                        <td>₹{sellPrice(row.mrp, row.saleRate).toFixed(2)}</td>
                         <td>{formatDateDisplay(row.expiryDate)}</td>
                         <td>
                           <button
@@ -1359,9 +1407,9 @@ export function StockPage(): JSX.Element {
               </table>
             </div>
           )}
-        </>
+        </div>
       ) : (
-        <>
+        <div className="stock-panel">
           <div className="stock-count-bar">
             <div className="stock-count-bar__actions">
               <button
@@ -1547,7 +1595,7 @@ export function StockPage(): JSX.Element {
           ) : loading ? (
             <MartLoader label="Loading counts…" />
           ) : null}
-        </>
+        </div>
       )}
     </div>
   );

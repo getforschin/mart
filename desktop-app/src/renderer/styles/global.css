@@ -1827,28 +1827,159 @@ html[data-theme='dark'] body {
   cursor: pointer;
 }
 
-/* Dark mode — POS host surfaces (billing / printers still use many local whites) */
-html[data-theme='dark'] .pos-billing,
-html[data-theme='dark'] .pos-panel,
-html[data-theme='dark'] .printer-settings,
-html[data-theme='dark'] .printer-card {
-  background: var(--surface);
-  color: var(--text);
-  border-color: var(--border);
+/* Dark mode — POS host surfaces (billing / printers / modals) */
+html[data-theme='dark'] :is(
+  .pos-billing,
+  .pos-panel,
+  .billing-toolbar,
+  .billing-nav,
+  .billing-right,
+  .item-grid,
+  .item-grid-wrap,
+  .lot-card,
+  .modal,
+  .product-suggest,
+  .sale-type-btn,
+  .printer-settings,
+  .printer-card,
+  .printers-card,
+  .printers-card--readonly,
+  .printers-field,
+  .printers-tab,
+  .printers-template,
+  .printers-preview__frame,
+  .printers-central-banner,
+  .print-preview-paper,
+  .cust-sheet,
+  .cust-sheet__footer,
+  .cust-sheet__mobile,
+  .cust-sheet__prefix,
+  .cust-sheet__btn--ghost,
+  .cust-sheet__error,
+  .error-banner,
+  .billing-amend-banner,
+  .billing-amend-banner__reason,
+  .sync-bar,
+  .sync-bar__logs-btn,
+  .update-banner
+) {
+  background: var(--surface) !important;
+  background-image: none !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+  box-shadow: none;
 }
 
-html[data-theme='dark'] .pos-billing input,
-html[data-theme='dark'] .pos-billing select,
-html[data-theme='dark'] .pos-billing textarea,
-html[data-theme='dark'] .printer-settings input,
-html[data-theme='dark'] .printer-settings select,
-html[data-theme='dark'] .printer-settings textarea {
-  background: #15201b;
-  color: var(--text);
-  border-color: var(--border);
+html[data-theme='dark'] :is(
+  .pos-billing,
+  .printer-settings,
+  .modal,
+  .cust-sheet,
+  .billing-right,
+  .item-grid-wrap
+) :is(input, select, textarea) {
+  background: #15201b !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+  color-scheme: dark;
 }
 
-html[data-theme='dark'] .update-banner__dismiss {
-  color: var(--text);
-  border-color: var(--border);
+html[data-theme='dark'] :is(
+  .pos-billing,
+  .printer-settings,
+  .modal,
+  .cust-sheet,
+  .billing-right,
+  .item-grid-wrap
+) :is(h1, h2, h3, h4, strong, label, th, td, p, span, li) {
+  color: inherit;
+}
+
+html[data-theme='dark'] :is(.pos-billing, .printer-settings, .modal, .billing-right) table th {
+  background: #222e28 !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+html[data-theme='dark'] :is(.pos-billing, .printer-settings, .modal, .billing-right) table td {
+  border-color: var(--border) !important;
+  color: var(--text) !important;
+}
+
+html[data-theme='dark'] .product-suggest {
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45) !important;
+}
+
+html[data-theme='dark'] .product-suggest button:hover,
+html[data-theme='dark'] .lot-card:hover,
+html[data-theme='dark'] .printers-tab.active {
+  background: rgba(78, 167, 122, 0.18) !important;
+  color: var(--text) !important;
+}
+
+html[data-theme='dark'] .pay-btn {
+  /* keep payment CTA vivid; only ensure border fits dark chrome */
+  border-color: transparent !important;
+}
+
+html[data-theme='dark'] .print-preview-paper {
+  background: #111815 !important;
+}
+
+html[data-theme='dark'] .error-banner,
+html[data-theme='dark'] .update-banner--error,
+html[data-theme='dark'] .cust-sheet__error {
+  background: rgba(180, 83, 58, 0.22) !important;
+  color: #f6c7b8 !important;
+  border-color: rgba(224, 138, 114, 0.35) !important;
+}
+
+html[data-theme='dark'] .billing-amend-banner,
+html[data-theme='dark'] .update-banner--mandatory,
+html[data-theme='dark'] .printers-central-banner {
+  background: rgba(196, 138, 42, 0.18) !important;
+  color: #f6e2b3 !important;
+  border-color: rgba(246, 226, 179, 0.28) !important;
+}
+
+html[data-theme='dark'] .sync-bar--offline {
+  background: rgba(148, 163, 184, 0.16) !important;
+  color: #cbd5e1 !important;
+}
+
+html[data-theme='dark'] .update-banner__dismiss,
+html[data-theme='dark'] .cust-sheet__btn--ghost {
+  background: transparent !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+}
+
+html[data-theme='dark'] .login-card,
+html[data-theme='dark'] .login-form,
+html[data-theme='dark'] .login-hint {
+  /* login scene stays intentionally dark-decorative */
+  color: inherit;
+}
+
+html[data-theme='dark'] .sale-type-btn,
+html[data-theme='dark'] .pay-btn:not(.active):not(.pay-btn--primary):not(.pay-btn--success) {
+  background: #222e28 !important;
+  color: #e6eee8 !important;
+  border-color: rgba(232, 240, 234, 0.16) !important;
+}
+
+html[data-theme='dark'] .sale-type-btn.active,
+html[data-theme='dark'] .pay-btn.active {
+  color: #fff !important;
+}
+
+html[data-theme='dark'] .billing-toolbar,
+html[data-theme='dark'] .billing-nav,
+html[data-theme='dark'] .billing-right :is(label, summary, .muted, small) {
+  color: #e6eee8 !important;
+}
+
+html[data-theme='dark'] .pos-billing input::placeholder {
+  color: rgba(155, 176, 164, 0.8) !important;
+  opacity: 1;
 }

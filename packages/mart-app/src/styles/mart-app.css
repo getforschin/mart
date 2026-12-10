@@ -4050,6 +4050,13 @@ html[data-theme='dark'] .mart-shell,
   padding: 2rem 1rem;
 }
 
+/* Full-viewport boot loader (shown outside .mart-shell while catalog warms) */
+body > #root > .mart-loader--page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: transparent;
+}
+
 .mart-loader--inline {
   flex-direction: row;
   gap: 0.5rem;
@@ -6131,87 +6138,546 @@ html[data-theme='dark'] .mart-shell,
   }
 }
 
-/* —— Dark mode surface overrides (tenant appearance) —— */
+/* —— Dark mode (full surface + contrast pass) —— */
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
 html[data-theme='dark'] body,
 html[data-theme='dark'] #root {
-  background: #101614;
+  background: #0d1210 !important;
   color: #e6eee8;
 }
 
-html[data-theme='dark'] .mart-shell .mart-table-wrap,
-html[data-theme='dark'] .mart-shell .mart-card,
-html[data-theme='dark'] .mart-shell .dash-panel,
-html[data-theme='dark'] .mart-shell .dash-kpi,
-html[data-theme='dark'] .mart-shell .help-card,
-html[data-theme='dark'] .mart-shell .receipt-print-card,
-html[data-theme='dark'] .mart-shell .support-panel {
-  background: var(--mart-surface);
-  border-color: var(--mart-border);
+html[data-theme='dark'] .mart-loader,
+html[data-theme='dark'] .mart-loader--page,
+html[data-theme='dark'] .mart-loader__label {
+  color: #9bb0a4 !important;
+  background: transparent !important;
+}
+
+html[data-theme='dark'] body > #root > .mart-loader--page {
+  background: #0d1210 !important;
+}
+
+html[data-theme='dark'] .mart-shell {
+  background: var(--mart-bg) !important;
+  color: var(--mart-fg) !important;
+}
+
+html[data-theme='dark'] .mart-shell .mart-main,
+html[data-theme='dark'] .mart-shell .mart-content,
+html[data-theme='dark'] .mart-shell .mart-page {
   color: var(--mart-fg);
+}
+
+html[data-theme='dark'] .mart-shell :is(h1, h2, h3, h4, h5, strong, label, th, td, p, li, dt, dd) {
+  color: inherit;
 }
 
 html[data-theme='dark'] .mart-shell .mart-muted,
-html[data-theme='dark'] .mart-shell .mart-card span,
-html[data-theme='dark'] .mart-shell .dash-kpi span {
-  color: var(--mart-muted);
+html[data-theme='dark'] .mart-shell .mart-field__label,
+html[data-theme='dark'] .mart-shell .dash-kpi__label,
+html[data-theme='dark'] .mart-shell .dash-kpi__hint,
+html[data-theme='dark'] .mart-shell .dash-kicker,
+html[data-theme='dark'] .mart-shell .dash-asof,
+html[data-theme='dark'] .mart-shell .help-hero__sub,
+html[data-theme='dark'] .mart-shell .help-hint,
+html[data-theme='dark'] .mart-shell .help-detail__cat,
+html[data-theme='dark'] .mart-shell .dead-hero__sub,
+html[data-theme='dark'] .mart-shell .dead-kicker,
+html[data-theme='dark'] .mart-shell .dead-action__hint,
+html[data-theme='dark'] .mart-shell .cust-mono {
+  color: var(--mart-muted) !important;
 }
 
-html[data-theme='dark'] .mart-shell input,
-html[data-theme='dark'] .mart-shell select,
-html[data-theme='dark'] .mart-shell textarea,
-html[data-theme='dark'] .mart-shell .mart-input,
-html[data-theme='dark'] .mart-shell .mart-select {
-  background: var(--mart-input-bg);
-  border-color: var(--mart-input-border);
-  color: var(--mart-fg);
+/* Broad light-panel → dark surface remap */
+html[data-theme='dark'] .mart-shell :is(
+  .mart-card,
+  .mart-cards > *,
+  .mart-table-wrap,
+  .mart-form,
+  .mart-form--wide,
+  .mart-field,
+  .mart-col-filters,
+  .mart-col-filter,
+  .mart-loader,
+  .mart-menu-btn,
+  .mart-theme-toggle,
+  .dash-panel,
+  .dash-kpi,
+  .dash-toolbar,
+  .dash-list__btn,
+  .dash-quick__btn,
+  .dash-refresh,
+  .dash-chart-wrap,
+  .dash-empty,
+  .dash-empty-block,
+  .dash-bills,
+  .sales-toolbar,
+  .sales-detail,
+  .sales-range,
+  .sales-range__chip,
+  .sales-range__fields,
+  .sales-pill,
+  .purchases-card,
+  .purchases-mode,
+  .purchases-modes,
+  .purchases-pill,
+  .purchases-seg,
+  .mod-card,
+  .mod-kpi,
+  .mod-mode,
+  .mod-modes,
+  .mod-pill,
+  .mod-seg,
+  .stock-adjust,
+  .stock-filter,
+  .stock-mode,
+  .stock-count-status,
+  .stock-hint--block,
+  .stock-place--both,
+  .stock-place--wh,
+  .stock-pill--progress,
+  .cust-page,
+  .cust-toolbar,
+  .cust-search,
+  .cust-table-wrap,
+  .cust-add,
+  .cust-stats,
+  .cust-hero,
+  .cust-sheet,
+  .cust-sheet__head,
+  .cust-sheet__body,
+  .cust-sheet__footer,
+  .cust-sheet__field,
+  .cust-sheet__mobile,
+  .cust-sheet__prefix,
+  .cust-sheet__btn--ghost,
+  .cust-sheet__error,
+  .help-page,
+  .help-hero,
+  .help-layout,
+  .help-list,
+  .help-list__item,
+  .help-detail,
+  .help-search,
+  .help-search__input,
+  .help-cat,
+  .help-facts,
+  .help-role-users,
+  .dead-page,
+  .dead-hero,
+  .dead-summary__card,
+  .dead-summary__card--muted,
+  .dead-summary__card--warn,
+  .dead-guide,
+  .dead-reason-block,
+  .dead-reason-pill,
+  .dead-table-wrap,
+  .dead-toolbar,
+  .dead-idle--archive,
+  .support-layout,
+  .support-panel,
+  .support-thread,
+  .support-message,
+  .support-filter,
+  .support-search,
+  .support-close-form,
+  .receipt-print-card,
+  .receipt-print-field,
+  .receipt-print-actions,
+  .receipt-print-template,
+  .receipt-print-preview,
+  .receipt-print-preview__paper,
+  .billing-amend-banner,
+  .billing-amend-banner__reason,
+  .pos-reg,
+  .pos-reg__toolbar,
+  .pos-reg__cart,
+  .pos-reg__side,
+  .pos-reg__right,
+  .pos-reg__footer,
+  .pos-reg__card,
+  .pos-reg__table,
+  .pos-reg__table-wrap,
+  .pos-reg__field,
+  .pos-reg__scan,
+  .pos-reg__suggest,
+  .pos-reg__empty,
+  .pos-reg__error,
+  .pos-reg__ghost,
+  .pos-reg__stepper,
+  .pos-reg__draft-row,
+  .pos-reg__modal-card,
+  .pos-reg__mobile-dock,
+  .pos-reg__mobile-more
+) {
+  background: var(--mart-surface-solid) !important;
+  background-image: none !important;
+  border-color: var(--mart-border) !important;
+  color: var(--mart-fg) !important;
+  box-shadow: none;
 }
 
-html[data-theme='dark'] .mart-shell .mart-btn--ghost {
-  color: var(--mart-fg);
-  border-color: var(--mart-border);
+html[data-theme='dark'] .mart-shell :is(
+  .dash-kpi--primary,
+  .dash-kpi--alert,
+  .mart-btn,
+  .mart-btn--danger,
+  .mart-nav button.active,
+  .cust-sheet__btn--primary,
+  .pos-reg__mobile-dock__pay,
+  .dead-pill--dead_with_stock,
+  .dead-pill--discard_candidate,
+  .dead-pill--discarded,
+  .mart-badge,
+  .mart-badge--warn
+) {
+  /* keep intentional accent / status fills; only ensure readable text where needed */
+  border-color: transparent;
 }
 
-html[data-theme='dark'] .mart-shell .pos-reg__shortcuts {
-  background: #1a2740;
-  color: #dbeafe;
-  border-bottom-color: var(--pos-border);
+html[data-theme='dark'] .mart-shell .dash-kpi--primary {
+  background: linear-gradient(160deg, #1f4d38 0%, #2f6b4f 100%) !important;
+  color: #f4faf6 !important;
 }
 
-html[data-theme='dark'] .mart-shell .pos-reg__toolbar,
-html[data-theme='dark'] .mart-shell .pos-reg__cart,
-html[data-theme='dark'] .mart-shell .pos-reg__side,
-html[data-theme='dark'] .mart-shell .pos-reg__footer {
-  background: var(--mart-surface-solid);
-  border-color: var(--pos-border);
-  color: var(--mart-fg);
+html[data-theme='dark'] .mart-shell .dash-kpi--alert {
+  background: rgba(180, 83, 58, 0.22) !important;
+  color: #f6c7b8 !important;
+  border-color: rgba(224, 138, 114, 0.35) !important;
 }
 
-html[data-theme='dark'] .mart-shell .pos-reg table th {
-  background: var(--mart-surface-muted);
-  color: var(--mart-fg);
+html[data-theme='dark'] .mart-shell :is(
+  .mart-table th,
+  .cust-table th,
+  .dash-bills__table th,
+  .pos-reg__table th,
+  .pos-reg table th,
+  .dead-table-wrap th,
+  .sales-detail th
+) {
+  background: var(--mart-surface-muted) !important;
+  color: var(--mart-fg) !important;
+  border-color: var(--mart-border) !important;
 }
 
-html[data-theme='dark'] .mart-shell .pos-reg table td,
-html[data-theme='dark'] .mart-shell .pos-reg table th {
-  border-color: var(--pos-border);
+html[data-theme='dark'] .mart-shell :is(
+  .mart-table td,
+  .cust-table td,
+  .dash-bills__table td,
+  .pos-reg__table td,
+  .pos-reg table td,
+  .dead-table-wrap td,
+  .sales-detail td
+) {
+  border-color: var(--mart-border) !important;
+  color: var(--mart-fg) !important;
 }
 
-html[data-theme='dark'] .mart-shell .pos-reg input,
-html[data-theme='dark'] .mart-shell .pos-reg select,
-html[data-theme='dark'] .mart-shell .pos-reg textarea {
-  background: var(--mart-input-bg);
-  border-color: var(--pos-border);
-  color: var(--mart-fg);
+html[data-theme='dark'] .mart-shell :is(
+  .mart-table tr:hover td,
+  .cust-table tr:hover td,
+  .dash-bills__row--action:hover,
+  .dash-bills__row--action:focus-visible,
+  .help-list__item.is-active,
+  .help-cat.is-active,
+  .sales-range__chip.is-active,
+  .stock-mode.is-active,
+  .purchases-mode.is-active,
+  .mod-mode.is-active,
+  .dead-summary__card.is-active,
+  .dead-reason-pill.is-active
+) {
+  background: rgba(78, 167, 122, 0.16) !important;
+  color: var(--mart-fg) !important;
+}
+
+html[data-theme='dark'] .mart-shell :is(
+  input,
+  select,
+  textarea,
+  .mart-input,
+  .mart-select,
+  .help-search__input,
+  .support-search,
+  .cust-sheet__field input,
+  .cust-sheet__field textarea,
+  .cust-sheet__field select,
+  .pos-reg input,
+  .pos-reg select,
+  .pos-reg textarea
+) {
+  background: var(--mart-input-bg) !important;
+  border-color: var(--mart-input-border) !important;
+  color: var(--mart-fg) !important;
+  color-scheme: dark;
+}
+
+html[data-theme='dark'] .mart-shell :is(input, select, textarea, .mart-input, .mart-select)::placeholder {
+  color: rgba(155, 176, 164, 0.75) !important;
+}
+
+html[data-theme='dark'] .mart-shell .mart-btn--ghost,
+html[data-theme='dark'] .mart-shell .pos-reg__ghost,
+html[data-theme='dark'] .mart-shell .cust-sheet__btn--ghost,
+html[data-theme='dark'] .mart-shell .cust-edit-btn {
+  background: transparent !important;
+  color: var(--mart-fg) !important;
+  border: 1px solid var(--mart-border) !important;
+}
+
+html[data-theme='dark'] .mart-shell .mart-topbar {
+  background: var(--mart-topbar-bg) !important;
+  border-bottom-color: var(--mart-border) !important;
+  box-shadow: none;
+}
+
+html[data-theme='dark'] .mart-shell .mart-app-footer {
+  background: var(--mart-footer-bg) !important;
+  color: var(--mart-footer-fg) !important;
+  border-top-color: var(--mart-border) !important;
 }
 
 html[data-theme='dark'] .mart-shell .mart-bottom-nav {
-  background: rgba(16, 22, 20, 0.96);
-  border-top-color: var(--mart-border);
+  background: rgba(12, 18, 16, 0.96) !important;
+  border-top-color: var(--mart-border) !important;
+  color: var(--mart-fg) !important;
+}
+
+html[data-theme='dark'] .mart-shell .mart-drawer-backdrop,
+html[data-theme='dark'] .mart-shell .cust-sheet-overlay {
+  background: rgba(0, 0, 0, 0.62) !important;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__shortcuts {
+  background: #152338 !important;
+  color: #dbeafe !important;
+  border-bottom-color: var(--pos-border) !important;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__suggest {
+  background: #15201b !important;
+  border-color: var(--mart-border) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__suggest button:hover,
+html[data-theme='dark'] .mart-shell .pos-reg__suggest [aria-selected='true'] {
+  background: rgba(78, 167, 122, 0.18) !important;
+}
+
+html[data-theme='dark'] .mart-shell .receipt-print-preview__paper {
+  background: #111815 !important;
+  color: var(--mart-fg) !important;
+  border-color: var(--mart-border) !important;
+}
+
+html[data-theme='dark'] .mart-shell .dash-mix__track,
+html[data-theme='dark'] .mart-shell .dash-chart__grid {
+  background: rgba(232, 240, 234, 0.08) !important;
+}
+
+html[data-theme='dark'] .mart-shell .dash-error,
+html[data-theme='dark'] .mart-shell .pos-reg__error,
+html[data-theme='dark'] .mart-shell .cust-sheet__error,
+html[data-theme='dark'] .mart-shell .mart-error,
+html[data-theme='dark'] .mart-shell .mart-sync--error {
+  background: rgba(180, 83, 58, 0.2) !important;
+  color: #f6c7b8 !important;
+  border-color: rgba(224, 138, 114, 0.35) !important;
+}
+
+html[data-theme='dark'] .mart-shell .mart-sync--offline {
+  background: rgba(148, 163, 184, 0.16) !important;
+  color: #cbd5e1 !important;
+}
+
+html[data-theme='dark'] .mart-shell .billing-amend-banner {
+  background: rgba(196, 138, 42, 0.18) !important;
+  color: #f6e2b3 !important;
+  border-color: rgba(246, 226, 179, 0.28) !important;
+}
+
+html[data-theme='dark'] .mart-shell a:not(.mart-btn) {
+  color: #8fd4ae;
+}
+
+html[data-theme='dark'] .mart-shell .mart-loader__label {
+  color: var(--mart-muted) !important;
+}
+
+/* Catch-all for remaining BEM cards/panels/toolbars/tables still hard-coded light */
+html[data-theme='dark'] .mart-shell :is(
+  [class*='-card']:not(.mart-nav):not([class*='btn']):not([class*='pay']),
+  [class*='-panel'],
+  [class*='-toolbar'],
+  [class*='-wrap'],
+  [class*='-sheet'],
+  [class*='-modal'],
+  [class*='-banner'],
+  [class*='-hero'],
+  [class*='-detail'],
+  [class*='-section'],
+  [class*='-grid'] > *,
+  [class*='__paper'],
+  [class*='__frame'],
+  [class*='__field'],
+  [class*='__chip'],
+  [class*='__item'],
+  [class*='__row']
+) {
+  background-color: var(--mart-surface-solid);
+  border-color: var(--mart-border);
   color: var(--mart-fg);
 }
 
-html[data-theme='dark'] .mart-shell .mart-menu-btn {
-  background: var(--mart-surface);
-  color: var(--mart-fg);
-  border-color: var(--mart-border);
+html[data-theme='dark'] .mart-shell :is(
+  [class*='-card']:not(.mart-nav):not([class*='btn']):not([class*='pay']),
+  [class*='-panel'],
+  [class*='-toolbar'],
+  [class*='-wrap'],
+  [class*='-sheet'],
+  [class*='-modal'],
+  [class*='-banner'],
+  [class*='-hero'],
+  [class*='-detail'],
+  [class*='-section']
+) {
+  background-image: none;
+}
+
+html[data-theme='dark'] .mart-shell .mart-sidebar :is(
+  [class*='-card'],
+  [class*='-panel'],
+  [class*='-wrap'],
+  [class*='-banner'],
+  [class*='-hero'],
+  [class*='-section'],
+  [class*='__field'],
+  [class*='__chip'],
+  [class*='__item'],
+  [class*='__row']
+) {
+  background-color: transparent;
+  background-image: none;
+  border-color: rgba(232, 240, 234, 0.12);
+  color: inherit;
+}
+
+html[data-theme='dark'] .mart-shell .mart-sidebar .mart-build-chip {
+  background: linear-gradient(160deg, rgba(20, 48, 38, 0.95) 0%, rgba(16, 34, 28, 0.88) 100%) !important;
+  border-color: rgba(110, 231, 183, 0.22) !important;
+  color: #dcefe6 !important;
+}
+
+html[data-theme='dark'] .mart-shell .mart-nav button.active {
+  background: #2f6b4f !important;
+  color: #fff !important;
+}
+
+/* POS billing: inactive toggles were white-on-white; ghost labels were slate-on-dark */
+html[data-theme='dark'] .mart-shell .pos-reg__sale-types button,
+html[data-theme='dark'] .mart-shell .pos-reg__pay button,
+html[data-theme='dark'] .mart-shell .pos-reg__mobile-dock__pay button {
+  background: #222e28 !important;
+  color: #e6eee8 !important;
+  border-color: rgba(232, 240, 234, 0.16) !important;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__sale-types button.active,
+html[data-theme='dark'] .mart-shell .pos-reg__pay button.active,
+html[data-theme='dark'] .mart-shell .pos-reg__mobile-dock__pay button.active {
+  background: var(--pos-primary) !important;
+  border-color: var(--pos-primary) !important;
+  color: #fff !important;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__sale-types button :is(span, strong),
+html[data-theme='dark'] .mart-shell .pos-reg__pay button :is(span, strong),
+html[data-theme='dark'] .mart-shell .pos-reg__mobile-dock__pay button :is(span, strong) {
+  color: inherit !important;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__btn--ghost,
+html[data-theme='dark'] .mart-shell .pos-reg__ghost {
+  background: transparent !important;
+  color: #e6eee8 !important;
+  border: 1px solid rgba(232, 240, 234, 0.2) !important;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__mobile-more > summary,
+html[data-theme='dark'] .mart-shell .pos-reg__pay-label,
+html[data-theme='dark'] .mart-shell .pos-reg__field,
+html[data-theme='dark'] .mart-shell .pos-reg__empty,
+html[data-theme='dark'] .mart-shell .pos-reg__refund-calc__total,
+html[data-theme='dark'] .mart-shell .pos-reg__cash-change__return {
+  color: #e6eee8 !important;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__refund-calc__hint,
+html[data-theme='dark'] .mart-shell .pos-reg__pay-label,
+html[data-theme='dark'] .mart-shell .pos-muted {
+  color: #9bb0a4 !important;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__field input,
+html[data-theme='dark'] .mart-shell .pos-reg__scan input,
+html[data-theme='dark'] .mart-shell .pos-reg__cash-change__field input {
+  background: #15201b !important;
+  color: #e6eee8 !important;
+  border-color: rgba(232, 240, 234, 0.16) !important;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__field input::placeholder,
+html[data-theme='dark'] .mart-shell .pos-reg__scan input::placeholder {
+  color: rgba(155, 176, 164, 0.8) !important;
+  opacity: 1;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg {
+  color: #e6eee8 !important;
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg :is(
+  .pos-reg__customer-mobile,
+  .pos-reg__customer-name,
+  .pos-reg__customer-fields label,
+  .pos-reg__shortcut-hint,
+  .pos-reg__totals,
+  .pos-reg__totals strong,
+  .pos-reg__line,
+  .pos-reg__mobile-summary,
+  .pos-reg__mobile-more > summary,
+  .pos-reg__refund-calc__total,
+  .pos-reg__cash-change,
+  .pos-reg__cash-change__field,
+  .pos-reg__draft-row,
+  .pos-reg__modal-card,
+  .pos-reg__card
+) {
+  color: #e6eee8 !important;
+}
+
+html[data-theme='dark'] .mart-shell .mart-bottom-nav button {
+  color: #dcefe6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme='dark'] .mart-shell .mart-bottom-nav button:not(.active) {
+  opacity: 0.82 !important;
+}
+
+html[data-theme='dark'] .mart-shell .mart-bottom-nav button.active {
+  color: #7dcea0 !important;
+  opacity: 1 !important;
+}
+
+/* Kill remaining slate text tokens inside the shell */
+html[data-theme='dark'] .mart-shell :is(
+  [style*='color: #0f172a'],
+  [style*='color:#0f172a']
+) {
+  color: #e6eee8 !important;
 }

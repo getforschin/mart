@@ -597,3 +597,33 @@ select {
     margin: auto;
   }
 }
+
+/* Dark mode — admin host pages (downloads, etc.) */
+html[data-theme='dark'] :is(
+  .downloads-page__refresh,
+  .downloads-page__meta,
+  .downloads-card,
+  .downloads-section
+) {
+  background: #1a2420 !important;
+  border-color: rgba(232, 240, 234, 0.12) !important;
+  color: #e6eee8 !important;
+}
+
+html[data-theme='dark'] :is(
+  .downloads-page__header p,
+  .downloads-page__muted,
+  .downloads-page__notes,
+  .downloads-page__label,
+  .downloads-card small
+) {
+  color: #9bb0a4 !important;
+}
+
+html[data-theme='dark'] .downloads-page__error {
+  color: #f6c7b8 !important;
+}
+
+html[data-theme='dark'] .downloads-card:hover {
+  border-color: #4ea77a !important;
+}

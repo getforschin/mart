@@ -200,6 +200,8 @@ describe('filterStockRows / aggregateProductsForBilling', () => {
       quantityOnHand: 5,
       mrpMin: 10,
       mrpMax: 12,
+      saleRateMin: 9.6,
+      saleRateMax: 11,
     });
   });
 });

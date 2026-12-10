@@ -668,6 +668,8 @@ export interface MartProductSearchHit {
   quantityOnHand: number;
   mrpMin: number;
   mrpMax: number;
+  saleRateMin: number;
+  saleRateMax: number;
   company?: string;
 }
 

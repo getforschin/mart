@@ -1157,10 +1157,17 @@ export function BillingPage(): JSX.Element {
                 <button type="button" onMouseDown={() => void pickProductHit(hit)}>
                   <strong>{hit.productName}</strong>
                   <span>
-                    qty {hit.quantityOnHand} · ₹
+                    Qty {hit.quantityOnHand}
+                    {' · '}
+                    MRP ₹
                     {hit.mrpMin === hit.mrpMax
                       ? hit.mrpMin.toFixed(2)
                       : `${hit.mrpMin.toFixed(0)}–${hit.mrpMax.toFixed(0)}`}
+                    {' · '}
+                    Rate ₹
+                    {hit.saleRateMin === hit.saleRateMax
+                      ? hit.saleRateMin.toFixed(2)
+                      : `${hit.saleRateMin.toFixed(0)}–${hit.saleRateMax.toFixed(0)}`}
                   </span>
                 </button>
               </li>
@@ -1604,23 +1611,28 @@ export function BillingPage(): JSX.Element {
             <h3>Select MRP / lot</h3>
             <p>{lotModal.productName}</p>
             <ul>
-              {lotModal.candidateLots.map((lot) => (
-                <li key={lot.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      addLotToCart(lotModal, lot, lot.lotBarcode);
-                      setLotModal(null);
-                    }}
-                  >
-                    <strong>₹{lot.mrp.toFixed(2)}</strong>
-                    <span>
-                      {lot.lotBarcode} · qty {lot.quantityOnHand} · exp{' '}
-                      {String(lot.expiryDate).slice(0, 10)}
-                    </span>
-                  </button>
-                </li>
-              ))}
+              {lotModal.candidateLots.map((lot) => {
+                const sale = lot.saleRate > 0 ? lot.saleRate : lot.mrp;
+                return (
+                  <li key={lot.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        addLotToCart(lotModal, lot, lot.lotBarcode);
+                        setLotModal(null);
+                      }}
+                    >
+                      <strong>MRP ₹{lot.mrp.toFixed(2)}</strong>
+                      <span>
+                        Rate ₹{sale.toFixed(2)} · Qty {lot.quantityOnHand}
+                        {lot.lotBarcode ? ` · ${lot.lotBarcode}` : ''}
+                        {' · exp '}
+                        {String(lot.expiryDate).slice(0, 10)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
             <button type="button" className="pos-reg__btn pos-reg__btn--ghost" onClick={() => setLotModal(null)}>
               Cancel

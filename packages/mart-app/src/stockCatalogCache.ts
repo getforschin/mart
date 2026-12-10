@@ -239,6 +239,7 @@ export function aggregateProductsForBilling(
   const byProduct = new Map<string, MartProductSearchHit>();
   for (const row of rows) {
     if (row.quantityOnHand <= 0) continue;
+    const sale = row.saleRate > 0 ? row.saleRate : row.mrp;
     const existing = byProduct.get(row.productId);
     if (!existing) {
       byProduct.set(row.productId, {
@@ -249,11 +250,15 @@ export function aggregateProductsForBilling(
         quantityOnHand: row.quantityOnHand,
         mrpMin: row.mrp,
         mrpMax: row.mrp,
+        saleRateMin: sale,
+        saleRateMax: sale,
       });
     } else {
       existing.quantityOnHand += row.quantityOnHand;
       existing.mrpMin = Math.min(existing.mrpMin, row.mrp);
       existing.mrpMax = Math.max(existing.mrpMax, row.mrp);
+      existing.saleRateMin = Math.min(existing.saleRateMin, sale);
+      existing.saleRateMax = Math.max(existing.saleRateMax, sale);
     }
   }
   return [...byProduct.values()].slice(0, limit);

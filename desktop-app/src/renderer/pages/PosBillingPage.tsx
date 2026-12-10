@@ -690,10 +690,15 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                       <button type="button" onMouseDown={() => void pickProduct(hit)}>
                         <span className="product-suggest__name">{hit.productName}</span>
                         <span className="product-suggest__meta">
-                          {hit.baseBarcode} · qty {hit.quantityOnHand} · ₹
+                          {hit.baseBarcode ? `${hit.baseBarcode} · ` : ''}
+                          Qty {hit.quantityOnHand}
+                          {' · '}
+                          MRP ₹
                           {hit.mrpMin === hit.mrpMax
                             ? hit.mrpMin.toFixed(2)
                             : `${hit.mrpMin.toFixed(0)}–${hit.mrpMax.toFixed(0)}`}
+                          {' · '}
+                          Rate ₹{(hit.saleRate > 0 ? hit.saleRate : hit.mrpMin).toFixed(2)}
                         </span>
                       </button>
                     </li>

@@ -1,5 +1,6 @@
 import { toMartApiError } from '../apiErrors';
 import type { DataPort } from '../DataPort';
+import { matchesItemSearch } from '../itemSearch';
 import { EMPTY_PENDING, type SyncStatusSnapshot } from '../types';
 
 export interface OnlinePortOptions {
@@ -114,13 +115,14 @@ function mapStockRows(
     lastSoldAt: r.lastSoldAt ? String(r.lastSoldAt) : null,
   }));
   if (!query) return mapped;
-  const q = query.toLowerCase();
-  return mapped.filter(
-    (r) =>
-      r.productName.toLowerCase().includes(q) ||
-      r.lotBarcode.toLowerCase().includes(q) ||
-      r.sku.toLowerCase().includes(q) ||
-      (r.aisleShelfLocation ?? '').toLowerCase().includes(q),
+  return mapped.filter((r) =>
+    matchesItemSearch(query, {
+      name: r.productName,
+      sku: r.sku,
+      barcode: r.lotBarcode,
+      location: r.aisleShelfLocation ?? undefined,
+      prices: [r.mrp, r.saleRate],
+    }),
   );
 }
 

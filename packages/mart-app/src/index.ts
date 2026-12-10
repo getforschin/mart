@@ -21,4 +21,6 @@ export {
 export type { BillingAmendSession } from './billingAmendContext';
 export { createOnlinePort } from './ports/onlinePort';
 export type { OnlinePortOptions } from './ports/onlinePort';
+export { matchesItemSearch, parseItemSearchQuery } from './itemSearch';
+export type { ItemSearchFields, ParsedItemSearchQuery } from './itemSearch';
 export * from './types';

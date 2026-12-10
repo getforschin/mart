@@ -3,6 +3,7 @@ import { getDatabase } from './sqlite-manager';
 import { AuthService } from './auth.service';
 import { computeChangeDue, computeInvoiceTotals as computeTotals } from '../../shared/billing-math';
 import { generateInternalEan13 } from '../../shared/barcode-utils';
+import { matchesItemSearch, parseItemSearchQuery } from '../../shared/item-search';
 import {
   BarcodeResolutionResult,
   CartLineItem,
@@ -2264,41 +2265,90 @@ export class PosDatabaseService {
     if (normalized.length < 1) return [];
 
     const config = this.getConfig();
-    const like = `%${normalized.replace(/%/g, '')}%`;
+    const { text, numbers } = parseItemSearchQuery(normalized);
+    const prefilter = (text[0] ?? (numbers[0] != null ? String(numbers[0]) : '')).replace(/%/g, '');
+    const like = prefilter ? `%${prefilter}%` : '%';
+
     const rows = getDatabase()
       .prepare(
         `SELECT product_id, product_name, product_sku, base_barcode, company, size,
-                SUM(quantity_on_hand) AS quantity_on_hand,
-                MIN(mrp) AS mrp_min, MAX(mrp) AS mrp_max,
-                MIN(sale_rate) AS sale_rate_min
+                quantity_on_hand, mrp, sale_rate
          FROM product_lots_local
          WHERE facility_id = @facility_id
            AND quantity_on_hand > 0
            AND product_id NOT IN (SELECT product_id FROM product_discard_local WHERE is_discarded = 1)
            AND (
-             product_name LIKE @like COLLATE NOCASE
+             @prefilter = ''
+             OR product_name LIKE @like COLLATE NOCASE
              OR product_sku LIKE @like COLLATE NOCASE
              OR base_barcode LIKE @like COLLATE NOCASE
              OR company LIKE @like COLLATE NOCASE
+             OR CAST(mrp AS TEXT) LIKE @like
+             OR CAST(sale_rate AS TEXT) LIKE @like
            )
-         GROUP BY product_id, product_name, product_sku, base_barcode, company, size
          ORDER BY product_name ASC
-         LIMIT @limit`,
+         LIMIT @fetch_limit`,
       )
-      .all({ facility_id: config.facilityId, like, limit }) as Array<Record<string, unknown>>;
+      .all({
+        facility_id: config.facilityId,
+        like,
+        prefilter,
+        fetch_limit: Math.max(limit * 40, 200),
+      }) as Array<Record<string, unknown>>;
 
-    return rows.map((row) => ({
-      productId: String(row.product_id),
-      productName: String(row.product_name),
-      productSku: String(row.product_sku),
-      baseBarcode: String(row.base_barcode),
-      company: String(row.company ?? ''),
-      size: String(row.size ?? ''),
-      quantityOnHand: Number(row.quantity_on_hand ?? 0),
-      mrpMin: Number(row.mrp_min ?? 0),
-      mrpMax: Number(row.mrp_max ?? 0),
-      saleRate: Number(row.sale_rate_min ?? 0),
-    }));
+    const byProduct = new Map<
+      string,
+      ProductSearchHit & { prices: number[] }
+    >();
+
+    for (const row of rows) {
+      const productId = String(row.product_id);
+      const mrp = Number(row.mrp ?? 0);
+      const saleRate = Number(row.sale_rate ?? 0);
+      const qty = Number(row.quantity_on_hand ?? 0);
+      const existing = byProduct.get(productId);
+      if (!existing) {
+        byProduct.set(productId, {
+          productId,
+          productName: String(row.product_name),
+          productSku: String(row.product_sku),
+          baseBarcode: String(row.base_barcode),
+          company: String(row.company ?? ''),
+          size: String(row.size ?? ''),
+          quantityOnHand: qty,
+          mrpMin: mrp,
+          mrpMax: mrp,
+          saleRate,
+          prices: [mrp, saleRate].filter((n) => Number.isFinite(n) && n > 0),
+        });
+      } else {
+        existing.quantityOnHand += qty;
+        existing.mrpMin = Math.min(existing.mrpMin, mrp);
+        existing.mrpMax = Math.max(existing.mrpMax, mrp);
+        if (saleRate > 0 && (existing.saleRate <= 0 || saleRate < existing.saleRate)) {
+          existing.saleRate = saleRate;
+        }
+        for (const p of [mrp, saleRate]) {
+          if (Number.isFinite(p) && p > 0 && !existing.prices.includes(p)) {
+            existing.prices.push(p);
+          }
+        }
+      }
+    }
+
+    return [...byProduct.values()]
+      .filter((hit) =>
+        matchesItemSearch(normalized, {
+          name: hit.productName,
+          sku: hit.productSku,
+          barcode: hit.baseBarcode,
+          company: hit.company,
+          prices: hit.prices,
+        }),
+      )
+      .sort((a, b) => a.productName.localeCompare(b.productName))
+      .slice(0, limit)
+      .map(({ prices: _prices, ...hit }) => hit);
   }
 
   listInventory(

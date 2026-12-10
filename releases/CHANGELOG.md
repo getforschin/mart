@@ -3,7 +3,24 @@
 Edit this file before each Windows release. `package-windows-release.sh` embeds
 **What’s new** and **Coming soon** into `manifest.json`.
 
-## Unreleased / next (1.5.0)
+## Unreleased / next (1.6.0)
+
+### What’s new
+- Returns on POS billing with clearer return handling in cart and sync
+- Sale rate on stock / catalog (billing and Stock page)
+- Faster item search (local + online) and improved customer search
+- Receipt printing updates: format sync, connection settings, print reliability
+- Sales filtering improvements for ERP/POS reporting views
+- Stocktake / packing desk refinements and catalog warmup for quicker open
+- Login and invoice error feedback; dark mode polish across POS UI
+- Role / help content updates shared with Admin MartApp
+
+### Coming soon
+- Windows Authenticode code signing (SmartScreen trust)
+- Staged rollouts / mandatory security updates
+- Linux AppImage auto-update for warehouse PCs
+
+## 1.5.0 — 2026-12-09
 
 ### What’s new
 - Full feature guide PDF for cashiers and managers (every module: sell, stock, packing, reports)
@@ -16,11 +33,6 @@ Edit this file before each Windows release. `package-windows-release.sh` embeds
 - Support tickets from Admin; support log export still on POS login
 - Bill amend (manager), barcode lookup, clearer sync status / error feedback
 - OTA Setup installer line continues from 1.4.0 (Admin → POS Downloads)
-
-### Coming soon
-- Windows Authenticode code signing (SmartScreen trust)
-- Staged rollouts / mandatory security updates
-- Linux AppImage auto-update for warehouse PCs
 
 ## 1.4.0 — 2026-12-08
 

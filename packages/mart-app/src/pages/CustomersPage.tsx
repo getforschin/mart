@@ -341,6 +341,11 @@ export function CustomersPage(): JSX.Element {
     setSelectedInvoiceId(invoiceId);
     setDetailLoading(true);
     try {
+      if (!port.getSale) {
+        setInvoiceDetail(null);
+        setHistoryError('Invoice detail is not available');
+        return;
+      }
       const detail = await port.getSale(invoiceId);
       setInvoiceDetail(detail);
     } catch (err) {

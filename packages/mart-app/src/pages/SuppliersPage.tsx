@@ -499,7 +499,8 @@ export function SuppliersPage(): JSX.Element {
                   <ul>
                     {ledgerPurchases.slice(0, 8).map((p, idx) => (
                       <li key={String(p.id ?? idx)}>
-                        {formatDateDisplay(p.invoiceDate)} · {String(p.invoiceNumber ?? 'No bill')} ·{' '}
+                        {formatDateDisplay(p.invoiceDate as string | number | Date | null | undefined)} ·{' '}
+                        {String(p.invoiceNumber ?? 'No bill')} ·{' '}
                         {money(Number(p.grandTotal ?? p.totalAmount ?? 0))}
                       </li>
                     ))}
@@ -512,8 +513,8 @@ export function SuppliersPage(): JSX.Element {
                   <ul>
                     {ledgerEntries.slice(0, 8).map((e, idx) => (
                       <li key={String(e.id ?? idx)}>
-                        {formatDateDisplay(e.entryDate)} · {String(e.entryType ?? 'ENTRY')} ·{' '}
-                        {money(Number(e.amount ?? 0))}
+                        {formatDateDisplay(e.entryDate as string | number | Date | null | undefined)} ·{' '}
+                        {String(e.entryType ?? 'ENTRY')} · {money(Number(e.amount ?? 0))}
                         {e.paymentMode ? ` · ${String(e.paymentMode)}` : ''}
                       </li>
                     ))}

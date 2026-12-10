@@ -578,6 +578,33 @@ export interface PosApi {
   saveReceiptPrintSettings: (
     input: Partial<import('./print-types').ReceiptPrintSettings>,
   ) => Promise<import('./print-types').ReceiptPrintSettings>;
+  /** Save only this terminal's printer connection — keeps central format fields. */
+  saveReceiptConnectionSettings: (
+    input: Partial<import('./print-types').ReceiptPrintSettings>,
+  ) => Promise<import('./print-types').ReceiptPrintSettings>;
+  getReceiptFormatSyncMeta: () => Promise<{
+    syncedAt: string | null;
+    updatedAt: string | null;
+    updatedByUserId: string | null;
+  }>;
+  refreshReceiptFormatFromCentral: () => Promise<{
+    settings: import('./print-types').ReceiptPrintSettings;
+    syncMeta: {
+      syncedAt: string | null;
+      updatedAt: string | null;
+      updatedByUserId: string | null;
+    };
+  }>;
+  pushReceiptFormatToCentral: (
+    input: Partial<import('./print-types').ReceiptPrintSettings>,
+  ) => Promise<{
+    settings: import('./print-types').ReceiptPrintSettings;
+    syncMeta: {
+      syncedAt: string | null;
+      updatedAt: string | null;
+      updatedByUserId: string | null;
+    };
+  }>;
   listReceiptTemplates: () => Promise<import('./print-types').ReceiptTemplateMeta[]>;
   listSystemPrinters: () => Promise<import('./print-types').SystemPrinterInfo[]>;
   previewReceipt: (invoiceId: string) => Promise<import('./print-types').ReceiptPreviewResult>;

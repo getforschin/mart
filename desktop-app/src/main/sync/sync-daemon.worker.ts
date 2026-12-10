@@ -414,13 +414,46 @@ async function executeSyncCycle(
     }
   }
 
+  // Pull shared receipt format (template / paper / shop header) from central on every online cycle.
+  let receiptPrintSettings: Record<string, unknown> | undefined;
+  let receiptPrintSettingsHydrated = false;
+  try {
+    const receiptResponse = await requestAuthed(
+      'GET',
+      `${config.apiBaseUrl}/api/v1/receipt-print/settings?tenantId=${encodeURIComponent(config.tenantId)}`,
+      undefined,
+      30000,
+    );
+    if (receiptResponse.ok) {
+      const parsed = JSON.parse(receiptResponse.body) as Record<string, unknown>;
+      if (parsed && typeof parsed === 'object' && parsed.shopProfile) {
+        receiptPrintSettings = parsed;
+        receiptPrintSettingsHydrated = true;
+      } else {
+        errors.push('Receipt print settings hydrate returned unexpected payload');
+      }
+    } else if (receiptResponse.statusCode !== 404) {
+      // 404 = older API without route yet — skip quietly
+      errors.push(
+        `Receipt print settings hydrate failed (${receiptResponse.statusCode}): ${receiptResponse.body.slice(0, 200)}`,
+      );
+    }
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : 'Receipt print settings hydrate failed');
+  }
+
   return {
-    type: pushFailed && !customerDirectoryHydrated && !pulled ? 'SYNC_ERROR' : 'SYNC_COMPLETE',
+    type:
+      pushFailed && !customerDirectoryHydrated && !pulled && !receiptPrintSettingsHydrated
+        ? 'SYNC_ERROR'
+        : 'SYNC_COMPLETE',
     online: true,
     acceptedIds,
     pull,
     customerDirectory,
     customerDirectoryHydrated,
+    receiptPrintSettings,
+    receiptPrintSettingsHydrated,
     errors,
     timestamp,
     pushed,

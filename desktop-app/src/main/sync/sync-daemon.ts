@@ -270,8 +270,23 @@ export class SyncDaemon {
           >[0])
         : null;
       const customerDirectoryHydrated = Boolean(message.customerDirectoryHydrated);
+      const receiptPrintSettings =
+        message.receiptPrintSettings && typeof message.receiptPrintSettings === 'object'
+          ? (message.receiptPrintSettings as {
+              paperWidthMm?: 58 | 80;
+              templateId?: 'gst-classic' | 'compact-58' | 'upi-fast-pay';
+              shopProfile?: Record<string, unknown>;
+              updatedAt?: string | null;
+              updatedByUserId?: string | null;
+            })
+          : null;
+      const receiptPrintSettingsHydrated = Boolean(message.receiptPrintSettingsHydrated);
 
-      if ((pull && online && message.pulled) || (customerDirectory && customerDirectoryHydrated)) {
+      if (
+        (pull && online && message.pulled) ||
+        (customerDirectory && customerDirectoryHydrated) ||
+        (receiptPrintSettings && receiptPrintSettingsHydrated)
+      ) {
         // Defer apply so this tick doesn't stall renderer IPC
         setImmediate(() => {
           try {
@@ -294,6 +309,25 @@ export class SyncDaemon {
               logger.info('sync', 'Hydrated customer addresses from parties API', {
                 count: n,
               });
+            }
+            if (receiptPrintSettings && receiptPrintSettingsHydrated) {
+              void import('../print/print-service')
+                .then(({ applyCentralReceiptFormatSettings }) => {
+                  applyCentralReceiptFormatSettings({
+                    paperWidthMm: receiptPrintSettings.paperWidthMm,
+                    templateId: receiptPrintSettings.templateId,
+                    shopProfile: receiptPrintSettings.shopProfile as never,
+                    updatedAt: receiptPrintSettings.updatedAt,
+                    updatedByUserId: receiptPrintSettings.updatedByUserId,
+                  });
+                  logger.info('sync', 'Applied central receipt print format', {
+                    templateId: receiptPrintSettings.templateId,
+                    paperWidthMm: receiptPrintSettings.paperWidthMm,
+                  });
+                })
+                .catch((error) => {
+                  logger.exception('sync', 'Receipt print format apply failed', error);
+                });
             }
             this.broadcastSyncStatus({
               timestamp: new Date().toISOString(),

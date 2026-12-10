@@ -405,6 +405,34 @@ export function registerIpcHandlers(): void {
     }),
   );
 
+  ipcMain.handle(
+    'pos:saveReceiptConnectionSettings',
+    wrapHandler('pos:saveReceiptConnectionSettings', async (_event: IpcMainInvokeEvent, input: Record<string, unknown>) => {
+      const { saveReceiptConnectionSettings } = await import('../print/print-service');
+      return saveReceiptConnectionSettings(input as never);
+    }),
+  );
+
+  ipcMain.handle('pos:getReceiptFormatSyncMeta', wrapHandler('pos:getReceiptFormatSyncMeta', async () => {
+      const { getReceiptFormatSyncMeta } = await import('../print/print-service');
+      return getReceiptFormatSyncMeta();
+    }),
+  );
+
+  ipcMain.handle('pos:refreshReceiptFormatFromCentral', wrapHandler('pos:refreshReceiptFormatFromCentral', async () => {
+      const { refreshReceiptFormatFromCentral } = await import('../print/central-receipt-client');
+      return refreshReceiptFormatFromCentral();
+    }),
+  );
+
+  ipcMain.handle(
+    'pos:pushReceiptFormatToCentral',
+    wrapHandler('pos:pushReceiptFormatToCentral', async (_event: IpcMainInvokeEvent, input: Record<string, unknown>) => {
+      const { pushReceiptFormatToCentral } = await import('../print/central-receipt-client');
+      return pushReceiptFormatToCentral(input as never);
+    }),
+  );
+
   ipcMain.handle('pos:listReceiptTemplates', wrapHandler('pos:listReceiptTemplates', async () => {
       const { listReceiptTemplates } = await import('../print/print-service');
       return listReceiptTemplates();

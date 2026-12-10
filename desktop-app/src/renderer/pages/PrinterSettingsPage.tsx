@@ -10,11 +10,15 @@ import {
   type ReceiptTemplateMeta,
   type SystemPrinterInfo,
 } from '../../shared/print-types';
-import type { InventoryRow } from '../../shared/types';
+import { UserRole, type InventoryRow } from '../../shared/types';
 import { PrintPreviewPane } from '../components/PrintPreviewPane';
 
 type FieldErrors = Record<string, string>;
 type TabId = 'receipts' | 'labels' | 'print';
+
+function canEditCentralFormat(role: string | null | undefined): boolean {
+  return role === UserRole.MART_ADMIN || role === UserRole.SUPERADMIN;
+}
 
 interface PreviewState {
   imageDataUrl: string;
@@ -131,10 +135,27 @@ function labelFormToPartial(form: LabelForm): Partial<LabelPrintSettings> {
   };
 }
 
-function validateReceiptForm(form: ReceiptForm): { errors: FieldErrors; messages: string[] } {
+function validateReceiptConnectionForm(form: ReceiptForm): {
+  errors: FieldErrors;
+  messages: string[];
+} {
   const errors: FieldErrors = {};
   if (!form.port.trim() || Number.isNaN(Number(form.port))) errors.port = 'Enter a valid port';
   if (form.connection === 'network' && !form.host.trim()) errors.host = 'Host / IP required';
+  const result = validateReceiptPrintSettings(receiptFormToPartial(form));
+  const connectionMessages = result.ok
+    ? []
+    : result.errors.filter(
+        (e) =>
+          e.toLowerCase().includes('host') ||
+          e.toLowerCase().includes('port') ||
+          e.toLowerCase().includes('connection'),
+      );
+  return { errors, messages: connectionMessages };
+}
+
+function validateReceiptFormatForm(form: ReceiptForm): { errors: FieldErrors; messages: string[] } {
+  const errors: FieldErrors = {};
   if (form.templateId === 'upi-fast-pay' && !form.upiId.trim()) {
     errors.upiId = 'UPI ID required for UPI Fast Pay';
   }
@@ -186,6 +207,9 @@ export function PrinterSettingsPage(): JSX.Element {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [supportBusy, setSupportBusy] = useState(false);
   const [supportMsg, setSupportMsg] = useState<string | null>(null);
+  const [sessionRole, setSessionRole] = useState<string | null>(null);
+  const [formatSyncedAt, setFormatSyncedAt] = useState<string | null>(null);
+  const [refreshingFormat, setRefreshingFormat] = useState(false);
 
   // Print labels queue
   const [stockQuery, setStockQuery] = useState('');
@@ -193,22 +217,29 @@ export function PrinterSettingsPage(): JSX.Element {
   const [selected, setSelected] = useState<Record<string, number>>({});
   const [stockLoading, setStockLoading] = useState(false);
 
+  const canEditFormat = canEditCentralFormat(sessionRole);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [receiptSettings, labelSettings, rTemplates, lTemplates, printerList] = await Promise.all([
-        window.posApi!.getReceiptPrintSettings(),
-        window.posApi!.getLabelPrintSettings(),
-        window.posApi!.listReceiptTemplates(),
-        window.posApi!.listLabelTemplates(),
-        window.posApi!.listSystemPrinters(),
-      ]);
+      const [receiptSettings, labelSettings, rTemplates, lTemplates, printerList, syncMeta, session] =
+        await Promise.all([
+          window.posApi!.getReceiptPrintSettings(),
+          window.posApi!.getLabelPrintSettings(),
+          window.posApi!.listReceiptTemplates(),
+          window.posApi!.listLabelTemplates(),
+          window.posApi!.listSystemPrinters(),
+          window.posApi!.getReceiptFormatSyncMeta(),
+          window.posApi!.getSession(),
+        ]);
       setReceiptForm(receiptToForm(receiptSettings));
       setLabelForm(labelToForm(labelSettings));
       setReceiptTemplates(rTemplates);
       setLabelTemplates(lTemplates);
       setPrinters(printerList);
+      setFormatSyncedAt(syncMeta.syncedAt ?? null);
+      setSessionRole(session?.user.role ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load printer settings');
     } finally {
@@ -317,23 +348,59 @@ export function PrinterSettingsPage(): JSX.Element {
 
   const handleSaveReceipt = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
-    const { errors, messages } = validateReceiptForm(receiptForm);
+    const connectionCheck = validateReceiptConnectionForm(receiptForm);
+    const formatCheck = canEditFormat
+      ? validateReceiptFormatForm(receiptForm)
+      : { errors: {}, messages: [] as string[] };
+    const errors = { ...connectionCheck.errors, ...formatCheck.errors };
     setFieldErrors(errors);
-    if (messages.length || Object.keys(errors).length) {
-      setError(messages[0] ?? Object.values(errors)[0]);
+    if (
+      connectionCheck.messages.length ||
+      formatCheck.messages.length ||
+      Object.keys(errors).length
+    ) {
+      setError(
+        connectionCheck.messages[0] ??
+          formatCheck.messages[0] ??
+          Object.values(errors)[0],
+      );
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      const saved = await window.posApi!.saveReceiptPrintSettings(receiptFormToPartial(receiptForm));
+      const partial = receiptFormToPartial(receiptForm);
+      let saved = await window.posApi!.saveReceiptConnectionSettings(partial);
+
+      if (canEditFormat) {
+        const pushed = await window.posApi!.pushReceiptFormatToCentral(partial);
+        saved = pushed.settings;
+        setFormatSyncedAt(pushed.syncMeta.syncedAt);
+        setStatus('Connection saved locally · receipt format saved to central');
+      } else {
+        setStatus('This terminal’s printer connection saved (format stays from central)');
+      }
       setReceiptForm(receiptToForm(saved));
-      setStatus('Receipt printer settings saved');
       setFieldErrors({});
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleRefreshFormat = async (): Promise<void> => {
+    setRefreshingFormat(true);
+    setError(null);
+    try {
+      const result = await window.posApi!.refreshReceiptFormatFromCentral();
+      setReceiptForm(receiptToForm(result.settings));
+      setFormatSyncedAt(result.syncMeta.syncedAt);
+      setStatus('Receipt format refreshed from central');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not refresh from central');
+    } finally {
+      setRefreshingFormat(false);
     }
   };
 
@@ -360,16 +427,19 @@ export function PrinterSettingsPage(): JSX.Element {
   };
 
   const handleTestReceipt = async (): Promise<void> => {
-    const { errors, messages } = validateReceiptForm(receiptForm);
+    const connectionCheck = validateReceiptConnectionForm(receiptForm);
+    const formatCheck = validateReceiptFormatForm(receiptForm);
+    const errors = { ...connectionCheck.errors, ...formatCheck.errors };
     setFieldErrors(errors);
-    if (messages.length || Object.keys(errors).length) {
-      setError(messages[0] ?? Object.values(errors)[0]);
+    if (Object.keys(errors).length || formatCheck.messages.length) {
+      setError(Object.values(errors)[0] ?? formatCheck.messages[0]);
       return;
     }
     setTesting(true);
     setError(null);
     try {
-      await window.posApi!.saveReceiptPrintSettings(receiptFormToPartial(receiptForm));
+      const partial = receiptFormToPartial(receiptForm);
+      await window.posApi!.saveReceiptConnectionSettings(partial);
       const result = await window.posApi!.printTestReceipt();
       setStatus(result.message ?? (result.printed ? 'Test receipt sent' : 'Test print incomplete'));
     } catch (err) {
@@ -403,7 +473,7 @@ export function PrinterSettingsPage(): JSX.Element {
     setPreviewLoading(true);
     setError(null);
     try {
-      await window.posApi!.saveReceiptPrintSettings(receiptFormToPartial(receiptForm));
+      await window.posApi!.saveReceiptConnectionSettings(receiptFormToPartial(receiptForm));
       const invoices = await window.posApi!.listInvoices(1);
       if (!invoices.length) {
         await refreshReceiptSamplePreview();
@@ -548,8 +618,17 @@ export function PrinterSettingsPage(): JSX.Element {
       {tab === 'receipts' ? (
         <div className="printers-split">
         <form className="printers-layout" onSubmit={(e) => void handleSaveReceipt(e)} noValidate>
+          <p className="printers-central-banner" role="note">
+            Template, paper width, and shop header come from the <strong>central database</strong>
+            {formatSyncedAt
+              ? ` · last synced ${new Date(formatSyncedAt).toLocaleString()}`
+              : ' · not synced yet — use Refresh or wait for Sync'}
+            . Edit them in Mart Admin (or here if you are store/super admin). This terminal only
+            owns printer connection (IP / system printer / cut / drawer).
+          </p>
+
           <section className="printers-card">
-            <h3>Receipt connection</h3>
+            <h3>This terminal — printer connection</h3>
             <label className="printers-field">
               <span>Mode</span>
               <select
@@ -601,16 +680,6 @@ export function PrinterSettingsPage(): JSX.Element {
                 </label>
               </>
             )}
-            <label className="printers-field">
-              <span>Paper width</span>
-              <select
-                value={receiptForm.paperWidthMm}
-                onChange={(e) => setReceiptField('paperWidthMm', e.target.value as '58' | '80')}
-              >
-                <option value="80">80 mm</option>
-                <option value="58">58 mm</option>
-              </select>
-            </label>
             <div className="printers-checks">
               <label>
                 <input
@@ -647,13 +716,41 @@ export function PrinterSettingsPage(): JSX.Element {
             </div>
           </section>
 
-          <section className="printers-card">
-            <h3>Receipt template</h3>
-            <div className="printers-templates" role="radiogroup">
+          <section className={`printers-card${canEditFormat ? '' : ' printers-card--readonly'}`}>
+            <div className="printers-card-head">
+              <h3>Central — receipt format</h3>
+              <button
+                type="button"
+                className="mart-btn mart-btn--ghost mart-btn--sm"
+                disabled={refreshingFormat || loading}
+                onClick={() => void handleRefreshFormat()}
+              >
+                {refreshingFormat ? 'Refreshing…' : 'Refresh from central'}
+              </button>
+            </div>
+            {!canEditFormat ? (
+              <p className="muted">
+                View only on this login. Store admin or super admin can change format in Admin or
+                here.
+              </p>
+            ) : null}
+            <label className="printers-field">
+              <span>Paper width</span>
+              <select
+                value={receiptForm.paperWidthMm}
+                disabled={!canEditFormat}
+                onChange={(e) => setReceiptField('paperWidthMm', e.target.value as '58' | '80')}
+              >
+                <option value="80">80 mm</option>
+                <option value="58">58 mm</option>
+              </select>
+            </label>
+            <div className="printers-templates" role="radiogroup" aria-disabled={!canEditFormat}>
               {receiptTemplates.map((template) => (
                 <button
                   key={template.id}
                   type="button"
+                  disabled={!canEditFormat}
                   className={`printers-template ${receiptForm.templateId === template.id ? 'is-active' : ''}`}
                   onClick={() => setReceiptField('templateId', template.id)}
                 >
@@ -667,8 +764,9 @@ export function PrinterSettingsPage(): JSX.Element {
             ) : null}
           </section>
 
-          <section className="printers-card">
-            <h3>Shop profile on receipt</h3>
+          <section className={`printers-card${canEditFormat ? '' : ' printers-card--readonly'}`}>
+            <h3>Central — shop profile on receipt</h3>
+            <fieldset disabled={!canEditFormat} className="printers-fieldset-reset">
             <label className="printers-field">
               <span>Legal / shop name</span>
               <input
@@ -724,11 +822,16 @@ export function PrinterSettingsPage(): JSX.Element {
                 onChange={(e) => setReceiptField('footerText', e.target.value)}
               />
             </label>
+            </fieldset>
           </section>
 
           <div className="printers-actions">
             <button type="submit" className="mart-btn" disabled={saving}>
-              {saving ? 'Saving…' : 'Save receipt settings'}
+              {saving
+                ? 'Saving…'
+                : canEditFormat
+                  ? 'Save connection + push format to central'
+                  : 'Save this terminal’s connection'}
             </button>
             <button
               type="button"

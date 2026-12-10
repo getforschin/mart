@@ -152,6 +152,11 @@ const posApi: PosApi = {
   printReceipt: (invoiceId: string) => ipcRenderer.invoke('pos:printReceipt', invoiceId),
   getReceiptPrintSettings: () => ipcRenderer.invoke('pos:getReceiptPrintSettings'),
   saveReceiptPrintSettings: (input) => ipcRenderer.invoke('pos:saveReceiptPrintSettings', input),
+  saveReceiptConnectionSettings: (input) =>
+    ipcRenderer.invoke('pos:saveReceiptConnectionSettings', input),
+  getReceiptFormatSyncMeta: () => ipcRenderer.invoke('pos:getReceiptFormatSyncMeta'),
+  refreshReceiptFormatFromCentral: () => ipcRenderer.invoke('pos:refreshReceiptFormatFromCentral'),
+  pushReceiptFormatToCentral: (input) => ipcRenderer.invoke('pos:pushReceiptFormatToCentral', input),
   listReceiptTemplates: () => ipcRenderer.invoke('pos:listReceiptTemplates'),
   listSystemPrinters: () => ipcRenderer.invoke('pos:listSystemPrinters'),
   previewReceipt: (invoiceId: string) => ipcRenderer.invoke('pos:previewReceipt', invoiceId),

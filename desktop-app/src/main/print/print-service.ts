@@ -36,6 +36,22 @@ import {
 
 const SETTINGS_KEY = 'receiptPrintSettings';
 const LABEL_SETTINGS_KEY = 'labelPrintSettings';
+/** ISO timestamp when format fields were last applied from central. */
+const FORMAT_SYNCED_AT_KEY = 'receiptPrintFormatSyncedAt';
+
+export interface CentralReceiptFormatPayload {
+  paperWidthMm?: 58 | 80;
+  templateId?: ReceiptPrintSettings['templateId'];
+  shopProfile?: Partial<ReceiptPrintSettings['shopProfile']>;
+  updatedAt?: string | null;
+  updatedByUserId?: string | null;
+}
+
+export interface ReceiptFormatSyncMeta {
+  syncedAt: string | null;
+  updatedAt: string | null;
+  updatedByUserId: string | null;
+}
 
 function defaultSettingsWithShopName(): ReceiptPrintSettings {
   return {
@@ -104,6 +120,73 @@ export function saveReceiptPrintSettings(
   }
   posDatabaseService.setConfigValue(SETTINGS_KEY, JSON.stringify(validated.value));
   return validated.value;
+}
+
+/**
+ * Apply shop-facing format from central DB. Preserves local device connection fields.
+ */
+export function applyCentralReceiptFormatSettings(
+  input: CentralReceiptFormatPayload,
+): ReceiptPrintSettings {
+  const current = getReceiptPrintSettings();
+  const next = saveReceiptPrintSettings({
+    connection: current.connection,
+    deviceName: current.deviceName,
+    host: current.host,
+    port: current.port,
+    profile: current.profile,
+    autoCut: current.autoCut,
+    openDrawerOnCash: current.openDrawerOnCash,
+    silent: current.silent,
+    preferEscPos: current.preferEscPos,
+    paperWidthMm: input.paperWidthMm ?? current.paperWidthMm,
+    templateId: input.templateId ?? current.templateId,
+    shopProfile: {
+      ...current.shopProfile,
+      ...(input.shopProfile ?? {}),
+      addressLines: Array.isArray(input.shopProfile?.addressLines)
+        ? input.shopProfile!.addressLines
+        : current.shopProfile.addressLines,
+      footerLines: Array.isArray(input.shopProfile?.footerLines)
+        ? input.shopProfile!.footerLines
+        : current.shopProfile.footerLines,
+    },
+  });
+  const syncedAt = input.updatedAt?.trim() || new Date().toISOString();
+  posDatabaseService.setConfigValue(FORMAT_SYNCED_AT_KEY, syncedAt);
+  if (input.updatedByUserId) {
+    posDatabaseService.setConfigValue('receiptPrintFormatUpdatedBy', input.updatedByUserId);
+  }
+  return next;
+}
+
+/** Persist only this terminal's printer connection — never overwrite central format fields. */
+export function saveReceiptConnectionSettings(
+  input: Partial<ReceiptPrintSettings>,
+): ReceiptPrintSettings {
+  const current = getReceiptPrintSettings();
+  return saveReceiptPrintSettings({
+    paperWidthMm: current.paperWidthMm,
+    templateId: current.templateId,
+    shopProfile: current.shopProfile,
+    connection: input.connection ?? current.connection,
+    deviceName: input.deviceName ?? current.deviceName,
+    host: input.host ?? current.host,
+    port: input.port ?? current.port,
+    profile: input.profile ?? current.profile,
+    autoCut: input.autoCut ?? current.autoCut,
+    openDrawerOnCash: input.openDrawerOnCash ?? current.openDrawerOnCash,
+    silent: input.silent ?? current.silent,
+    preferEscPos: input.preferEscPos ?? current.preferEscPos,
+  });
+}
+
+export function getReceiptFormatSyncMeta(): ReceiptFormatSyncMeta {
+  return {
+    syncedAt: posDatabaseService.getConfigValue(FORMAT_SYNCED_AT_KEY),
+    updatedAt: posDatabaseService.getConfigValue(FORMAT_SYNCED_AT_KEY),
+    updatedByUserId: posDatabaseService.getConfigValue('receiptPrintFormatUpdatedBy'),
+  };
 }
 
 export function listReceiptTemplates() {

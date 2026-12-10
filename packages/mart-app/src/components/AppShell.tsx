@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MODULE_LABELS, type MartModule, type MartSessionInfo } from '../types';
+import { moduleFromPath, pathForModule } from '../moduleRoutes';
 import { useDataPort } from '../context';
 import { BillingAmendProvider } from '../billingAmendContext';
 import { SyncStatusHeader } from './SyncStatusHeader';
@@ -21,6 +22,11 @@ import { DeadStockPage } from '../pages/DeadStockPage';
 import { HelpPage } from '../pages/HelpPage';
 import { SupportPage } from '../pages/SupportPage';
 import { PrinterSettingsPage } from '../pages/PrinterSettingsPage';
+
+function resolveInitialModule(fallback: MartModule, syncUrl: boolean): MartModule {
+  if (!syncUrl || typeof window === 'undefined') return fallback;
+  return moduleFromPath(window.location.pathname) ?? fallback;
+}
 
 const NAV_ORDER: MartModule[] = [
   'dashboard',
@@ -55,6 +61,11 @@ export interface AppShellProps {
   /** Optional web-admin POS installer downloads. Hidden from nav when omitted. */
   downloadsSlot?: ReactNode;
   initialModule?: MartModule;
+  /**
+   * Keep the browser URL in sync with the active module (e.g. `/customers`).
+   * Enables deep links and browser refresh restoring the same page. Use on admin web only.
+   */
+  syncUrl?: boolean;
 }
 
 export function AppShell({
@@ -64,25 +75,16 @@ export function AppShell({
   printersSlot,
   downloadsSlot,
   initialModule = 'dashboard',
+  syncUrl = false,
 }: AppShellProps): JSX.Element {
   const port = useDataPort();
-  const [module, setModule] = useState<MartModule>(initialModule);
+  const [module, setModule] = useState<MartModule>(() => resolveInitialModule(initialModule, syncUrl));
   const [session, setSession] = useState<MartSessionInfo | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     void port.getSessionInfo().then(setSession);
   }, [port]);
-
-  const go = (id: MartModule): void => {
-    setModule(id);
-    setMenuOpen(false);
-  };
-
-  const onStartAmend = useCallback(() => {
-    setModule('billing');
-    setMenuOpen(false);
-  }, []);
 
   const navItems = NAV_ORDER.filter((id) => {
     // Web: built-in central receipt settings. POS: host passes printersSlot (device + format).
@@ -91,6 +93,72 @@ export function AppShell({
     if (id === 'support') return port.mode === 'online';
     return true;
   });
+
+  const isNavAllowed = useCallback(
+    (id: MartModule): boolean => {
+      if (id === 'printers') return printersSlot != null || port.mode === 'online';
+      if (id === 'downloads') return downloadsSlot != null;
+      if (id === 'support') return port.mode === 'online';
+      return true;
+    },
+    [downloadsSlot, port.mode, printersSlot],
+  );
+
+  const go = useCallback(
+    (id: MartModule, historyMode: 'push' | 'replace' | 'none' = 'push'): void => {
+      const next = isNavAllowed(id) ? id : initialModule;
+      setModule(next);
+      setMenuOpen(false);
+      if (!syncUrl || historyMode === 'none' || typeof window === 'undefined') return;
+      const path = pathForModule(next);
+      if (window.location.pathname === path) return;
+      if (historyMode === 'replace') {
+        window.history.replaceState({ module: next }, '', path);
+      } else {
+        window.history.pushState({ module: next }, '', path);
+      }
+    },
+    [initialModule, isNavAllowed, syncUrl],
+  );
+
+  useEffect(() => {
+    if (!syncUrl || typeof window === 'undefined') return;
+
+    const resolveFromLocation = (): MartModule => {
+      const fromUrl = moduleFromPath(window.location.pathname);
+      if (fromUrl && isNavAllowed(fromUrl)) return fromUrl;
+      return isNavAllowed(initialModule) ? initialModule : 'dashboard';
+    };
+
+    const syncPath = (next: MartModule, mode: 'replace' | 'none' = 'replace'): void => {
+      const path = pathForModule(next);
+      if (mode === 'none' || window.location.pathname === path) return;
+      window.history.replaceState({ module: next }, '', path);
+    };
+
+    const next = resolveFromLocation();
+    setModule(next);
+    syncPath(next);
+
+    const onPopState = (): void => {
+      const popped = resolveFromLocation();
+      setModule(popped);
+      setMenuOpen(false);
+      syncPath(popped);
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [syncUrl, isNavAllowed, initialModule]);
+
+  useEffect(() => {
+    if (!syncUrl || typeof document === 'undefined') return;
+    document.title = `${MODULE_LABELS[module]} · ${brand}`;
+  }, [syncUrl, module, brand]);
+
+  const onStartAmend = useCallback(() => {
+    go('billing');
+  }, [go]);
 
   const renderModule = (): ReactNode => {
     switch (module) {
@@ -200,8 +268,11 @@ export function AppShell({
                 <strong>{MODULE_LABELS[module]}</strong>
                 {session ? (
                   <span>
+                    {syncUrl ? `${pathForModule(module)} · ` : ''}
                     {session.facilityName} · {session.displayName}
                   </span>
+                ) : syncUrl ? (
+                  <span>{pathForModule(module)}</span>
                 ) : null}
               </div>
             </div>

@@ -211,6 +211,17 @@ export function PackingPage(): JSX.Element {
             <em>{history.length}</em>
           </button>
         </div>
+        <button
+          type="button"
+          className="mart-btn mart-btn--ghost mart-btn--sm"
+          disabled={loading}
+          onClick={() => {
+            void loadBase();
+            if (facilityId) void loadFacilityData(facilityId);
+          }}
+        >
+          {loading ? '…' : 'Refresh'}
+        </button>
       </div>
 
       {error ? <p className="mart-error">{error}</p> : null}

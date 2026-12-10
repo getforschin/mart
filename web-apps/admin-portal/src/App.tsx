@@ -216,6 +216,7 @@ export default function App(): JSX.Element {
         <AppShell
           brand="CNP Mart"
           initialModule="billing"
+          syncUrl
           onLogout={logout}
           downloadsSlot={<DownloadsPage />}
         />

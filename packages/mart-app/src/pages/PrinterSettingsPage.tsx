@@ -206,8 +206,8 @@ export function PrinterSettingsPage(): JSX.Element {
             'View only'
           )}
         </span>
-        <button type="button" className="mart-btn mart-btn--ghost" onClick={() => void load()}>
-          Reload
+        <button type="button" className="mart-btn mart-btn--ghost" onClick={() => void load()} disabled={loading}>
+          {loading ? '…' : 'Refresh'}
         </button>
       </div>
 

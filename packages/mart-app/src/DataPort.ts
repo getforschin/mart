@@ -34,6 +34,7 @@ import type {
   MartSupportTicket,
   MartSupportTicketDetail,
   MartSupportStats,
+  MartOperator,
   CreateSupportTicketInput,
   ListSupportTicketsOptions,
   SupportTicketStatus,
@@ -46,6 +47,8 @@ import type {
 export interface DataPort {
   mode: 'online' | 'offline';
   getSessionInfo(): Promise<MartSessionInfo | null>;
+  /** Online: staff users from central DB (for Help roles list). */
+  listOperators?(): Promise<MartOperator[]>;
   getSyncStatus(): Promise<SyncStatusSnapshot>;
   subscribeSyncStatus?(callback: (status: SyncStatusSnapshot) => void): () => void;
   /** Offline POS: push outbox + pull central (background). Online admin: no-op or refresh. */

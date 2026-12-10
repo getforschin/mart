@@ -291,20 +291,30 @@ export function SupportPage(): JSX.Element {
           <h2>Support</h2>
           <p className="lead">{subtitle}</p>
         </div>
-        {submitter ? (
+        <div className="support-head__actions">
           <button
             type="button"
-            className="mart-btn"
-            onClick={() => {
-              setComposing(true);
-              setSelectedId(null);
-              setDetail(null);
-              setMobileShowThread(true);
-            }}
+            className="mart-btn mart-btn--ghost"
+            disabled={loading}
+            onClick={() => void loadList()}
           >
-            New ticket
+            {loading ? '…' : 'Refresh'}
           </button>
-        ) : null}
+          {submitter ? (
+            <button
+              type="button"
+              className="mart-btn"
+              onClick={() => {
+                setComposing(true);
+                setSelectedId(null);
+                setDetail(null);
+                setMobileShowThread(true);
+              }}
+            >
+              New ticket
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {stats ? (

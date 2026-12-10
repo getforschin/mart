@@ -636,7 +636,17 @@ export class ErpService {
     return getDataSource()
       .getRepository(User)
       .find({
-        where: { tenantId, role: In([UserRole.MART_ADMIN, UserRole.STORE_MANAGER, UserRole.CASHIER, UserRole.SALESMAN]) },
+        where: {
+          tenantId,
+          role: In([
+            UserRole.SUPERADMIN,
+            UserRole.MART_ADMIN,
+            UserRole.STORE_MANAGER,
+            UserRole.CASHIER,
+            UserRole.DELIVERY_AGENT,
+            UserRole.SALESMAN,
+          ]),
+        },
         order: { fullName: 'ASC' },
       });
   }

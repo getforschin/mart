@@ -221,6 +221,18 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       return opts.session ?? { displayName: 'Admin', facilityName: 'Central', role: 'MART_ADMIN' };
     },
 
+    async listOperators() {
+      const rows = await api<Array<Record<string, unknown>>>(opts, '/api/v1/catalog/operators');
+      return rows.map((r) => ({
+        id: String(r.id),
+        fullName: String(r.fullName ?? ''),
+        role: String(r.role ?? ''),
+        username: (r.username as string | null | undefined) ?? null,
+        email: r.email != null ? String(r.email) : undefined,
+        isActive: r.isActive !== false,
+      }));
+    },
+
     async getSyncStatus(): Promise<SyncStatusSnapshot> {
       try {
         const response = await fetch(`${opts.apiBaseUrl}/api/v1/health`, {

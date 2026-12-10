@@ -673,46 +673,49 @@ export function StockPage(): JSX.Element {
     <div className="mart-page stock-page mart-page--fill">
       <div className="mart-page-head stock-head">
         <h2>Stock</h2>
-        {mode === 'browse' || mode === 'locations' ? (
-          <div className="stock-search">
-            <input
-              className="mart-input"
-              value={mode === 'locations' ? locationQuery : query}
-              onChange={(e) =>
-                mode === 'locations' ? setLocationQuery(e.target.value) : setQuery(e.target.value)
-              }
-              placeholder="Search as you type — product, barcode, lot"
-              aria-label="Search stock"
-            />
-            {(mode === 'browse' ? query.trim() || hasColumnFilters : locationQuery.trim()) ? (
-              <button
-                type="button"
-                className="mart-btn mart-btn--ghost mart-btn--sm"
-                onClick={() => {
-                  if (mode === 'locations') {
-                    setLocationQuery('');
-                    void loadLocations('');
-                  } else {
-                    setQuery('');
-                    setColumnFilters(EMPTY_STOCK_FILTERS);
-                  }
-                }}
-              >
-                Clear
-              </button>
-            ) : null}
-            {mode === 'locations' ? (
-              <button
-                type="button"
-                className="mart-btn mart-btn--ghost mart-btn--sm"
-                disabled={loading}
-                onClick={() => void loadLocations(locationQuery)}
-              >
-                {loading ? '…' : 'Refresh'}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="stock-search">
+          {mode === 'browse' || mode === 'locations' ? (
+            <>
+              <input
+                className="mart-input"
+                value={mode === 'locations' ? locationQuery : query}
+                onChange={(e) =>
+                  mode === 'locations' ? setLocationQuery(e.target.value) : setQuery(e.target.value)
+                }
+                placeholder="Search as you type — product, barcode, lot"
+                aria-label="Search stock"
+              />
+              {(mode === 'browse' ? query.trim() || hasColumnFilters : locationQuery.trim()) ? (
+                <button
+                  type="button"
+                  className="mart-btn mart-btn--ghost mart-btn--sm"
+                  onClick={() => {
+                    if (mode === 'locations') {
+                      setLocationQuery('');
+                      void loadLocations('');
+                    } else {
+                      setQuery('');
+                      setColumnFilters(EMPTY_STOCK_FILTERS);
+                    }
+                  }}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </>
+          ) : null}
+          <button
+            type="button"
+            className="mart-btn mart-btn--ghost mart-btn--sm"
+            disabled={loading}
+            onClick={() => {
+              if (mode === 'locations') void loadLocations(locationQuery);
+              else void load(query, true);
+            }}
+          >
+            {loading ? '…' : 'Refresh'}
+          </button>
+        </div>
       </div>
 
       <div className="stock-modes" role="tablist" aria-label="Stock views">

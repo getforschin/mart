@@ -8,7 +8,7 @@ import {
   type HelpCategory,
   type HelpTopic,
 } from '../help/helpTopics';
-import { MODULE_LABELS, type MartModule } from '../types';
+import { MODULE_LABELS, type MartModule, type MartOperator } from '../types';
 
 const CATEGORY_ORDER: HelpCategory[] = [
   'start',
@@ -19,9 +19,37 @@ const CATEGORY_ORDER: HelpCategory[] = [
   'settings',
 ];
 
+const ROLE_ORDER = [
+  'SUPERADMIN',
+  'MART_ADMIN',
+  'STORE_MANAGER',
+  'CASHIER',
+  'SALESMAN',
+  'DELIVERY_AGENT',
+  'CUSTOMER',
+] as const;
+
 export interface HelpPageProps {
   onNavigate: (module: MartModule) => void;
   hasPrinters?: boolean;
+}
+
+function groupOperatorsByRole(operators: MartOperator[]): Array<{ role: string; names: string[] }> {
+  const map = new Map<string, string[]>();
+  for (const role of ROLE_ORDER) map.set(role, []);
+  for (const op of operators) {
+    if (op.isActive === false) continue;
+    const role = String(op.role || '').toUpperCase();
+    const name = op.fullName?.trim();
+    if (!name) continue;
+    const list = map.get(role) ?? [];
+    list.push(name);
+    map.set(role, list);
+  }
+  return ROLE_ORDER.map((role) => ({
+    role,
+    names: map.get(role) ?? [],
+  })).filter((row) => row.role !== 'CUSTOMER' || row.names.length > 0);
 }
 
 export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JSX.Element {
@@ -29,6 +57,9 @@ export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JS
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<HelpCategory | 'all'>('all');
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [operators, setOperators] = useState<MartOperator[]>([]);
+  const [operatorsLoading, setOperatorsLoading] = useState(false);
+  const [operatorsError, setOperatorsError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   const available = useMemo(
@@ -60,7 +91,37 @@ export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JS
     }
   }, [filtered, activeId]);
 
+  useEffect(() => {
+    if (!port.listOperators) {
+      setOperators([]);
+      setOperatorsError(null);
+      return;
+    }
+    let cancelled = false;
+    setOperatorsLoading(true);
+    setOperatorsError(null);
+    void port
+      .listOperators()
+      .then((rows) => {
+        if (!cancelled) setOperators(rows);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setOperators([]);
+          setOperatorsError(err instanceof Error ? err.message : 'Could not load users');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setOperatorsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [port]);
+
+  const usersByRole = useMemo(() => groupOperatorsByRole(operators), [operators]);
   const active = filtered.find((t) => t.id === activeId) ?? filtered[0] ?? null;
+  const showRoleUsers = active?.id === 'roles-features';
 
   const openTopic = (topic: HelpTopic): void => {
     setActiveId(topic.id);
@@ -197,6 +258,30 @@ export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JS
                   ))}
                 </ol>
               </div>
+
+              {showRoleUsers ? (
+                <div className="help-role-users">
+                  <h4>Users in this store (from database)</h4>
+                  {operatorsLoading ? (
+                    <p className="mart-muted">Loading user names…</p>
+                  ) : operatorsError ? (
+                    <p className="mart-muted">{operatorsError}</p>
+                  ) : !port.listOperators ? (
+                    <p className="mart-muted">User list is available in online Admin.</p>
+                  ) : (
+                    <ul className="help-role-users__list">
+                      {usersByRole.map((row) => (
+                        <li key={row.role}>
+                          <strong>{row.role}</strong>
+                          <span>
+                            {row.names.length > 0 ? row.names.join(', ') : '— no users —'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : null}
 
               {active.module ? (
                 <p className="help-hint">

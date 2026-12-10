@@ -538,6 +538,16 @@ export interface MartSessionInfo {
   role?: string;
 }
 
+/** Staff / operator account for help and admin lists. */
+export interface MartOperator {
+  id: string;
+  fullName: string;
+  role: string;
+  username?: string | null;
+  email?: string;
+  isActive?: boolean;
+}
+
 export interface CreateCustomerInput {
   id?: string;
   name: string;

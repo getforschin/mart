@@ -4510,6 +4510,48 @@
   line-height: 1.4;
 }
 
+.help-role-users {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(19, 32, 25, 0.08);
+}
+
+.help-role-users h4 {
+  margin: 0 0 0.45rem;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #405048;
+}
+
+.help-role-users__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.help-role-users__list li {
+  display: grid;
+  grid-template-columns: minmax(8.5rem, 11rem) minmax(0, 1fr);
+  gap: 0.5rem 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  align-items: baseline;
+}
+
+.help-role-users__list strong {
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  color: #2a3830;
+}
+
+.help-role-users__list span {
+  color: #3a4840;
+  min-width: 0;
+}
+
 .help-hint {
   margin: 0.9rem 0 0;
   font-size: 0.78rem;
@@ -5224,6 +5266,13 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
+}
+
+.support-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .support-stats {

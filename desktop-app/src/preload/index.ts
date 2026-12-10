@@ -59,6 +59,8 @@ const posApi: PosApi = {
     ipcRenderer.invoke('pos:resolveBarcode', barcode),
   searchProducts: (query: string): Promise<ProductSearchHit[]> =>
     ipcRenderer.invoke('pos:searchProducts', query),
+  searchReturnableLines: (query: string): Promise<import('../shared/types').ReturnableLineHit[]> =>
+    ipcRenderer.invoke('pos:searchReturnableLines', query),
   previewNextInvoiceNumber: (): Promise<string> =>
     ipcRenderer.invoke('pos:previewNextInvoiceNumber'),
   listInventory: (

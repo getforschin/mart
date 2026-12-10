@@ -6,6 +6,7 @@ import {
   PosCustomer,
   PosSession,
   ProductSearchHit,
+  ReturnableLineHit,
   SaleType,
 } from '../../shared/types';
 import { usePosBilling } from '../hooks/usePosBilling';
@@ -30,6 +31,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
   const billing = usePosBilling(session);
   const [barcodeInput, setBarcodeInput] = useState('');
   const [searchHits, setSearchHits] = useState<ProductSearchHit[]>([]);
+  const [returnHits, setReturnHits] = useState<ReturnableLineHit[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [customerMobileInput, setCustomerMobileInput] = useState('');
   const [customerNameInput, setCustomerNameInput] = useState('');
@@ -161,14 +163,28 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
       window.clearTimeout(searchTimer.current);
     }
     const trimmed = value.trim();
-    if (trimmed.length < 2 || looksLikeBarcode(trimmed)) {
+    // RETURN mode: allow digit strings (invoice numbers look like barcodes).
+    if (
+      trimmed.length < 2 ||
+      (billing.saleType !== SaleType.RETURN && looksLikeBarcode(trimmed))
+    ) {
       setSearchHits([]);
+      setReturnHits([]);
       setSearchOpen(false);
       return;
     }
     searchTimer.current = window.setTimeout(() => {
+      if (billing.saleType === SaleType.RETURN) {
+        void billing.searchReturnableLines(trimmed).then((hits) => {
+          setReturnHits(hits);
+          setSearchHits([]);
+          setSearchOpen(hits.length > 0);
+        });
+        return;
+      }
       void billing.searchProducts(trimmed).then((hits) => {
         setSearchHits(hits);
+        setReturnHits([]);
         setSearchOpen(hits.length > 0);
       });
     }, 180);
@@ -207,9 +223,31 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
     const value = barcodeInput.trim();
     if (!value) return;
 
-    if (!looksLikeBarcode(value)) {
+    if (billing.saleType === SaleType.RETURN || !looksLikeBarcode(value)) {
       void (async () => {
         try {
+          if (billing.saleType === SaleType.RETURN) {
+            const hits =
+              returnHits.length > 0
+                ? returnHits
+                : await billing.searchReturnableLines(value);
+            if (hits.length === 0) {
+              billing.setScanError(`No bill / sold lines matching "${value}"`);
+              setReturnHits([]);
+              setSearchOpen(false);
+              return;
+            }
+            setReturnHits(hits);
+            setSearchOpen(true);
+            // Invoice-number hits can span many lines — open list; don't auto-pick.
+            const uniqueBills = new Set(hits.map((h) => h.invoiceId));
+            if (uniqueBills.size === 1 && hits.length === 1) {
+              pickReturnable(hits[0]);
+            } else {
+              billing.setScanError(null);
+            }
+            return;
+          }
           const hits =
             searchHits.length > 0 ? searchHits : await billing.searchProducts(value);
           if (hits.length === 0) {
@@ -233,6 +271,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
     void billing.scanBarcode(value);
     setBarcodeInput('');
     setSearchHits([]);
+    setReturnHits([]);
     setSearchOpen(false);
     inputRef.current?.focus();
   };
@@ -240,8 +279,20 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
   const pickProduct = async (hit: ProductSearchHit): Promise<void> => {
     setBarcodeInput('');
     setSearchHits([]);
+    setReturnHits([]);
     setSearchOpen(false);
     await billing.addProductByBarcode(hit.baseBarcode);
+    inputRef.current?.focus();
+  };
+
+  const pickReturnable = (hit: ReturnableLineHit): void => {
+    setBarcodeInput('');
+    setSearchHits([]);
+    setReturnHits([]);
+    setSearchOpen(false);
+    billing.addReturnableLine(hit);
+    setCustomerMobileInput(hit.customerMobile);
+    setCustomerNameInput(hit.customerName === 'Walk-in' ? '' : hit.customerName);
     inputRef.current?.focus();
   };
 
@@ -408,7 +459,13 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
               key={type}
               type="button"
               className={`sale-type-btn ${billing.saleType === type ? 'active' : ''}`}
-              onClick={() => billing.setSaleType(type)}
+              onClick={() => {
+                billing.setSaleType(type);
+                if (type !== SaleType.RETURN) {
+                  billing.setReturnOfInvoiceId(null);
+                  setReturnHits([]);
+                }
+              }}
             >
               {label}
             </button>
@@ -600,11 +657,33 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                 onBlur={() => {
                   window.setTimeout(() => setSearchOpen(false), 150);
                 }}
-                placeholder="Scan barcode, or type product name…"
+                placeholder={
+                  billing.saleType === SaleType.RETURN
+                    ? 'Invoice no., customer, or sold item…'
+                    : 'Scan barcode, or type product name…'
+                }
                 disabled={billing.processing}
                 autoComplete="off"
               />
-              {searchOpen && searchHits.length > 0 && (
+              {searchOpen && billing.saleType === SaleType.RETURN && returnHits.length > 0 && (
+                <ul className="product-suggest">
+                  {returnHits.map((hit) => (
+                    <li key={`${hit.orderItemId}-${hit.invoiceId}`}>
+                      <button type="button" onMouseDown={() => pickReturnable(hit)}>
+                        <span className="product-suggest__name">{hit.productName}</span>
+                        <span className="product-suggest__meta">
+                          {hit.customerName}
+                          {hit.invoiceNumber ? ` · ${hit.invoiceNumber}` : ''}
+                          {` · returnable ${hit.quantityReturnable}`}
+                          {` · ₹${hit.unitPrice.toFixed(2)}`}
+                          {` · bill ₹${hit.invoiceTotal.toFixed(0)}`}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {searchOpen && billing.saleType !== SaleType.RETURN && searchHits.length > 0 && (
                 <ul className="product-suggest">
                   {searchHits.map((hit) => (
                     <li key={hit.productId}>
@@ -722,14 +801,16 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
         <aside className="billing-right">
           <div className="summary-card">
             {billing.saleType === SaleType.RETURN ? (
-              <label>
-                Original Invoice ID
-                <input
-                  value={billing.returnOfInvoiceId ?? ''}
-                  onChange={(e) => billing.setReturnOfInvoiceId(e.target.value.trim() || null)}
-                  placeholder="Optional — marks original RETURNED"
-                />
-              </label>
+              <div className="summary-lines" style={{ marginBottom: 8 }}>
+                <div>
+                  <dt>Against bill</dt>
+                  <dd>
+                    {billing.returnOfInvoiceId
+                      ? billing.returnOfInvoiceId.slice(0, 8)
+                      : 'Pick a sold line'}
+                  </dd>
+                </div>
+              </div>
             ) : null}
 
             <dl className="summary-lines">

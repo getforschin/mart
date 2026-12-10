@@ -152,6 +152,7 @@ async function bootstrap(): Promise<void> {
   app.use('/api/v1/sms', tenantContextMiddleware);
   app.use('/api/v1/ecommerce', tenantContextMiddleware);
   app.use('/api/v1/reports', tenantContextMiddleware);
+  app.use('/api/v1/receipt-print', tenantContextMiddleware);
 
   // Meta WhatsApp webhook (no tenant auth — verified via hub.challenge)
   const { whatsappService } = await import('./core/services/whatsapp.service');

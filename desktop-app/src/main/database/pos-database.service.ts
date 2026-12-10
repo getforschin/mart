@@ -22,6 +22,7 @@ import {
   PosConfig,
   PosCustomer,
   ProductSearchHit,
+  ReturnableLineHit,
   SaleEditLogEntry,
   SaleType,
   SalesReportSummary,
@@ -579,9 +580,8 @@ export class PosDatabaseService {
     }
 
     if (isReturn && payload.returnOfInvoiceId) {
-      db.prepare(
-        `UPDATE order_invoices_local SET status = 'RETURNED' WHERE id = @id AND status = 'COMPLETED'`,
-      ).run({ id: payload.returnOfInvoiceId });
+      this.assertReturnQuantitiesAllowed(payload.returnOfInvoiceId, payload.items, invoiceId);
+      this.refreshOriginalReturnStatus(payload.returnOfInvoiceId);
     }
 
     if (
@@ -2350,6 +2350,280 @@ export class PosDatabaseService {
       .sort((a, b) => a.productName.localeCompare(b.productName))
       .slice(0, limit)
       .map(({ prices: _prices, ...hit }) => hit);
+  }
+
+  /**
+   * RETURN mode search: previously sold lines that still have returnable qty.
+   * Matches product name / customer / invoice number.
+   */
+  searchReturnableLines(query: string, limit = 40): ReturnableLineHit[] {
+    const normalized = query.trim();
+    if (normalized.length < 1) return [];
+
+    const config = this.getConfig();
+    const { text, numbers } = parseItemSearchQuery(normalized);
+    const prefilter = (text[0] ?? (numbers[0] != null ? String(numbers[0]) : '')).replace(/%/g, '');
+    const like = prefilter ? `%${prefilter}%` : '%';
+
+    const rows = getDatabase()
+      .prepare(
+        `SELECT o.id AS invoice_id,
+                o.invoice_number,
+                o.customer_mobile,
+                o.customer_payload,
+                o.final_payable AS invoice_total,
+                o.created_at AS sold_at,
+                i.id AS order_item_id,
+                i.product_id,
+                i.lot_id,
+                i.quantity AS qty_sold,
+                i.unit_price,
+                i.mrp,
+                i.discount_percent,
+                i.barcode,
+                i.batch_number,
+                i.company,
+                i.size,
+                COALESCE(l.product_name, '') AS product_name,
+                COALESCE(l.product_sku, '') AS product_sku,
+                COALESCE(NULLIF(l.base_barcode, ''), NULLIF(i.barcode, ''), '') AS base_barcode
+         FROM order_items_local i
+         JOIN order_invoices_local o ON o.id = i.order_id
+         LEFT JOIN product_lots_local l ON l.id = i.lot_id
+         WHERE o.facility_id = @facility_id
+           AND o.sale_type != 'RETURN'
+           AND o.status IN ('COMPLETED', 'RETURNED')
+           AND (
+             @prefilter = ''
+             OR COALESCE(l.product_name, '') LIKE @like COLLATE NOCASE
+             OR COALESCE(l.product_sku, '') LIKE @like COLLATE NOCASE
+             OR COALESCE(l.base_barcode, '') LIKE @like COLLATE NOCASE
+             OR COALESCE(i.barcode, '') LIKE @like COLLATE NOCASE
+             OR COALESCE(i.company, '') LIKE @like COLLATE NOCASE
+             OR COALESCE(o.invoice_number, '') LIKE @like COLLATE NOCASE
+             OR COALESCE(o.customer_mobile, '') LIKE @like COLLATE NOCASE
+             OR o.customer_payload LIKE @like COLLATE NOCASE
+             OR CAST(i.unit_price AS TEXT) LIKE @like
+             OR CAST(i.mrp AS TEXT) LIKE @like
+           )
+         ORDER BY o.created_at DESC
+         LIMIT @fetch_limit`,
+      )
+      .all({
+        facility_id: config.facilityId,
+        like,
+        prefilter,
+        fetch_limit: Math.max(limit * 30, 300),
+      }) as Array<Record<string, unknown>>;
+
+    const returnedCache = new Map<string, Map<string, number>>();
+    const aggregated = new Map<
+      string,
+      ReturnableLineHit & { prices: number[] }
+    >();
+
+    for (const row of rows) {
+      const invoiceId = String(row.invoice_id);
+      const productId = String(row.product_id);
+      const lotId = String(row.lot_id);
+      const productName = String(row.product_name ?? '');
+      const productSku = String(row.product_sku ?? '');
+      const baseBarcode = String(row.base_barcode ?? '');
+      const company = String(row.company ?? '');
+      const unitPrice = Number(row.unit_price ?? 0);
+      const mrp = Number(row.mrp ?? 0);
+      const qtySold = Number(row.qty_sold ?? 0);
+
+      let payload: Record<string, string> = {};
+      try {
+        payload = JSON.parse(String(row.customer_payload ?? '{}')) as Record<string, string>;
+      } catch {
+        payload = {};
+      }
+      const customerName =
+        payload.name && payload.name !== 'Walk-in Customer' ? String(payload.name) : '';
+      const customerMobile = String(row.customer_mobile ?? payload.phone ?? '');
+      const invoiceNumber = String(row.invoice_number ?? '');
+
+      const qLower = normalized.toLowerCase();
+      const qDigits = normalized.replace(/\D/g, '');
+      const invoiceDigits = invoiceNumber.replace(/\D/g, '');
+      const matchesProduct = matchesItemSearch(normalized, {
+        name: productName || customerName || invoiceNumber,
+        sku: productSku,
+        barcode: baseBarcode,
+        company: company || customerMobile,
+        prices: [mrp, unitPrice].filter((n) => Number.isFinite(n) && n > 0),
+      });
+      const matchesBill =
+        customerName.toLowerCase().includes(qLower) ||
+        customerMobile.includes(normalized) ||
+        customerMobile.replace(/\D/g, '').includes(qDigits) ||
+        invoiceNumber.toLowerCase().includes(qLower) ||
+        (qDigits.length >= 4 && invoiceDigits.includes(qDigits)) ||
+        (qDigits.length >= 4 && invoiceId.replace(/-/g, '').includes(qDigits));
+      if (!matchesProduct && !matchesBill) continue;
+
+      const aggKey = `${invoiceId}|${productId}|${lotId}|${unitPrice}`;
+      const existing = aggregated.get(aggKey);
+      if (existing) {
+        existing.quantitySold += qtySold;
+        continue;
+      }
+
+      aggregated.set(aggKey, {
+        invoiceId,
+        invoiceNumber,
+        orderItemId: String(row.order_item_id),
+        productId,
+        lotId,
+        productName: productName || 'Item',
+        productSku,
+        baseBarcode,
+        company,
+        size: String(row.size ?? ''),
+        batchNumber: String(row.batch_number ?? ''),
+        mrp,
+        unitPrice,
+        discountPercent: Number(row.discount_percent ?? 0),
+        quantitySold: qtySold,
+        quantityReturned: 0,
+        quantityReturnable: 0,
+        customerName: customerName || 'Walk-in',
+        customerMobile,
+        customerId: payload.id ? String(payload.id) : null,
+        invoiceTotal: Number(row.invoice_total ?? 0),
+        soldAt: String(row.sold_at ?? ''),
+        prices: [mrp, unitPrice].filter((n) => Number.isFinite(n) && n > 0),
+      });
+    }
+
+    const hits: ReturnableLineHit[] = [];
+    for (const hit of aggregated.values()) {
+      let returnedMap = returnedCache.get(hit.invoiceId);
+      if (!returnedMap) {
+        returnedMap = this.getReturnedQtyMap(hit.invoiceId);
+        returnedCache.set(hit.invoiceId, returnedMap);
+      }
+      const key = `${hit.productId}|${hit.lotId}`;
+      const quantityReturned = returnedMap.get(key) ?? 0;
+      // Shared returned pool across same lot — subtract prior hits' sold qty already counted returnable.
+      const priorSoldSameLot = hits
+        .filter(
+          (h) =>
+            h.invoiceId === hit.invoiceId &&
+            h.productId === hit.productId &&
+            h.lotId === hit.lotId,
+        )
+        .reduce((s, h) => s + h.quantitySold, 0);
+      const returnedLeft = Math.max(0, quantityReturned - priorSoldSameLot);
+      const returnedForThis = Math.min(hit.quantitySold, returnedLeft);
+      const quantityReturnable = Math.max(0, hit.quantitySold - returnedForThis);
+      if (quantityReturnable <= 0) continue;
+
+      const { prices: _prices, ...rest } = hit;
+      hits.push({
+        ...rest,
+        quantityReturned: returnedForThis,
+        quantityReturnable,
+      });
+      if (hits.length >= limit) break;
+    }
+
+    return hits;
+  }
+
+  private getReturnedQtyMap(
+    originalInvoiceId: string,
+    excludeReturnInvoiceId?: string,
+  ): Map<string, number> {
+    const rows = getDatabase()
+      .prepare(
+        `SELECT i.product_id, i.lot_id, SUM(i.quantity) AS qty
+         FROM order_items_local i
+         JOIN order_invoices_local o ON o.id = i.order_id
+         WHERE o.return_of_invoice_id = @id
+           AND o.sale_type = 'RETURN'
+           AND o.status = 'COMPLETED'
+           AND (@exclude_id IS NULL OR o.id != @exclude_id)
+         GROUP BY i.product_id, i.lot_id`,
+      )
+      .all({
+        id: originalInvoiceId,
+        exclude_id: excludeReturnInvoiceId ?? null,
+      }) as Array<Record<string, unknown>>;
+
+    const map = new Map<string, number>();
+    for (const row of rows) {
+      map.set(`${String(row.product_id)}|${String(row.lot_id)}`, Number(row.qty ?? 0));
+    }
+    return map;
+  }
+
+  private getSoldQtyMap(originalInvoiceId: string): Map<string, number> {
+    const rows = getDatabase()
+      .prepare(
+        `SELECT product_id, lot_id, SUM(quantity) AS qty
+         FROM order_items_local
+         WHERE order_id = @id
+         GROUP BY product_id, lot_id`,
+      )
+      .all({ id: originalInvoiceId }) as Array<Record<string, unknown>>;
+    const map = new Map<string, number>();
+    for (const row of rows) {
+      map.set(`${String(row.product_id)}|${String(row.lot_id)}`, Number(row.qty ?? 0));
+    }
+    return map;
+  }
+
+  private assertReturnQuantitiesAllowed(
+    originalInvoiceId: string,
+    items: Array<{ productId: string; lotId: string; quantity: number; productName: string }>,
+    excludeReturnInvoiceId?: string,
+  ): void {
+    const sold = this.getSoldQtyMap(originalInvoiceId);
+    const returned = this.getReturnedQtyMap(originalInvoiceId, excludeReturnInvoiceId);
+    const pending = new Map<string, number>();
+    for (const item of items) {
+      const key = `${item.productId}|${item.lotId}`;
+      pending.set(key, (pending.get(key) ?? 0) + item.quantity);
+    }
+    for (const [key, qty] of pending) {
+      const allowed = Math.max(0, (sold.get(key) ?? 0) - (returned.get(key) ?? 0));
+      if (qty > allowed) {
+        const name = items.find((i) => `${i.productId}|${i.lotId}` === key)?.productName ?? 'item';
+        throw new Error(
+          `Return qty ${qty} for ${name} exceeds returnable ${allowed} on the original bill`,
+        );
+      }
+    }
+  }
+
+  /** Mark original COMPLETED↔RETURNED based on whether every sold qty is fully returned. */
+  private refreshOriginalReturnStatus(originalInvoiceId: string): void {
+    const db = getDatabase();
+    const row = db
+      .prepare(
+        `SELECT id, sale_type, status FROM order_invoices_local WHERE id = @id`,
+      )
+      .get({ id: originalInvoiceId }) as Record<string, unknown> | undefined;
+    if (!row || String(row.sale_type) === 'RETURN') return;
+    if (!['COMPLETED', 'RETURNED'].includes(String(row.status))) return;
+
+    const sold = this.getSoldQtyMap(originalInvoiceId);
+    const returned = this.getReturnedQtyMap(originalInvoiceId);
+    let fullyReturned = sold.size > 0;
+    for (const [key, qtySold] of sold) {
+      if ((returned.get(key) ?? 0) < qtySold) {
+        fullyReturned = false;
+        break;
+      }
+    }
+    const nextStatus = fullyReturned ? InvoiceStatus.RETURNED : InvoiceStatus.COMPLETED;
+    db.prepare(`UPDATE order_invoices_local SET status = @status WHERE id = @id`).run({
+      id: originalInvoiceId,
+      status: nextStatus,
+    });
   }
 
   listInventory(

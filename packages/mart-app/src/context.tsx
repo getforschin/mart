@@ -55,6 +55,31 @@ export function MartAppProvider({
     };
   }, [port]);
 
+  // Warm stock catalog for instant billing/stock search; refresh on focus + interval.
+  useEffect(() => {
+    if (port.mode !== 'online' || !port.prefetchStockCatalog) return;
+
+    void port.prefetchStockCatalog();
+
+    const refreshCatalog = (): void => {
+      void port.prefetchStockCatalog?.({ force: true });
+    };
+
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'visible') refreshCatalog();
+    };
+
+    window.addEventListener('focus', refreshCatalog);
+    document.addEventListener('visibilitychange', onVisibility);
+    const catalogTimer = window.setInterval(refreshCatalog, 60_000);
+
+    return () => {
+      window.removeEventListener('focus', refreshCatalog);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(catalogTimer);
+    };
+  }, [port]);
+
   return (
     <DataPortContext.Provider value={port}>
       <SyncStatusContext.Provider value={syncStatus}>{children}</SyncStatusContext.Provider>

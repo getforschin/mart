@@ -20,6 +20,7 @@ import { BillingPage } from '../pages/BillingPage';
 import { DeadStockPage } from '../pages/DeadStockPage';
 import { HelpPage } from '../pages/HelpPage';
 import { SupportPage } from '../pages/SupportPage';
+import { PrinterSettingsPage } from '../pages/PrinterSettingsPage';
 
 const NAV_ORDER: MartModule[] = [
   'dashboard',
@@ -80,7 +81,8 @@ export function AppShell({
   }, []);
 
   const navItems = NAV_ORDER.filter((id) => {
-    if (id === 'printers') return printersSlot != null;
+    // Web: built-in central receipt settings. POS: host passes printersSlot (device + format).
+    if (id === 'printers') return printersSlot != null || port.mode === 'online';
     if (id === 'support') return port.mode === 'online';
     return true;
   });
@@ -114,18 +116,16 @@ export function AppShell({
       case 'expiry':
         return <ExpiryPage />;
       case 'printers':
-        return (
-          printersSlot ?? (
-            <div className="mart-page">
-              <h2>Printers</h2>
-              <p className="lead">Thermal printer settings are available on the POS terminal.</p>
-            </div>
-          )
-        );
+        return printersSlot ?? <PrinterSettingsPage />;
       case 'support':
         return <SupportPage />;
       case 'help':
-        return <HelpPage onNavigate={go} hasPrinters={printersSlot != null} />;
+        return (
+          <HelpPage
+            onNavigate={go}
+            hasPrinters={printersSlot != null || port.mode === 'online'}
+          />
+        );
       default:
         return <DashboardPage />;
     }

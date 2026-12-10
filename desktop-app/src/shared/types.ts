@@ -152,6 +152,8 @@ export interface CartLineItem {
   packetQty: number;
   pieceQty: number;
   quantity: number;
+  /** Cap for RETURN lines picked from an original bill. */
+  maxQuantity?: number;
   purchaseRate: number;
   mrp: number;
   unitPrice: number;
@@ -334,6 +336,32 @@ export interface ProductSearchHit {
   saleRate: number;
 }
 
+/** Sold bill line that can still be returned (RETURN mode search). */
+export interface ReturnableLineHit {
+  invoiceId: string;
+  invoiceNumber: string;
+  orderItemId: string;
+  productId: string;
+  lotId: string;
+  productName: string;
+  productSku: string;
+  baseBarcode: string;
+  company: string;
+  size: string;
+  batchNumber: string;
+  mrp: number;
+  unitPrice: number;
+  discountPercent: number;
+  quantitySold: number;
+  quantityReturned: number;
+  quantityReturnable: number;
+  customerName: string;
+  customerMobile: string;
+  customerId: string | null;
+  invoiceTotal: number;
+  soldAt: string;
+}
+
 export interface InventoryRow extends LocalProductLot {
   facilityId: string;
 }
@@ -417,6 +445,7 @@ export interface PosApi {
   }) => Promise<PosCustomer>;
   resolveBarcode: (barcode: string) => Promise<BarcodeResolutionResult>;
   searchProducts: (query: string) => Promise<ProductSearchHit[]>;
+  searchReturnableLines: (query: string) => Promise<ReturnableLineHit[]>;
   previewNextInvoiceNumber: () => Promise<string>;
   listInventory: (
     query?: string,

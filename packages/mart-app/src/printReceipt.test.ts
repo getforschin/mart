@@ -1,4 +1,9 @@
+import { describe, expect, it } from 'vitest';
 import { buildWebReceiptHtml } from './printReceipt';
+import {
+  DEFAULT_RECEIPT_FORMAT_SETTINGS,
+  validateReceiptFormatSettings,
+} from './receiptFormatTypes';
 
 describe('buildWebReceiptHtml', () => {
   it('includes invoice, customer, lines and net pay', () => {
@@ -22,14 +27,84 @@ describe('buildWebReceiptHtml', () => {
     expect(html).toContain('Parle Monako');
     expect(html).toContain('₹50.00');
     expect(html).toContain('window.print()');
-    expect(buildWebReceiptHtml(
-      {
-        shopName: 'Test Mart',
-        invoiceNumber: 'INV-100',
-        items: [{ productName: 'Parle Monako', quantity: 2, netAmount: 50 }],
-        netPay: 50,
+    expect(
+      buildWebReceiptHtml(
+        {
+          shopName: 'Test Mart',
+          invoiceNumber: 'INV-100',
+          items: [{ productName: 'Parle Monako', quantity: 2, netAmount: 50 }],
+          netPay: 50,
+        },
+        { autoPrint: false },
+      ),
+    ).not.toContain('window.print()');
+  });
+
+  it('applies compact template and 58mm width from format settings', () => {
+    const format = validateReceiptFormatSettings({
+      ...DEFAULT_RECEIPT_FORMAT_SETTINGS,
+      paperWidthMm: 58,
+      templateId: 'compact-58',
+      shopProfile: {
+        ...DEFAULT_RECEIPT_FORMAT_SETTINGS.shopProfile,
+        legalName: 'Compact Shop',
+        gstin: '05AAAAA0000A1Z5',
       },
-      { autoPrint: false },
-    )).not.toContain('window.print()');
+    });
+    expect(format.ok).toBe(true);
+    if (!format.ok) return;
+
+    const html = buildWebReceiptHtml(
+      {
+        invoiceNumber: 'C-1',
+        items: [{ productName: 'Item', quantity: 1, netAmount: 10 }],
+        netPay: 10,
+      },
+      { autoPrint: false, format: format.value },
+    );
+
+    expect(html).toContain('Compact Shop');
+    expect(html).toContain('compact-58 · 58mm');
+    expect(html).toContain('size: 58mm auto');
+    expect(html).toContain('GSTIN: 05AAAAA0000A1Z5');
+    expect(html).not.toContain('Cashier:');
+  });
+
+  it('renders UPI block when template is upi-fast-pay', () => {
+    const format = validateReceiptFormatSettings({
+      templateId: 'upi-fast-pay',
+      shopProfile: {
+        ...DEFAULT_RECEIPT_FORMAT_SETTINGS.shopProfile,
+        legalName: 'UPI Mart',
+        upiId: 'shop@upi',
+      },
+    });
+    expect(format.ok).toBe(true);
+    if (!format.ok) return;
+
+    const html = buildWebReceiptHtml(
+      {
+        invoiceNumber: 'U-9',
+        items: [{ productName: 'Tea', quantity: 1, netAmount: 20 }],
+        netPay: 20,
+      },
+      { autoPrint: false, format: format.value },
+    );
+
+    expect(html).toContain('Scan to pay with UPI');
+    expect(html).toContain('UPI: shop@upi');
+    expect(html).toContain('upi-fast-pay');
+  });
+});
+
+describe('validateReceiptFormatSettings', () => {
+  it('requires UPI for upi-fast-pay', () => {
+    const result = validateReceiptFormatSettings({
+      templateId: 'upi-fast-pay',
+      shopProfile: { upiId: '' },
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.some((e) => e.includes('UPI'))).toBe(true);
   });
 });

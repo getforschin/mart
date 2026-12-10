@@ -44,6 +44,7 @@ const QUIET_IPC_OK = new Set([
   'pos:getSyncMeta',
   'pos:listInventory',
   'pos:searchProducts',
+  'pos:searchReturnableLines',
   'pos:searchCustomers',
   'pos:lookupCustomerByMobile',
   'pos:previewNextInvoiceNumber',
@@ -190,6 +191,14 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('pos:searchProducts', wrapHandler('pos:searchProducts', (_event: IpcMainInvokeEvent, query: string): ProductSearchHit[] => {
       if (typeof query !== 'string') throw new Error('Query must be a string');
       return posDatabaseService.searchProducts(query);
+    }),
+  );
+
+  ipcMain.handle(
+    'pos:searchReturnableLines',
+    wrapHandler('pos:searchReturnableLines', (_event: IpcMainInvokeEvent, query: string) => {
+      if (typeof query !== 'string') throw new Error('Query must be a string');
+      return posDatabaseService.searchReturnableLines(query);
     }),
   );
 

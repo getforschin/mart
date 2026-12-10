@@ -1,5 +1,5 @@
 import type { DataPort, ListSalesOptions } from '@mart/app';
-import { EMPTY_PENDING, type SyncStatusSnapshot } from '@mart/app';
+import { EMPTY_PENDING, enrichSalesWithNet, type SyncStatusSnapshot } from '@mart/app';
 import { PaymentChannel, SaleType } from '../../shared/types';
 
 function api(): NonNullable<Window['posApi']> {
@@ -397,47 +397,50 @@ export function createOfflinePort(): DataPort {
               sortDir: limitOrOptions.sortDir,
             };
       const rows = await api().listInvoices(options);
-      return rows.map((r) => ({
-        id: r.id,
-        invoiceNumber: r.invoiceNumber,
-        finalPayable: r.finalPayable,
-        paymentChannel: r.paymentChannel,
-        createdAt: r.createdAt,
-        isSynced: r.isSynced,
-        customerName: r.customerPayload?.name,
-        customerMobile: r.customerMobile || r.customerPayload?.phone,
-        customerId: r.customerPayload?.id,
-        saleType: r.saleType,
-        status: r.status,
-        subtotal: r.subtotal,
-        taxTotal: r.taxTotal,
-        discountTotal: r.discountTotal,
-        billDiscountPercent: r.billDiscountPercent,
-        roundOff: r.roundOff,
-        amountTendered: r.amountTendered,
-        changeDue: r.changeDue,
-        amendVersion: r.amendVersion,
-        cashierName: r.cashierName,
-        items: r.items.map((item) => ({
-          lineId: item.lineId,
-          productId: item.productId,
-          lotId: item.lotId,
-          productName: item.productName,
-          batchNumber: item.batchNumber,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          mrp: item.mrp,
-          discountPercent: item.discountPercent,
-          discountAmount: item.discountAmount,
-          netAmount: item.netAmount,
-          barcode: item.barcode,
+      return enrichSalesWithNet(
+        rows.map((r) => ({
+          id: r.id,
+          invoiceNumber: r.invoiceNumber,
+          finalPayable: r.finalPayable,
+          paymentChannel: r.paymentChannel,
+          createdAt: r.createdAt,
+          isSynced: r.isSynced,
+          customerName: r.customerPayload?.name,
+          customerMobile: r.customerMobile || r.customerPayload?.phone,
+          customerId: r.customerPayload?.id,
+          saleType: r.saleType,
+          status: r.status,
+          subtotal: r.subtotal,
+          taxTotal: r.taxTotal,
+          discountTotal: r.discountTotal,
+          billDiscountPercent: r.billDiscountPercent,
+          roundOff: r.roundOff,
+          amountTendered: r.amountTendered,
+          changeDue: r.changeDue,
+          amendVersion: r.amendVersion,
+          cashierName: r.cashierName,
+          returnOfInvoiceId: r.returnOfInvoiceId,
+          items: r.items.map((item) => ({
+            lineId: item.lineId,
+            productId: item.productId,
+            lotId: item.lotId,
+            productName: item.productName,
+            batchNumber: item.batchNumber,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            mrp: item.mrp,
+            discountPercent: item.discountPercent,
+            discountAmount: item.discountAmount,
+            netAmount: item.netAmount,
+            barcode: item.barcode,
+          })),
         })),
-      }));
+      );
     },
 
     async getSale(invoiceId: string) {
       const r = await api().getInvoice(invoiceId);
-      return {
+      const mapped = {
         id: r.id,
         invoiceNumber: r.invoiceNumber,
         finalPayable: r.finalPayable,
@@ -458,6 +461,7 @@ export function createOfflinePort(): DataPort {
         changeDue: r.changeDue,
         amendVersion: r.amendVersion,
         cashierName: r.cashierName,
+        returnOfInvoiceId: r.returnOfInvoiceId,
         items: r.items.map((item) => ({
           lineId: item.lineId,
           productId: item.productId,
@@ -473,6 +477,26 @@ export function createOfflinePort(): DataPort {
           barcode: item.barcode,
         })),
       };
+      const siblings = await api().listInvoices({ limit: 500 });
+      const enriched = enrichSalesWithNet([
+        mapped,
+        ...siblings
+          .filter((s) => s.id === r.id || s.returnOfInvoiceId === r.id)
+          .map((s) => ({
+            id: s.id,
+            invoiceNumber: s.invoiceNumber,
+            finalPayable: s.finalPayable,
+            paymentChannel: s.paymentChannel,
+            createdAt: s.createdAt,
+            saleType: s.saleType,
+            returnOfInvoiceId: s.returnOfInvoiceId,
+          })),
+      ]);
+      return enriched.find((row) => row.id === r.id) ?? mapped;
+    },
+
+    async searchReturnableLinesForBilling(query: string) {
+      return api().searchReturnableLines(query);
     },
 
     async editSale(input) {

@@ -1346,9 +1346,10 @@ export class SyncService {
     await orderRepository.save(orderEntity);
 
     if (isReturn && invoice.returnOfInvoiceId) {
-      await orderRepository.update(
-        { id: invoice.returnOfInvoiceId, status: 'COMPLETED' },
-        { status: 'RETURNED' },
+      await this.refreshOriginalReturnStatusOnSync(
+        manager,
+        invoice.tenantId,
+        invoice.returnOfInvoiceId,
       );
     }
 
@@ -1422,6 +1423,53 @@ export class SyncService {
         saleType,
       });
     }
+  }
+
+  /** Partial returns keep original COMPLETED until every sold qty is covered. */
+  private async refreshOriginalReturnStatusOnSync(
+    manager: EntityManager,
+    tenantId: string,
+    originalInvoiceId: string,
+  ): Promise<void> {
+    const original = await manager.findOne(OrderInvoice, {
+      where: { id: originalInvoiceId, tenantId },
+    });
+    if (!original || original.saleType === 'RETURN') return;
+    if (!['COMPLETED', 'RETURNED'].includes(String(original.status))) return;
+
+    const soldItems = await manager.find(OrderItem, { where: { orderId: originalInvoiceId } });
+    const sold = new Map<string, number>();
+    for (const item of soldItems) {
+      const key = `${item.productId}|${item.lotId}`;
+      sold.set(key, (sold.get(key) ?? 0) + Number(item.quantity));
+    }
+
+    const returns = await manager
+      .getRepository(OrderInvoice)
+      .createQueryBuilder('o')
+      .leftJoinAndSelect('o.items', 'items')
+      .where('o.tenantId = :tenantId', { tenantId })
+      .andWhere('o.returnOfInvoiceId = :originalInvoiceId', { originalInvoiceId })
+      .andWhere(`o.saleType = 'RETURN'`)
+      .andWhere(`o.status = 'COMPLETED'`)
+      .getMany();
+    const returned = new Map<string, number>();
+    for (const ret of returns) {
+      for (const item of ret.items ?? []) {
+        const key = `${item.productId}|${item.lotId}`;
+        returned.set(key, (returned.get(key) ?? 0) + Number(item.quantity));
+      }
+    }
+
+    let fullyReturned = sold.size > 0;
+    for (const [key, qtySold] of sold) {
+      if ((returned.get(key) ?? 0) < qtySold) {
+        fullyReturned = false;
+        break;
+      }
+    }
+    original.status = fullyReturned ? 'RETURNED' : 'COMPLETED';
+    await manager.save(original);
   }
 
   private async processAttendanceEvent(

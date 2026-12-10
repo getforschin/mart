@@ -132,14 +132,17 @@ export function StockPage(): JSX.Element {
   } | null>(null);
   const [locationQty, setLocationQty] = useState('1');
 
-  const load = async (search = query): Promise<void> => {
+  const load = async (search = query, forceRefresh = false): Promise<void> => {
     setLoading(true);
     setError(null);
     try {
+      // Browse without a query: force network so qty/location stay accurate.
+      // Typed search: use in-memory catalog for instant filtering.
+      const refresh = forceRefresh || !search.trim();
       const stockPromise =
         canLocations && port.listStockAll
-          ? port.listStockAll(search)
-          : port.listStock(search);
+          ? port.listStockAll(search, { forceRefresh: refresh })
+          : port.listStock(search, { forceRefresh: refresh });
       setRows(await stockPromise);
       if (port.listStocktakes) {
         setSessions(await port.listStocktakes());
@@ -218,7 +221,9 @@ export function StockPage(): JSX.Element {
     if (mode !== 'transfer' || !fromFacilityId || !port.listStockAtFacility) return;
     void (async () => {
       try {
-        const stock = await port.listStockAtFacility!(fromFacilityId);
+        const stock = await port.listStockAtFacility!(fromFacilityId, undefined, {
+          forceRefresh: true,
+        });
         setTransferStock(stock.filter((s) => s.quantityOnHand > 0));
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load source stock');

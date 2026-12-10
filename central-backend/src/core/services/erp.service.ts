@@ -1660,18 +1660,50 @@ export class ErpService {
           : 'o.createdAt';
     qb.orderBy(sortCol, options?.sortDir === 'asc' ? 'ASC' : 'DESC');
     qb.take(take);
-    return qb.getMany();
+    const rows = await qb.getMany();
+    const ids = rows.filter((r) => r.saleType !== 'RETURN').map((r) => r.id);
+    const linked = new Map<string, number>();
+    if (ids.length > 0) {
+      const raw = await getDataSource()
+        .getRepository(OrderInvoice)
+        .createQueryBuilder('o')
+        .select('o.returnOfInvoiceId', 'returnOfInvoiceId')
+        .addSelect('SUM(o.finalPayable)', 'total')
+        .where('o.tenantId = :tenantId', { tenantId })
+        .andWhere('o.returnOfInvoiceId IN (:...ids)', { ids })
+        .andWhere(`o.saleType = 'RETURN'`)
+        .andWhere(`o.status = 'COMPLETED'`)
+        .groupBy('o.returnOfInvoiceId')
+        .getRawMany<{ returnOfInvoiceId: string; total: string }>();
+      for (const row of raw) {
+        linked.set(String(row.returnOfInvoiceId), Number(row.total ?? 0));
+      }
+    }
+    return rows.map((sale) => {
+      if (sale.saleType === 'RETURN') {
+        return Object.assign(sale, {
+          linkedReturnTotal: 0,
+          netPayable: num(sale.finalPayable),
+        });
+      }
+      const linkedReturnTotal = linked.get(sale.id) ?? 0;
+      return Object.assign(sale, {
+        linkedReturnTotal,
+        netPayable: Math.max(0, num(sale.finalPayable) - linkedReturnTotal),
+      });
+    });
   }
 
   async getSale(tenantId: string, invoiceId: string): Promise<OrderInvoice> {
-    const row = await getDataSource().getRepository(OrderInvoice).findOne({
+    const ds = getDataSource();
+    const row = await ds.getRepository(OrderInvoice).findOne({
       where: { id: invoiceId, tenantId },
       relations: ['items'],
     });
     if (!row) {
       throw Object.assign(new Error('Sale not found'), { status: 404 });
     }
-    return row;
+    return this.withSaleNet(ds.manager, tenantId, row);
   }
 
   async createSale(
@@ -1764,10 +1796,11 @@ export class ErpService {
         saleType === 'CREDIT_SALE' ? PaymentChannel.CREDIT : payload.paymentChannel;
 
       if (isReturn && payload.returnOfInvoiceId) {
-        await manager.update(
-          OrderInvoice,
-          { id: payload.returnOfInvoiceId, tenantId, status: 'COMPLETED' },
-          { status: 'RETURNED' },
+        await this.assertReturnQuantitiesAllowed(
+          manager,
+          tenantId,
+          payload.returnOfInvoiceId,
+          payload.items,
         );
       }
 
@@ -1831,12 +1864,138 @@ export class ErpService {
       await manager.save(order);
       await manager.save(orderItems);
 
+      if (isReturn && payload.returnOfInvoiceId) {
+        await this.refreshOriginalReturnStatus(manager, tenantId, payload.returnOfInvoiceId);
+      }
+
       const saved = await manager.findOneOrFail(OrderInvoice, { where: { id }, relations: ['items'] });
       // Fire-and-forget WhatsApp invoice template (idempotent outbox)
       void import('./whatsapp.service').then(({ whatsappService }) =>
         whatsappService.enqueueInvoiceNotification(tenantId, saved),
       );
-      return saved;
+      return this.withSaleNet(manager, tenantId, saved);
+    });
+  }
+
+  private async getSoldQtyMap(
+    manager: import('typeorm').EntityManager,
+    orderId: string,
+  ): Promise<Map<string, number>> {
+    const items = await manager.find(OrderItem, { where: { orderId } });
+    const map = new Map<string, number>();
+    for (const item of items) {
+      const key = `${item.productId}|${item.lotId}`;
+      map.set(key, (map.get(key) ?? 0) + Number(item.quantity));
+    }
+    return map;
+  }
+
+  private async getReturnedQtyMap(
+    manager: import('typeorm').EntityManager,
+    tenantId: string,
+    originalInvoiceId: string,
+    excludeReturnInvoiceId?: string,
+  ): Promise<Map<string, number>> {
+    const qb = manager
+      .getRepository(OrderInvoice)
+      .createQueryBuilder('o')
+      .leftJoinAndSelect('o.items', 'items')
+      .where('o.tenantId = :tenantId', { tenantId })
+      .andWhere('o.returnOfInvoiceId = :originalInvoiceId', { originalInvoiceId })
+      .andWhere(`o.saleType = 'RETURN'`)
+      .andWhere(`o.status = 'COMPLETED'`);
+    if (excludeReturnInvoiceId) {
+      qb.andWhere('o.id != :excludeId', { excludeId: excludeReturnInvoiceId });
+    }
+    const returns = await qb.getMany();
+    const map = new Map<string, number>();
+    for (const ret of returns) {
+      for (const item of ret.items ?? []) {
+        const key = `${item.productId}|${item.lotId}`;
+        map.set(key, (map.get(key) ?? 0) + Number(item.quantity));
+      }
+    }
+    return map;
+  }
+
+  private async assertReturnQuantitiesAllowed(
+    manager: import('typeorm').EntityManager,
+    tenantId: string,
+    originalInvoiceId: string,
+    items: Array<{ productId: string; lotId: string; quantity: number }>,
+  ): Promise<void> {
+    const original = await manager.findOne(OrderInvoice, {
+      where: { id: originalInvoiceId, tenantId },
+    });
+    if (!original || original.saleType === 'RETURN') {
+      throw Object.assign(new Error('Original bill not found for return'), { status: 400 });
+    }
+    const sold = await this.getSoldQtyMap(manager, originalInvoiceId);
+    const returned = await this.getReturnedQtyMap(manager, tenantId, originalInvoiceId);
+    const pending = new Map<string, number>();
+    for (const item of items) {
+      const key = `${item.productId}|${item.lotId}`;
+      pending.set(key, (pending.get(key) ?? 0) + item.quantity);
+    }
+    for (const [key, qty] of pending) {
+      const allowed = Math.max(0, (sold.get(key) ?? 0) - (returned.get(key) ?? 0));
+      if (qty > allowed) {
+        throw Object.assign(
+          new Error(`Return qty ${qty} exceeds returnable ${allowed} on the original bill`),
+          { status: 400 },
+        );
+      }
+    }
+  }
+
+  private async refreshOriginalReturnStatus(
+    manager: import('typeorm').EntityManager,
+    tenantId: string,
+    originalInvoiceId: string,
+  ): Promise<void> {
+    const original = await manager.findOne(OrderInvoice, {
+      where: { id: originalInvoiceId, tenantId },
+    });
+    if (!original || original.saleType === 'RETURN') return;
+    if (!['COMPLETED', 'RETURNED'].includes(String(original.status))) return;
+
+    const sold = await this.getSoldQtyMap(manager, originalInvoiceId);
+    const returned = await this.getReturnedQtyMap(manager, tenantId, originalInvoiceId);
+    let fullyReturned = sold.size > 0;
+    for (const [key, qtySold] of sold) {
+      if ((returned.get(key) ?? 0) < qtySold) {
+        fullyReturned = false;
+        break;
+      }
+    }
+    original.status = fullyReturned ? 'RETURNED' : 'COMPLETED';
+    await manager.save(original);
+  }
+
+  private async withSaleNet(
+    manager: import('typeorm').EntityManager,
+    tenantId: string,
+    sale: OrderInvoice,
+  ): Promise<OrderInvoice & { linkedReturnTotal?: number; netPayable?: number }> {
+    if (sale.saleType === 'RETURN') {
+      return Object.assign(sale, {
+        linkedReturnTotal: 0,
+        netPayable: num(sale.finalPayable),
+      });
+    }
+    const raw = await manager
+      .getRepository(OrderInvoice)
+      .createQueryBuilder('o')
+      .select('COALESCE(SUM(o.finalPayable), 0)', 'total')
+      .where('o.tenantId = :tenantId', { tenantId })
+      .andWhere('o.returnOfInvoiceId = :id', { id: sale.id })
+      .andWhere(`o.saleType = 'RETURN'`)
+      .andWhere(`o.status = 'COMPLETED'`)
+      .getRawOne<{ total: string }>();
+    const linkedReturnTotal = Number(raw?.total ?? 0);
+    return Object.assign(sale, {
+      linkedReturnTotal,
+      netPayable: Math.max(0, num(sale.finalPayable) - linkedReturnTotal),
     });
   }
 

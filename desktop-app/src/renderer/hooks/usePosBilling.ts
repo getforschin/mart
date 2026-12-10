@@ -18,6 +18,7 @@ import {
   PosConfig,
   PosCustomer,
   PosSession,
+  ReturnableLineHit,
   SaleType,
   SyncStatusEvent,
   UserRole,
@@ -175,9 +176,14 @@ export function usePosBilling(session: PosSession) {
 
   const updateLineQuantity = useCallback((lineId: string, quantity: number) => {
     setCartItems((prev) =>
-      prev.map((item) =>
-        item.lineId === lineId ? recalcLine({ ...item, quantity }) : item,
-      ),
+      prev.map((item) => {
+        if (item.lineId !== lineId) return item;
+        const capped =
+          item.maxQuantity != null
+            ? Math.min(Math.max(1, Math.floor(quantity) || 1), item.maxQuantity)
+            : quantity;
+        return recalcLine({ ...item, quantity: capped });
+      }),
     );
   }, []);
 
@@ -194,11 +200,13 @@ export function usePosBilling(session: PosSession) {
     setCartItems((prev) => {
       if (prev.length === 0) return prev;
       const targetId = selectedLineId ?? prev[prev.length - 1].lineId;
-      return prev.map((item) =>
-        item.lineId === targetId
-          ? recalcLine({ ...item, quantity: Math.max(1, item.quantity + delta) })
-          : item,
-      );
+      return prev.map((item) => {
+        if (item.lineId !== targetId) return item;
+        const next = Math.max(1, item.quantity + delta);
+        const capped =
+          item.maxQuantity != null ? Math.min(next, item.maxQuantity) : next;
+        return recalcLine({ ...item, quantity: capped });
+      });
     });
   }, [selectedLineId]);
 
@@ -227,6 +235,96 @@ export function usePosBilling(session: PosSession) {
   const searchProducts = useCallback(async (query: string) => {
     return window.posApi!.searchProducts(query);
   }, []);
+
+  const searchReturnableLines = useCallback(async (query: string) => {
+    return window.posApi!.searchReturnableLines(query);
+  }, []);
+
+  const addReturnableLine = useCallback((hit: ReturnableLineHit) => {
+    if (returnOfInvoiceId && returnOfInvoiceId !== hit.invoiceId) {
+      setScanError(
+        `This return is already linked to another bill. Clear the cart to return against ${hit.invoiceNumber || hit.invoiceId.slice(0, 8)}.`,
+      );
+      return;
+    }
+    setReturnOfInvoiceId(hit.invoiceId);
+    if (hit.customerMobile || hit.customerName) {
+      setCustomerMobile(hit.customerMobile);
+      setCustomerName(hit.customerName === 'Walk-in' ? '' : hit.customerName);
+      if (hit.customerId && !hit.customerId.startsWith('walkin-')) {
+        setCustomer({
+          id: hit.customerId,
+          name: hit.customerName || 'Customer',
+          mobile: hit.customerMobile || '',
+          email: null,
+          address: null,
+          city: null,
+          state: null,
+          pincode: null,
+          previousDue: 0,
+          membershipCard: null,
+          loyaltyPoints: 0,
+        });
+      } else {
+        setCustomer(null);
+      }
+    }
+
+    const mrp = hit.mrp > 0 ? hit.mrp : hit.unitPrice;
+    const discountPercent =
+      hit.discountPercent > 0
+        ? hit.discountPercent
+        : discountPercentFromMrpSale(mrp, hit.unitPrice);
+
+    setCartItems((prev) => {
+      const existing = prev.find(
+        (item) =>
+          item.lotId === hit.lotId &&
+          item.unitPrice === hit.unitPrice &&
+          item.maxQuantity != null,
+      );
+      if (existing) {
+        const nextQty = Math.min(
+          existing.maxQuantity ?? existing.quantity + 1,
+          existing.quantity + 1,
+        );
+        return prev.map((item) =>
+          item.lineId === existing.lineId ? recalcLine({ ...item, quantity: nextQty }) : item,
+        );
+      }
+      const line = recalcLine({
+        lineId: uuidv4(),
+        productId: hit.productId,
+        lotId: hit.lotId,
+        barcode: hit.baseBarcode,
+        productName: hit.productName,
+        productSku: hit.productSku,
+        company: hit.company,
+        size: hit.size,
+        color: '',
+        hsnCode: '',
+        batchNumber: hit.batchNumber,
+        serialNumber: '',
+        priceType: 'MRP',
+        boxQty: 0,
+        packetQty: 0,
+        pieceQty: 1,
+        quantity: 1,
+        maxQuantity: hit.quantityReturnable,
+        purchaseRate: 0,
+        mrp,
+        unitPrice: mrp,
+        discountPercent,
+        discountAmount: 0,
+        calculatedTax: 0,
+        netAmount: mrp,
+        expiryDate: '',
+      });
+      setSelectedLineId(line.lineId);
+      return [...prev, line];
+    });
+    setScanError(null);
+  }, [returnOfInvoiceId]);
 
   const searchCustomers = useCallback(async (query: string) => {
     return window.posApi!.searchCustomers(query);
@@ -633,6 +731,8 @@ export function usePosBilling(session: PosSession) {
     bumpSelectedQuantity,
     scanBarcode,
     searchProducts,
+    searchReturnableLines,
+    addReturnableLine,
     addProductByBarcode,
     updateLineQuantity,
     updateLineDiscountPercent,

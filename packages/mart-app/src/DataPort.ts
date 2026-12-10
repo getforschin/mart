@@ -29,6 +29,8 @@ import type {
   MartWhatsAppBroadcast,
   MartWhatsAppMessage,
   MartWhatsAppSettings,
+  MartReceiptPrintSettings,
+  MartReceiptTemplateMeta,
   MartSupportTicket,
   MartSupportTicketDetail,
   MartSupportStats,
@@ -97,13 +99,27 @@ export interface DataPort {
     discardReason?: string | null;
   }>;
 
-  listStock(query?: string): Promise<MartStockRow[]>;
+  listStock(query?: string, options?: { forceRefresh?: boolean }): Promise<MartStockRow[]>;
   /** List stock at a specific facility (packing / transfer). Falls back to session facility. */
-  listStockAtFacility?(facilityId: string, query?: string): Promise<MartStockRow[]>;
+  listStockAtFacility?(
+    facilityId: string,
+    query?: string,
+    options?: { forceRefresh?: boolean },
+  ): Promise<MartStockRow[]>;
   /** All facilities — used for warehouse vs store locations pivot. */
-  listStockAll?(query?: string): Promise<MartStockRow[]>;
+  listStockAll?(query?: string, options?: { forceRefresh?: boolean }): Promise<MartStockRow[]>;
   /** Aggregated warehouse / store qty per lot. */
-  listLocationStock?(query?: string): Promise<MartLocationStockRow[]>;
+  listLocationStock?(
+    query?: string,
+    options?: { forceRefresh?: boolean },
+  ): Promise<MartLocationStockRow[]>;
+  /**
+   * Online web: warm/refresh the in-memory stock catalog used for instant item search.
+   * Safe to call often — dedupes in-flight fetches.
+   */
+  prefetchStockCatalog?(options?: { force?: boolean }): Promise<void>;
+  /** Drop cached stock so the next list/search hits the network. */
+  invalidateStockCatalog?(): void;
   dumpStock(input: StockDumpInput): Promise<void>;
   correctStock(input: StockCorrectInput): Promise<void>;
   startStocktake?(remark?: string): Promise<MartStocktakeSession>;
@@ -183,6 +199,10 @@ export interface DataPort {
   /** POS-parity helpers for billing (optional — online port implements these). */
   resolveBarcode?(barcode: string): Promise<MartBarcodeResolution>;
   searchProductsForBilling?(query: string): Promise<MartProductSearchHit[]>;
+  /** RETURN mode: search previously sold lines still returnable. */
+  searchReturnableLinesForBilling?(
+    query: string,
+  ): Promise<import('./types').MartReturnableLineHit[]>;
 
   getReports(): Promise<Record<string, unknown>>;
 
@@ -210,6 +230,15 @@ export interface DataPort {
     notes?: string;
   }): Promise<MartWhatsAppBroadcast>;
   cancelWhatsAppBroadcast?(broadcastId: string): Promise<MartWhatsAppBroadcast>;
+
+  /** Central receipt print format (online; shared by web + POS). */
+  getReceiptPrintSettings?(): Promise<MartReceiptPrintSettings>;
+  updateReceiptPrintSettings?(input: {
+    paperWidthMm?: 58 | 80;
+    templateId?: 'gst-classic' | 'compact-58' | 'upi-fast-pay';
+    shopProfile?: Partial<MartReceiptPrintSettings['shopProfile']>;
+  }): Promise<MartReceiptPrintSettings>;
+  listReceiptPrintTemplates?(): Promise<MartReceiptTemplateMeta[]>;
 
   /** Support tickets (online admin only). */
   listSupportTickets?(options?: ListSupportTicketsOptions): Promise<MartSupportTicket[]>;

@@ -208,6 +208,15 @@ export interface MartWhatsAppSettings {
   optedInCount: number;
 }
 
+/** Central thermal receipt format (tenant.metadata.receiptPrint). */
+export type {
+  ReceiptFormatSettings as MartReceiptPrintSettings,
+  ReceiptShopProfile as MartReceiptShopProfile,
+  ReceiptTemplateId as MartReceiptTemplateId,
+  ReceiptPaperWidthMm as MartReceiptPaperWidthMm,
+  ReceiptTemplateMeta as MartReceiptTemplateMeta,
+} from './receiptFormatTypes';
+
 export interface MartWhatsAppMessage {
   id: string;
   mobile: string;
@@ -376,6 +385,12 @@ export interface MartSaleRow {
   amendVersion?: number;
   cashierName?: string;
   items?: MartSaleLine[];
+  /** Present on RETURN invoices that link back to an original bill. */
+  returnOfInvoiceId?: string | null;
+  /** Sum of linked RETURN finalPayable amounts against this sale. */
+  linkedReturnTotal?: number;
+  /** finalPayable − linkedReturnTotal (original bills); same as finalPayable for returns. */
+  netPayable?: number;
 }
 
 export interface ListSalesOptions {
@@ -654,6 +669,32 @@ export interface MartProductSearchHit {
   mrpMin: number;
   mrpMax: number;
   company?: string;
+}
+
+/** Sold bill line that can still be returned (RETURN mode search). */
+export interface MartReturnableLineHit {
+  invoiceId: string;
+  invoiceNumber: string;
+  orderItemId: string;
+  productId: string;
+  lotId: string;
+  productName: string;
+  productSku: string;
+  baseBarcode: string;
+  company: string;
+  size: string;
+  batchNumber: string;
+  mrp: number;
+  unitPrice: number;
+  discountPercent: number;
+  quantitySold: number;
+  quantityReturned: number;
+  quantityReturnable: number;
+  customerName: string;
+  customerMobile: string;
+  customerId: string | null;
+  invoiceTotal: number;
+  soldAt: string;
 }
 
 export const EMPTY_PENDING: SyncPendingCounts = {

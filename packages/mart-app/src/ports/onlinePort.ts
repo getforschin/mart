@@ -2,7 +2,19 @@ import { toMartApiError } from '../apiErrors';
 import { matchesCustomerSearch, rankCustomerMatch } from '../customerSearch';
 import type { DataPort } from '../DataPort';
 import { matchesItemSearch } from '../itemSearch';
-import { EMPTY_PENDING, type SyncStatusSnapshot } from '../types';
+import { enrichSalesWithNet } from '../salesNet';
+import {
+  STOCK_CACHE_ALL_KEY,
+  StockCatalogCache,
+  aggregateProductsForBilling,
+  filterStockRows,
+} from '../stockCatalogCache';
+import {
+  EMPTY_PENDING,
+  type MartReturnableLineHit,
+  type MartStockRow,
+  type SyncStatusSnapshot,
+} from '../types';
 
 export interface OnlinePortOptions {
   apiBaseUrl: string;
@@ -39,10 +51,19 @@ async function api<T>(
 function mapSaleRow(r: Record<string, unknown>) {
   const payload = (r.customerPayload ?? {}) as Record<string, unknown>;
   const itemsRaw = Array.isArray(r.items) ? (r.items as Array<Record<string, unknown>>) : [];
+  const finalPayable = Number(r.finalPayable ?? 0);
+  const linkedReturnTotal =
+    r.linkedReturnTotal != null ? Number(r.linkedReturnTotal) : undefined;
+  const netPayable =
+    r.netPayable != null
+      ? Number(r.netPayable)
+      : linkedReturnTotal != null
+        ? Math.max(0, finalPayable - linkedReturnTotal)
+        : undefined;
   return {
     id: String(r.id),
     invoiceNumber: r.invoiceNumber != null ? String(r.invoiceNumber) : undefined,
-    finalPayable: Number(r.finalPayable ?? 0),
+    finalPayable,
     paymentChannel: String(r.paymentChannel ?? ''),
     createdAt: String(r.createdAt ?? ''),
     isSynced: 1,
@@ -59,6 +80,9 @@ function mapSaleRow(r: Record<string, unknown>) {
     amountTendered: r.amountTendered != null ? Number(r.amountTendered) : undefined,
     changeDue: r.changeDue != null ? Number(r.changeDue) : undefined,
     cashierName: r.cashierName != null ? String(r.cashierName) : undefined,
+    returnOfInvoiceId: r.returnOfInvoiceId != null ? String(r.returnOfInvoiceId) : null,
+    linkedReturnTotal,
+    netPayable,
     items: itemsRaw.map((item) => ({
       lineId: String(item.id ?? item.lineId ?? ''),
       productId: String(item.productId ?? ''),
@@ -76,28 +100,8 @@ function mapSaleRow(r: Record<string, unknown>) {
   };
 }
 
-function mapStockRows(
-  rows: Array<Record<string, unknown>>,
-  query?: string,
-): Array<{
-  lotId: string;
-  productId: string;
-  productName: string;
-  sku: string;
-  batchNumber: string;
-  mrp: number;
-  saleRate: number;
-  costPrice: number;
-  quantityOnHand: number;
-  lotBarcode: string;
-  facilityId: string;
-  expiryDate: string;
-  aisleShelfLocation: string | null;
-  productKind: 'STANDARD' | 'BULK' | 'PACK' | undefined;
-  unit: string | null;
-  lastSoldAt: string | null;
-}> {
-  const mapped = rows.map((r) => ({
+function mapStockRows(rows: Array<Record<string, unknown>>): MartStockRow[] {
+  return rows.map((r) => ({
     lotId: String(r.lotId),
     productId: String(r.productId),
     productName: String(r.productName),
@@ -115,23 +119,45 @@ function mapStockRows(
     unit: (r.unit as string | null) ?? null,
     lastSoldAt: r.lastSoldAt ? String(r.lastSoldAt) : null,
   }));
-  if (!query) return mapped;
-  return mapped.filter((r) =>
-    matchesItemSearch(query, {
-      name: r.productName,
-      sku: r.sku,
-      barcode: r.lotBarcode,
-      location: r.aisleShelfLocation ?? undefined,
-      prices: [r.mrp, r.saleRate],
-    }),
-  );
 }
 
 export function createOnlinePort(opts: OnlinePortOptions): DataPort {
   const facilityId = opts.facilityId ?? '00000000-0000-0000-0000-000000000002';
+  const stockCache = new StockCatalogCache();
+
+  const fetchStockRaw = async (atFacilityId?: string): Promise<MartStockRow[]> => {
+    const path =
+      atFacilityId != null
+        ? `/api/v1/stock?facilityId=${encodeURIComponent(atFacilityId)}`
+        : '/api/v1/stock';
+    return mapStockRows(await api<Array<Record<string, unknown>>>(opts, path));
+  };
+
+  const getCachedStock = async (
+    key: string,
+    fetcher: () => Promise<MartStockRow[]>,
+    query?: string,
+    forceRefresh?: boolean,
+  ): Promise<MartStockRow[]> => {
+    const rows = await stockCache.getOrFetch(key, fetcher, { force: forceRefresh === true });
+    return filterStockRows(rows, query);
+  };
+
+  const invalidateStockCatalog = (): void => {
+    stockCache.invalidate();
+  };
+
+  const prefetchStockCatalog = async (options?: { force?: boolean }): Promise<void> => {
+    await stockCache.getOrFetch(facilityId, () => fetchStockRaw(facilityId), {
+      force: options?.force === true,
+    });
+  };
 
   return {
     mode: 'online',
+
+    invalidateStockCatalog,
+    prefetchStockCatalog,
 
     async getSessionInfo() {
       return opts.session ?? { displayName: 'Admin', facilityName: 'Central', role: 'MART_ADMIN' };
@@ -421,6 +447,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         method: 'POST',
         body: JSON.stringify(input),
       });
+      invalidateStockCatalog();
       return {
         id: String(row.id),
         name: String(row.name),
@@ -499,6 +526,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
           body: JSON.stringify({ reason }),
         },
       );
+      invalidateStockCatalog();
       return {
         id: String(row.id),
         name: String(row.name),
@@ -519,6 +547,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         `/api/v1/catalog/products/${encodeURIComponent(productId)}/restore`,
         { method: 'POST', body: JSON.stringify({}) },
       );
+      invalidateStockCatalog();
       return {
         id: String(row.id),
         name: String(row.name),
@@ -533,37 +562,46 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       };
     },
 
-    async listStock(query?: string) {
-      return mapStockRows(
-        await api<Array<Record<string, unknown>>>(
-          opts,
-          `/api/v1/stock?facilityId=${encodeURIComponent(facilityId)}`,
-        ),
+    async listStock(query?: string, options?: { forceRefresh?: boolean }) {
+      return getCachedStock(
+        facilityId,
+        () => fetchStockRaw(facilityId),
         query,
+        options?.forceRefresh,
       );
     },
 
-    async listStockAtFacility(atFacilityId: string, query?: string) {
-      return mapStockRows(
-        await api<Array<Record<string, unknown>>>(
-          opts,
-          `/api/v1/stock?facilityId=${encodeURIComponent(atFacilityId)}`,
-        ),
+    async listStockAtFacility(
+      atFacilityId: string,
+      query?: string,
+      options?: { forceRefresh?: boolean },
+    ) {
+      return getCachedStock(
+        atFacilityId,
+        () => fetchStockRaw(atFacilityId),
         query,
+        options?.forceRefresh,
       );
     },
 
-    async listStockAll(query?: string) {
-      return mapStockRows(
-        await api<Array<Record<string, unknown>>>(opts, '/api/v1/stock'),
+    async listStockAll(query?: string, options?: { forceRefresh?: boolean }) {
+      return getCachedStock(
+        STOCK_CACHE_ALL_KEY,
+        () => fetchStockRaw(),
         query,
+        options?.forceRefresh,
       );
     },
 
-    async listLocationStock(query?: string) {
+    async listLocationStock(query?: string, options?: { forceRefresh?: boolean }) {
       const [facs, stock] = await Promise.all([
         api<Array<Record<string, unknown>>>(opts, '/api/v1/catalog/facilities'),
-        mapStockRows(await api<Array<Record<string, unknown>>>(opts, '/api/v1/stock'), query),
+        getCachedStock(
+          STOCK_CACHE_ALL_KEY,
+          () => fetchStockRaw(),
+          query,
+          options?.forceRefresh ?? !query?.trim(),
+        ),
       ]);
       const warehouseIds = new Set(
         facs.filter((f) => String(f.type) === 'WAREHOUSE').map((f) => String(f.id)),
@@ -674,6 +712,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         method: 'POST',
         body: JSON.stringify(input),
       });
+      invalidateStockCatalog();
       return {
         id: String(row.id),
         facilityId: String(row.facilityId),
@@ -714,6 +753,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         method: 'POST',
         body: JSON.stringify(input),
       });
+      invalidateStockCatalog();
       return {
         id: String(row.id),
         fromFacilityId: String(row.fromFacilityId),
@@ -733,6 +773,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         method: 'POST',
         body: JSON.stringify({ ...input, facilityId }),
       });
+      invalidateStockCatalog();
     },
 
     async correctStock(input) {
@@ -740,6 +781,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         method: 'POST',
         body: JSON.stringify({ ...input, facilityId }),
       });
+      invalidateStockCatalog();
     },
 
     async startStocktake(remark) {
@@ -762,7 +804,12 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       });
     },
     async commitStocktake(sessionId) {
-      return api(opts, `/api/v1/stock/stocktakes/${sessionId}/commit`, { method: 'POST', body: '{}' });
+      const session = await api(opts, `/api/v1/stock/stocktakes/${sessionId}/commit`, {
+        method: 'POST',
+        body: '{}',
+      });
+      invalidateStockCatalog();
+      return session;
     },
     async cancelStocktake(sessionId) {
       return api(opts, `/api/v1/stock/stocktakes/${sessionId}/cancel`, { method: 'POST', body: '{}' });
@@ -789,6 +836,8 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         method: 'POST',
         body: JSON.stringify({ ...rest, facilityId: receiveFacilityId, status: 'COMPLETED' }),
       });
+      invalidateStockCatalog();
+      void prefetchStockCatalog({ force: true });
       return {
         id: String(row.id),
         facilityId: String(row.facilityId ?? receiveFacilityId),
@@ -819,7 +868,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         opts,
         `/api/v1/sales?${params.toString()}`,
       );
-      let mapped = rows.map((r) => mapSaleRow(r));
+      let mapped = enrichSalesWithNet(rows.map((r) => mapSaleRow(r)));
       if (options.sortBy === 'finalPayable') {
         mapped = mapped.sort((a, b) =>
           options.sortDir === 'asc'
@@ -832,7 +881,14 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
 
     async getSale(invoiceId: string) {
       const row = await api<Record<string, unknown>>(opts, `/api/v1/sales/${encodeURIComponent(invoiceId)}`);
-      return mapSaleRow(row);
+      const mapped = mapSaleRow(row);
+      // Pull sibling returns so net is accurate even outside the current list filter.
+      const siblings = await api<Array<Record<string, unknown>>>(
+        opts,
+        `/api/v1/sales?limit=200&query=${encodeURIComponent(mapped.invoiceNumber ?? mapped.id)}`,
+      ).catch(() => [] as Array<Record<string, unknown>>);
+      const enriched = enrichSalesWithNet([mapped, ...siblings.map((r) => mapSaleRow(r))]);
+      return enriched.find((r) => r.id === mapped.id) ?? mapped;
     },
 
     async editSale(input) {
@@ -868,6 +924,8 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
           }),
         },
       );
+      invalidateStockCatalog();
+      void prefetchStockCatalog({ force: true });
       return mapSaleRow(row);
     },
 
@@ -897,6 +955,8 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
           })),
         }),
       });
+      invalidateStockCatalog();
+      void prefetchStockCatalog({ force: true });
       return {
         id: String(row.id),
         invoiceNumber: row.invoiceNumber ? String(row.invoiceNumber) : undefined,
@@ -953,40 +1013,121 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
     },
 
     async searchProductsForBilling(query) {
+      // Uses in-memory catalog (warmed on app open) — no network per keystroke.
       const rows = await this.listStock(query);
-      const byProduct = new Map<
-        string,
-        {
-          productId: string;
-          productName: string;
-          productSku: string;
-          baseBarcode: string;
-          quantityOnHand: number;
-          mrpMin: number;
-          mrpMax: number;
-          company?: string;
-        }
-      >();
-      for (const row of rows) {
-        if (row.quantityOnHand <= 0) continue;
-        const existing = byProduct.get(row.productId);
-        if (!existing) {
-          byProduct.set(row.productId, {
-            productId: row.productId,
-            productName: row.productName,
-            productSku: row.sku,
-            baseBarcode: row.lotBarcode,
-            quantityOnHand: row.quantityOnHand,
-            mrpMin: row.mrp,
-            mrpMax: row.mrp,
-          });
-        } else {
-          existing.quantityOnHand += row.quantityOnHand;
-          existing.mrpMin = Math.min(existing.mrpMin, row.mrp);
-          existing.mrpMax = Math.max(existing.mrpMax, row.mrp);
+      return aggregateProductsForBilling(rows, 40);
+    },
+
+    async searchReturnableLinesForBilling(query) {
+      const trimmed = query.trim();
+      if (trimmed.length < 1) return [];
+      // Digit-heavy queries = invoice no. / mobile → server filter.
+      // Text/name queries = scan recent completed sales client-side.
+      const digitHeavy =
+        /^[\d\s\-_/]+$/.test(trimmed) && trimmed.replace(/\D/g, '').length >= 4;
+      const [matchedSales, recentSales, products, stock] = await Promise.all([
+        digitHeavy || trimmed.length >= 4
+          ? this.listSales({ query: trimmed, limit: 300 })
+          : Promise.resolve([]),
+        this.listSales({ limit: 400 }),
+        this.listProducts(),
+        this.listStock(),
+      ]);
+      // Merge query hits + recent (recent also supplies RETURN rows for remaining-qty).
+      const salesById = new Map<string, (typeof recentSales)[number]>();
+      for (const sale of [...matchedSales, ...recentSales]) salesById.set(sale.id, sale);
+      const sales = [...salesById.values()];
+
+      const nameByProduct = new Map(products.map((p) => [p.id, p]));
+      const stockByLot = new Map(stock.map((s) => [s.lotId, s]));
+      const returnedByKey = new Map<string, number>();
+      for (const sale of sales) {
+        if (sale.saleType !== 'RETURN' || !sale.returnOfInvoiceId) continue;
+        for (const item of sale.items ?? []) {
+          const key = `${sale.returnOfInvoiceId}|${item.productId}|${item.lotId}`;
+          returnedByKey.set(key, (returnedByKey.get(key) ?? 0) + item.quantity);
         }
       }
-      return [...byProduct.values()].slice(0, 40);
+
+      const hits: MartReturnableLineHit[] = [];
+      const qLower = trimmed.toLowerCase();
+      const qDigits = trimmed.replace(/\D/g, '');
+      for (const sale of sales) {
+        if (sale.saleType === 'RETURN') continue;
+        if (sale.status && !['COMPLETED', 'RETURNED'].includes(sale.status)) continue;
+        const customerName = sale.customerName ?? '';
+        const customerMobile = sale.customerMobile ?? '';
+        const invoiceNumber = sale.invoiceNumber ?? '';
+        const invoiceDigits = invoiceNumber.replace(/\D/g, '');
+        for (const item of sale.items ?? []) {
+          const product = nameByProduct.get(item.productId);
+          const lot = stockByLot.get(item.lotId);
+          const productName = item.productName || product?.name || 'Item';
+          const productSku = product?.sku ?? '';
+          const baseBarcode = item.barcode || lot?.lotBarcode || product?.baseBarcode || '';
+          const company = lot?.productName ? '' : '';
+          const unitPrice = item.unitPrice;
+          const mrp = item.mrp ?? unitPrice;
+          const matchesProduct = matchesItemSearch(trimmed, {
+            name: productName,
+            sku: productSku,
+            barcode: baseBarcode,
+            company: customerName,
+            prices: [mrp, unitPrice].filter((n) => Number.isFinite(n) && n > 0),
+          });
+          const matchesBill =
+            customerName.toLowerCase().includes(qLower) ||
+            customerMobile.includes(trimmed) ||
+            customerMobile.replace(/\D/g, '').includes(qDigits) ||
+            invoiceNumber.toLowerCase().includes(qLower) ||
+            (qDigits.length >= 4 && invoiceDigits.includes(qDigits)) ||
+            (qDigits.length >= 4 && sale.id.replace(/-/g, '').includes(qDigits));
+          if (!matchesProduct && !matchesBill) continue;
+
+          const key = `${sale.id}|${item.productId}|${item.lotId}`;
+          const quantityReturned = returnedByKey.get(key) ?? 0;
+          // Consume returned pool across multiple lines of same lot.
+          const prior = hits
+            .filter(
+              (h) =>
+                h.invoiceId === sale.id &&
+                h.productId === item.productId &&
+                h.lotId === item.lotId,
+            )
+            .reduce((s, h) => s + h.quantitySold, 0);
+          const returnedLeft = Math.max(0, quantityReturned - prior);
+          const returnedForThis = Math.min(item.quantity, returnedLeft);
+          const quantityReturnable = Math.max(0, item.quantity - returnedForThis);
+          if (quantityReturnable <= 0) continue;
+
+          hits.push({
+            invoiceId: sale.id,
+            invoiceNumber,
+            orderItemId: item.lineId,
+            productId: item.productId,
+            lotId: item.lotId,
+            productName,
+            productSku,
+            baseBarcode,
+            company,
+            size: product?.size ?? '',
+            batchNumber: item.batchNumber ?? lot?.batchNumber ?? '',
+            mrp,
+            unitPrice,
+            discountPercent: item.discountPercent ?? 0,
+            quantitySold: item.quantity,
+            quantityReturned: returnedForThis,
+            quantityReturnable,
+            customerName: customerName || 'Walk-in',
+            customerMobile,
+            customerId: sale.customerId ?? null,
+            invoiceTotal: sale.finalPayable,
+            soldAt: sale.createdAt,
+          });
+          if (hits.length >= 40) return hits;
+        }
+      }
+      return hits;
     },
 
     async getReports() {
@@ -1126,6 +1267,21 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
     async getSupportStats(allTenants) {
       const qs = allTenants ? '?allTenants=true' : '';
       return api(opts, `/api/v1/support/stats${qs}`);
+    },
+
+    async getReceiptPrintSettings() {
+      return api(opts, '/api/v1/receipt-print/settings');
+    },
+
+    async updateReceiptPrintSettings(input) {
+      return api(opts, '/api/v1/receipt-print/settings', {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      });
+    },
+
+    async listReceiptPrintTemplates() {
+      return api(opts, '/api/v1/receipt-print/templates');
     },
   };
 }

@@ -201,7 +201,10 @@ export function SalesPage(): JSX.Element {
   }, [rows, query, activeColumnFilters, sortKey, sortDir]);
 
   const stats = useMemo(() => {
-    const total = visibleRows.reduce((s, r) => s + Number(r.finalPayable || 0), 0);
+    const total = visibleRows.reduce((s, r) => {
+      const amount = Number(r.finalPayable || 0);
+      return s + (r.saleType === 'RETURN' ? -amount : amount);
+    }, 0);
     const pending = visibleRows.filter((r) => r.isSynced === 0).length;
     return { count: visibleRows.length, total, pending, loaded: rows.length };
   }, [visibleRows, rows.length]);
@@ -467,7 +470,14 @@ export function SalesPage(): JSX.Element {
                       <td>{row.invoiceNumber ?? row.id.slice(0, 8)}</td>
                       <td>{row.customerName ?? '—'}</td>
                       <td>{row.saleType?.replace('_', ' ') ?? '—'}</td>
-                      <td>{money(row.finalPayable)}</td>
+                      <td>
+                        {money(row.netPayable ?? row.finalPayable)}
+                        {row.linkedReturnTotal && row.linkedReturnTotal > 0 ? (
+                          <div className="mart-muted" style={{ fontSize: '0.85em' }}>
+                            gross {money(row.finalPayable)} − ret {money(row.linkedReturnTotal)}
+                          </div>
+                        ) : null}
+                      </td>
                       <td>{row.paymentChannel}</td>
                       <td>{String(row.createdAt).replace('T', ' ').slice(0, 19)}</td>
                       <td>
@@ -497,7 +507,12 @@ export function SalesPage(): JSX.Element {
               <div>
                 <h3>{detail.invoiceNumber ?? detail.id.slice(0, 8)}</h3>
                 <p className="mart-muted">
-                  {money(detail.finalPayable)} · {detail.paymentChannel}
+                  Net {money(detail.netPayable ?? detail.finalPayable)}
+                  {detail.linkedReturnTotal && detail.linkedReturnTotal > 0
+                    ? ` (gross ${money(detail.finalPayable)} − returns ${money(detail.linkedReturnTotal)})`
+                    : ` · ${money(detail.finalPayable)}`}
+                  {' · '}
+                  {detail.paymentChannel}
                   {' · '}
                   {String(detail.createdAt).replace('T', ' ').slice(0, 16)}
                   {detail.amendVersion ? ` · edit #${detail.amendVersion}` : ''}
@@ -506,6 +521,10 @@ export function SalesPage(): JSX.Element {
                   {detail.customerName ?? 'Walk-in'}
                   {detail.customerMobile ? ` · ${detail.customerMobile}` : ''}
                   {detail.saleType ? ` · ${detail.saleType.replace('_', ' ')}` : ''}
+                  {detail.returnOfInvoiceId
+                    ? ` · against ${detail.returnOfInvoiceId.slice(0, 8)}`
+                    : ''}
+                  {detail.status ? ` · ${detail.status}` : ''}
                 </p>
               </div>
               <div className="sales-detail__actions">

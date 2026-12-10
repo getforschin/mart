@@ -10,11 +10,16 @@ import {
 } from '../billingDrafts';
 import { useDataPort } from '../context';
 import { printWebReceipt } from '../printReceipt';
+import {
+  DEFAULT_RECEIPT_FORMAT_SETTINGS,
+  type ReceiptFormatSettings,
+} from '../receiptFormatTypes';
 import type {
   MartBarcodeLot,
   MartBarcodeResolution,
   MartCustomer,
   MartProductSearchHit,
+  MartReturnableLineHit,
   MartSaleRow,
 } from '../types';
 
@@ -32,6 +37,7 @@ interface CartLine {
   size: string;
   batchNumber: string;
   quantity: number;
+  maxQuantity?: number;
   mrp: number;
   unitPrice: number;
   discountPercent: number;
@@ -115,8 +121,10 @@ export function BillingPage(): JSX.Element {
 
   const [scanInput, setScanInput] = useState('');
   const [searchHits, setSearchHits] = useState<MartProductSearchHit[]>([]);
+  const [returnHits, setReturnHits] = useState<MartReturnableLineHit[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [lotModal, setLotModal] = useState<MartBarcodeResolution | null>(null);
+  const [returnOfInvoiceId, setReturnOfInvoiceId] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -125,6 +133,9 @@ export function BillingPage(): JSX.Element {
   const [draftId, setDraftId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<BillingDraftRecord[]>([]);
   const [shopName, setShopName] = useState('CNP Mart');
+  const [receiptFormat, setReceiptFormat] = useState<ReceiptFormatSettings>(
+    DEFAULT_RECEIPT_FORMAT_SETTINGS,
+  );
 
   const scanRef = useRef<HTMLInputElement>(null);
   const searchTimer = useRef<number | null>(null);
@@ -141,8 +152,16 @@ export function BillingPage(): JSX.Element {
 
   useEffect(() => {
     refreshDrafts();
+    void port.getReceiptPrintSettings?.().then((settings) => {
+      setReceiptFormat(settings);
+      if (settings.shopProfile.legalName.trim()) {
+        setShopName(settings.shopProfile.legalName.trim());
+      }
+    }).catch(() => {
+      /* keep defaults if API unavailable */
+    });
     void port.getSessionInfo?.().then((info) => {
-      if (info?.facilityName) setShopName(info.facilityName);
+      if (info?.facilityName) setShopName((prev) => (prev === 'CNP Mart' ? info.facilityName : prev));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- draft tenant key is stable per login
   }, [port, draftTenantKey]);
@@ -247,7 +266,16 @@ export function BillingPage(): JSX.Element {
   }, [cart, redeemAmount]);
 
   const updateQty = (lineId: string, quantity: number): void => {
-    setCart((c) => c.map((x) => (x.lineId === lineId ? recalc({ ...x, quantity }) : x)));
+    setCart((c) =>
+      c.map((x) => {
+        if (x.lineId !== lineId) return x;
+        const capped =
+          x.maxQuantity != null
+            ? Math.min(Math.max(1, Math.floor(quantity) || 1), x.maxQuantity)
+            : quantity;
+        return recalc({ ...x, quantity: capped });
+      }),
+    );
   };
 
   const updateDisc = (lineId: string, discountPercent: number): void => {
@@ -328,12 +356,112 @@ export function BillingPage(): JSX.Element {
     return humanizeThrownError(err, 'Scan failed');
   };
 
+  const pickReturnableHit = (hit: MartReturnableLineHit): void => {
+    if (returnOfInvoiceId && returnOfInvoiceId !== hit.invoiceId) {
+      setError(
+        `This return is already linked to another bill. Clear the cart to return against ${hit.invoiceNumber || hit.invoiceId.slice(0, 8)}.`,
+      );
+      return;
+    }
+    setReturnOfInvoiceId(hit.invoiceId);
+    setCustomerName(hit.customerName === 'Walk-in' ? '' : hit.customerName);
+    setCustomerMobile(hit.customerMobile);
+    if (hit.customerId && !hit.customerId.startsWith('walkin-')) {
+      setCustomer({
+        id: hit.customerId,
+        name: hit.customerName || 'Customer',
+        mobile: hit.customerMobile || '',
+        email: null,
+        address: null,
+        city: null,
+        state: null,
+        pincode: null,
+        previousDue: 0,
+        membershipCard: null,
+        loyaltyPoints: 0,
+      });
+    } else {
+      setCustomer(null);
+    }
+
+    const mrp = hit.mrp > 0 ? hit.mrp : hit.unitPrice;
+    const discountPercent =
+      hit.discountPercent > 0
+        ? hit.discountPercent
+        : discountPercentFromMrpSale(mrp, hit.unitPrice);
+
+    setCart((prev) => {
+      const existing = prev.find(
+        (l) => l.lotId === hit.lotId && l.unitPrice === mrp && l.maxQuantity != null,
+      );
+      if (existing) {
+        const nextQty = Math.min(
+          existing.maxQuantity ?? existing.quantity + 1,
+          existing.quantity + 1,
+        );
+        return prev.map((l) =>
+          l.lineId === existing.lineId ? recalc({ ...l, quantity: nextQty }) : l,
+        );
+      }
+      return [
+        ...prev,
+        recalc({
+          lineId: newId(),
+          productId: hit.productId,
+          lotId: hit.lotId,
+          barcode: hit.baseBarcode,
+          productName: hit.productName,
+          productSku: hit.productSku,
+          company: hit.company,
+          size: hit.size,
+          batchNumber: hit.batchNumber,
+          quantity: 1,
+          maxQuantity: hit.quantityReturnable,
+          mrp,
+          unitPrice: mrp,
+          discountPercent,
+          discountAmount: 0,
+          netAmount: mrp,
+        }),
+      ];
+    });
+    setScanInput('');
+    setSearchOpen(false);
+    setReturnHits([]);
+    setError(null);
+    scanRef.current?.focus();
+  };
+
   const handleScanSubmit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     const value = scanInput.trim();
     if (!value) return;
     setError(null);
     try {
+      if (saleType === 'RETURN') {
+        if (!port.searchReturnableLinesForBilling) {
+          setError('Returnable search is not available');
+          return;
+        }
+        const hits =
+          returnHits.length > 0
+            ? returnHits
+            : await port.searchReturnableLinesForBilling(value);
+        if (hits.length === 0) {
+          setError(`No bill / sold lines matching “${value}”`);
+          setReturnHits([]);
+          setSearchOpen(false);
+          return;
+        }
+        setReturnHits(hits);
+        setSearchOpen(true);
+        // Invoice no. often returns many lines — let cashier pick; auto-add only single hit.
+        const uniqueBills = new Set(hits.map((h) => h.invoiceId));
+        if (uniqueBills.size === 1 && hits.length === 1) {
+          pickReturnableHit(hits[0]);
+        }
+        return;
+      }
       if (port.resolveBarcode && looksLikeBarcode(value)) {
         applyResolution(await port.resolveBarcode(value), value);
         return;
@@ -363,17 +491,30 @@ export function BillingPage(): JSX.Element {
   const runProductSearch = (value: string): void => {
     if (searchTimer.current) window.clearTimeout(searchTimer.current);
     const trimmed = value.trim();
-    if (trimmed.length < 2 || looksLikeBarcode(trimmed) || !port.searchProductsForBilling) {
+    // RETURN mode: allow digit strings (invoice numbers look like barcodes).
+    if (trimmed.length < 2 || (saleType !== 'RETURN' && looksLikeBarcode(trimmed))) {
       setSearchHits([]);
+      setReturnHits([]);
       setSearchOpen(false);
       return;
     }
     searchTimer.current = window.setTimeout(() => {
-      void port.searchProductsForBilling!(trimmed).then((hits) => {
+      if (saleType === 'RETURN') {
+        if (!port.searchReturnableLinesForBilling) return;
+        void port.searchReturnableLinesForBilling(trimmed).then((hits) => {
+          setReturnHits(hits);
+          setSearchHits([]);
+          setSearchOpen(hits.length > 0);
+        });
+        return;
+      }
+      if (!port.searchProductsForBilling) return;
+      void port.searchProductsForBilling(trimmed).then((hits) => {
         setSearchHits(hits);
+        setReturnHits([]);
         setSearchOpen(hits.length > 0);
       });
-    }, 180);
+    }, 40);
   };
 
   const pickProductHit = async (hit: MartProductSearchHit): Promise<void> => {
@@ -396,7 +537,8 @@ export function BillingPage(): JSX.Element {
       );
     } catch (err) {
       try {
-        const stock = await port.listStock(hit.productName);
+        // Force refresh — barcode resolve already failed; don't trust stale cache qty.
+        const stock = await port.listStock(hit.productName, { forceRefresh: true });
         const lots = stock.filter((s) => s.productId === hit.productId && s.quantityOnHand > 0);
         if (!lots.length) {
           setError(
@@ -626,6 +768,8 @@ export function BillingPage(): JSX.Element {
     clearCustomer();
     setSaleType('CASH_SALE');
     setPaymentChannel('CASH');
+    setReturnOfInvoiceId(null);
+    setReturnHits([]);
     setLoadedAmendId(null);
     setDraftId(null);
     clearAmend();
@@ -634,26 +778,34 @@ export function BillingPage(): JSX.Element {
   };
 
   const printSale = (sale: MartSaleRow, lines: CartLine[]): void => {
-    const printed = printWebReceipt({
-      shopName,
-      invoiceNumber: sale.invoiceNumber ?? sale.id.slice(0, 8),
-      createdAt: sale.createdAt,
-      customerName: sale.customerName ?? (resolvedCustomerName() || 'Customer'),
-      customerMobile: sale.customerMobile ?? (resolvedCustomerMobile() || undefined),
-      saleType: sale.saleType ?? saleType,
-      paymentChannel: sale.paymentChannel,
-      items: lines.map((line) => ({
-        productName: line.productName,
-        quantity: line.quantity,
-        netAmount: line.netAmount,
-        mrp: line.mrp,
-        discountAmount: line.discountAmount,
-      })),
-      totalMrp: totals.totalMrp,
-      discountAmount: totals.discountAmount,
-      netPay: Number(sale.finalPayable) || totals.netPay,
-      roundOff: totals.roundOff,
-    });
+    const formatShop = receiptFormat.shopProfile.legalName.trim();
+    const printed = printWebReceipt(
+      {
+        shopName: formatShop || shopName,
+        invoiceNumber: sale.invoiceNumber ?? sale.id.slice(0, 8),
+        createdAt: sale.createdAt,
+        customerName: sale.customerName ?? (resolvedCustomerName() || 'Customer'),
+        customerMobile: sale.customerMobile ?? (resolvedCustomerMobile() || undefined),
+        saleType: sale.saleType ?? saleType,
+        paymentChannel: sale.paymentChannel,
+        items: lines.map((line) => ({
+          productName: line.productName,
+          quantity: line.quantity,
+          netAmount: line.netAmount,
+          mrp: line.mrp,
+          discountAmount: line.discountAmount,
+          discountPercent: line.discountPercent,
+          barcode: line.barcode,
+          batchNumber: line.batchNumber,
+        })),
+        totalMrp: totals.totalMrp,
+        subtotal: totals.totalSale,
+        discountAmount: totals.discountAmount,
+        netPay: Number(sale.finalPayable) || totals.netPay,
+        roundOff: totals.roundOff,
+      },
+      receiptFormat,
+    );
     if (!printed) {
       setError('Could not open the print dialog — try Save & Print again');
     }
@@ -815,6 +967,7 @@ export function BillingPage(): JSX.Element {
           customerId: customer?.id,
           paymentChannel: saleType === 'CREDIT_SALE' ? 'CREDIT' : paymentChannel,
           saleType,
+          returnOfInvoiceId: saleType === 'RETURN' ? returnOfInvoiceId ?? undefined : undefined,
           discountTotal: totals.discountAmount,
           items: cart.map((line) => ({
             productId: line.productId,
@@ -949,7 +1102,11 @@ export function BillingPage(): JSX.Element {
         <input
           ref={scanRef}
           value={scanInput}
-          placeholder="Scan barcode, or type product name…"
+          placeholder={
+            saleType === 'RETURN'
+              ? 'Invoice no., customer, or sold item…'
+              : 'Scan barcode, or type product name…'
+          }
           autoComplete="off"
           disabled={processing}
           onChange={(e) => {
@@ -958,7 +1115,25 @@ export function BillingPage(): JSX.Element {
           }}
           onBlur={() => window.setTimeout(() => setSearchOpen(false), 150)}
         />
-        {searchOpen && searchHits.length > 0 && (
+        {searchOpen && saleType === 'RETURN' && returnHits.length > 0 && (
+          <ul className="pos-reg__suggest pos-reg__suggest--scan">
+            {returnHits.map((hit) => (
+              <li key={`${hit.orderItemId}-${hit.invoiceId}`}>
+                <button type="button" onMouseDown={() => pickReturnableHit(hit)}>
+                  <strong>{hit.productName}</strong>
+                  <span>
+                    {hit.customerName}
+                    {hit.invoiceNumber ? ` · ${hit.invoiceNumber}` : ''}
+                    {` · returnable ${hit.quantityReturnable}`}
+                    {` · ₹${hit.unitPrice.toFixed(2)}`}
+                    {` · bill ₹${hit.invoiceTotal.toFixed(0)}`}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {searchOpen && saleType !== 'RETURN' && searchHits.length > 0 && (
           <ul className="pos-reg__suggest pos-reg__suggest--scan">
             {searchHits.map((hit) => (
               <li key={hit.productId}>
@@ -984,6 +1159,12 @@ export function BillingPage(): JSX.Element {
 
   const summaryBlock = (
     <div className="pos-reg__summary">
+      {saleType === 'RETURN' ? (
+        <p className="mart-muted" style={{ marginTop: 0 }}>
+          Against bill:{' '}
+          {returnOfInvoiceId ? returnOfInvoiceId.slice(0, 8) : 'Pick a sold line from search'}
+        </p>
+      ) : null}
       <label>
         Apply Coupon
         <input value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder="Coupon code" />
@@ -1157,6 +1338,10 @@ export function BillingPage(): JSX.Element {
               className={saleType === type ? 'active' : undefined}
               onClick={() => {
                 setSaleType(type);
+                if (type !== 'RETURN') {
+                  setReturnOfInvoiceId(null);
+                  setReturnHits([]);
+                }
                 if (type === 'CREDIT_SALE') setPaymentChannel('CREDIT');
                 if (type === 'CASH_SALE' && paymentChannel === 'CREDIT') setPaymentChannel('CASH');
               }}

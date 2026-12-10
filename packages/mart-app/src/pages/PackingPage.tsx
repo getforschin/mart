@@ -97,7 +97,7 @@ export function PackingPage(): JSX.Element {
     if (!fid || !port.listStockAtFacility) return;
     try {
       const [stock, orders] = await Promise.all([
-        port.listStockAtFacility(fid),
+        port.listStockAtFacility(fid, undefined, { forceRefresh: true }),
         port.listPackingOrders?.(fid) ?? Promise.resolve([]),
       ]);
       setBulkStock(stock.filter((s) => s.quantityOnHand > 0));

@@ -23,8 +23,31 @@ export { createOnlinePort } from './ports/onlinePort';
 export type { OnlinePortOptions } from './ports/onlinePort';
 export { matchesItemSearch, parseItemSearchQuery } from './itemSearch';
 export type { ItemSearchFields, ParsedItemSearchQuery } from './itemSearch';
+export {
+  STOCK_CACHE_ALL_KEY,
+  DEFAULT_STOCK_CACHE_TTL_MS,
+  StockCatalogCache,
+  aggregateProductsForBilling,
+  filterStockRows,
+} from './stockCatalogCache';
+export { enrichSalesWithNet } from './salesNet';
 export { matchesCustomerSearch, rankCustomerMatch } from './customerSearch';
 export type { CustomerSearchFields } from './customerSearch';
-export { buildWebReceiptHtml, printWebReceipt } from './printReceipt';
+export { buildWebReceiptHtml, buildSampleReceiptHtml, printWebReceipt } from './printReceipt';
 export type { PrintReceiptInput, PrintReceiptLine } from './printReceipt';
+export {
+  RECEIPT_TEMPLATE_CATALOG,
+  DEFAULT_RECEIPT_FORMAT_SETTINGS,
+  DEFAULT_RECEIPT_SHOP_PROFILE,
+  canEditReceiptPrintSettings,
+  validateReceiptFormatSettings,
+} from './receiptFormatTypes';
+export type {
+  ReceiptFormatSettings,
+  ReceiptShopProfile,
+  ReceiptTemplateId,
+  ReceiptPaperWidthMm,
+  ReceiptTemplateMeta,
+} from './receiptFormatTypes';
+export { PrinterSettingsPage } from './pages/PrinterSettingsPage';
 export * from './types';

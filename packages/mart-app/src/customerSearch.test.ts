@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { matchesCustomerSearch, rankCustomerMatch } from './customerSearch';
 
 describe('matchesCustomerSearch', () => {

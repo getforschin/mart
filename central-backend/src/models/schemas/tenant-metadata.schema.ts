@@ -93,6 +93,58 @@ export class TenantWhatsAppSettings {
   requireOptInForInvoice?: boolean;
 }
 
+/** Shop-facing thermal receipt format (shared by web + POS). Device connection stays local on POS. */
+export class TenantReceiptShopProfile {
+  @IsOptional()
+  @IsString()
+  legalName?: string;
+
+  @IsOptional()
+  addressLines?: string[];
+
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @IsOptional()
+  @IsString()
+  gstin?: string;
+
+  @IsOptional()
+  @IsString()
+  fssai?: string;
+
+  @IsOptional()
+  @IsString()
+  upiId?: string;
+
+  @IsOptional()
+  footerLines?: string[];
+}
+
+export class TenantReceiptPrintSettings {
+  /** Thermal paper width in millimetres */
+  @IsOptional()
+  @IsNumber()
+  paperWidthMm?: 58 | 80;
+
+  /** Layout preset id */
+  @IsOptional()
+  @IsString()
+  templateId?: 'gst-classic' | 'compact-58' | 'upi-fast-pay';
+
+  @IsOptional()
+  shopProfile?: TenantReceiptShopProfile;
+
+  @IsOptional()
+  @IsString()
+  updatedAt?: string;
+
+  @IsOptional()
+  @IsString()
+  updatedByUserId?: string;
+}
+
 export class TenantMetadataSchema {
   theme!: TenantThemeVariables;
   taxParameters!: TenantTaxParameters;
@@ -108,6 +160,10 @@ export class TenantMetadataSchema {
 
   @IsOptional()
   whatsapp?: TenantWhatsAppSettings;
+
+  /** Central receipt format for web + POS thermal printing */
+  @IsOptional()
+  receiptPrint?: TenantReceiptPrintSettings;
 }
 
 export interface GeoCoordinates {

@@ -20,6 +20,8 @@ import { SalesController } from './../controllers/SalesController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { ReportController } from './../controllers/ReportController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+import { ReceiptPrintController } from './../controllers/ReceiptPrintController';
+// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { PurchaseController } from './../controllers/PurchaseController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { PosReleaseController } from './../controllers/PosReleaseController';
@@ -859,6 +861,32 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "TenantReceiptShopProfile": {
+        "dataType": "refObject",
+        "properties": {
+            "legalName": {"dataType":"string"},
+            "addressLines": {"dataType":"array","array":{"dataType":"string"}},
+            "phone": {"dataType":"string"},
+            "gstin": {"dataType":"string"},
+            "fssai": {"dataType":"string"},
+            "upiId": {"dataType":"string"},
+            "footerLines": {"dataType":"array","array":{"dataType":"string"}},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "TenantReceiptPrintSettings": {
+        "dataType": "refObject",
+        "properties": {
+            "paperWidthMm": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":[58]},{"dataType":"enum","enums":[80]}]},
+            "templateId": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["gst-classic"]},{"dataType":"enum","enums":["compact-58"]},{"dataType":"enum","enums":["upi-fast-pay"]}]},
+            "shopProfile": {"ref":"TenantReceiptShopProfile"},
+            "updatedAt": {"dataType":"string"},
+            "updatedByUserId": {"dataType":"string"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "TenantMetadataSchema": {
         "dataType": "refObject",
         "properties": {
@@ -868,6 +896,7 @@ const models: TsoaRoute.Models = {
             "customDomain": {"dataType":"string"},
             "supportEmail": {"dataType":"string"},
             "whatsapp": {"ref":"TenantWhatsAppSettings"},
+            "receiptPrint": {"ref":"TenantReceiptPrintSettings"},
         },
         "additionalProperties": false,
     },
@@ -1160,6 +1189,69 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ReceiptTemplateId": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["gst-classic"]},{"dataType":"enum","enums":["compact-58"]},{"dataType":"enum","enums":["upi-fast-pay"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ReceiptPaperWidthMm": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":[58]},{"dataType":"enum","enums":[80]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ReceiptTemplateMetaDto": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"ref":"ReceiptTemplateId","required":true},
+            "name": {"dataType":"string","required":true},
+            "description": {"dataType":"string","required":true},
+            "recommendedWidthMm": {"dataType":"array","array":{"dataType":"refAlias","ref":"ReceiptPaperWidthMm"},"required":true},
+            "requiresUpi": {"dataType":"boolean","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ReceiptShopProfileDto": {
+        "dataType": "refObject",
+        "properties": {
+            "legalName": {"dataType":"string","required":true},
+            "addressLines": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "phone": {"dataType":"string","required":true},
+            "gstin": {"dataType":"string","required":true},
+            "fssai": {"dataType":"string","required":true},
+            "upiId": {"dataType":"string","required":true},
+            "footerLines": {"dataType":"array","array":{"dataType":"string"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ReceiptPrintSettingsDto": {
+        "dataType": "refObject",
+        "properties": {
+            "paperWidthMm": {"ref":"ReceiptPaperWidthMm","required":true},
+            "templateId": {"ref":"ReceiptTemplateId","required":true},
+            "shopProfile": {"ref":"ReceiptShopProfileDto","required":true},
+            "updatedAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "updatedByUserId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "Partial_ReceiptShopProfileDto_": {
+        "dataType": "refAlias",
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"legalName":{"dataType":"string"},"addressLines":{"dataType":"array","array":{"dataType":"string"}},"phone":{"dataType":"string"},"gstin":{"dataType":"string"},"fssai":{"dataType":"string"},"upiId":{"dataType":"string"},"footerLines":{"dataType":"array","array":{"dataType":"string"}}},"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "UpdateReceiptPrintBody": {
+        "dataType": "refObject",
+        "properties": {
+            "paperWidthMm": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":[58]},{"dataType":"enum","enums":[80]}]},
+            "templateId": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["gst-classic"]},{"dataType":"enum","enums":["compact-58"]},{"dataType":"enum","enums":["upi-fast-pay"]}]},
+            "shopProfile": {"ref":"Partial_ReceiptShopProfileDto_"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "GstMode": {
         "dataType": "refEnum",
         "enums": ["NON_GST","EXCLUSIVE","INCLUSIVE"],
@@ -1246,6 +1338,7 @@ const models: TsoaRoute.Models = {
             "setupExe": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "portableExe": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "pdfGuide": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "featuresPdf": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "readme": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "latestYml": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
         },
@@ -1704,7 +1797,7 @@ const models: TsoaRoute.Models = {
             "comingSoon": {"dataType":"array","array":{"dataType":"string"}},
             "minSupportedVersion": {"dataType":"string"},
             "mandatory": {"dataType":"boolean"},
-            "downloads": {"dataType":"nestedObjectLiteral","nestedProperties":{"latestYml":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"readme":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"pdfGuide":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"portableExe":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"setupExe":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]}}},
+            "downloads": {"dataType":"nestedObjectLiteral","nestedProperties":{"latestYml":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"readme":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"featuresPdf":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"pdfGuide":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"portableExe":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},"setupExe":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]}}},
             "history": {"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"changelog":{"dataType":"array","array":{"dataType":"string"},"required":true},"buildDate":{"dataType":"string","required":true},"version":{"dataType":"string","required":true}}}},
         },
         "additionalProperties": false,
@@ -3063,6 +3156,101 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'getReports',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsReceiptPrintController_listTemplates: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+        };
+        app.get('/api/v1/receipt-print/templates',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ReceiptPrintController)),
+            ...(fetchMiddlewares<RequestHandler>(ReceiptPrintController.prototype.listTemplates)),
+
+            async function ReceiptPrintController_listTemplates(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsReceiptPrintController_listTemplates, request, response });
+
+                const controller = new ReceiptPrintController();
+
+              await templateService.apiHandler({
+                methodName: 'listTemplates',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsReceiptPrintController_getSettings: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+        };
+        app.get('/api/v1/receipt-print/settings',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ReceiptPrintController)),
+            ...(fetchMiddlewares<RequestHandler>(ReceiptPrintController.prototype.getSettings)),
+
+            async function ReceiptPrintController_getSettings(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsReceiptPrintController_getSettings, request, response });
+
+                const controller = new ReceiptPrintController();
+
+              await templateService.apiHandler({
+                methodName: 'getSettings',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsReceiptPrintController_updateSettings: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"UpdateReceiptPrintBody"},
+        };
+        app.put('/api/v1/receipt-print/settings',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ReceiptPrintController)),
+            ...(fetchMiddlewares<RequestHandler>(ReceiptPrintController.prototype.updateSettings)),
+
+            async function ReceiptPrintController_updateSettings(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsReceiptPrintController_updateSettings, request, response });
+
+                const controller = new ReceiptPrintController();
+
+              await templateService.apiHandler({
+                methodName: 'updateSettings',
                 controller,
                 response,
                 next,

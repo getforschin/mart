@@ -30,6 +30,19 @@ body {
   color: var(--text);
 }
 
+html[data-theme='dark'] {
+  --bg: #12181f;
+  --surface: #1a2420;
+  --border: #334155;
+  --text: #e6eee8;
+  --muted: #94a3b8;
+}
+
+html[data-theme='dark'] body {
+  background: var(--bg);
+  color: var(--text);
+}
+
 .boot-screen,
 .browser-warning {
   min-height: 100vh;
@@ -1812,4 +1825,30 @@ body {
   color: #334155;
   padding: 0.4rem 0.75rem;
   cursor: pointer;
+}
+
+/* Dark mode — POS host surfaces (billing / printers still use many local whites) */
+html[data-theme='dark'] .pos-billing,
+html[data-theme='dark'] .pos-panel,
+html[data-theme='dark'] .printer-settings,
+html[data-theme='dark'] .printer-card {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+html[data-theme='dark'] .pos-billing input,
+html[data-theme='dark'] .pos-billing select,
+html[data-theme='dark'] .pos-billing textarea,
+html[data-theme='dark'] .printer-settings input,
+html[data-theme='dark'] .printer-settings select,
+html[data-theme='dark'] .printer-settings textarea {
+  background: #15201b;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+html[data-theme='dark'] .update-banner__dismiss {
+  color: var(--text);
+  border-color: var(--border);
 }

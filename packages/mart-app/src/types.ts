@@ -536,7 +536,11 @@ export interface MartSessionInfo {
   displayName: string;
   facilityName: string;
   role?: string;
+  /** Tenant id when known (used for per-client preference keys). */
+  tenantId?: string;
 }
+
+export type { MartColorScheme, MartAppearanceSettings } from './appearance';
 
 /** Staff / operator account for help and admin lists. */
 export interface MartOperator {

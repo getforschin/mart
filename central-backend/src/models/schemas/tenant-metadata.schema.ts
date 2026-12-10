@@ -17,6 +17,21 @@ export class TenantThemeVariables {
   fontFamily!: string;
 }
 
+/** UI appearance (light/dark) — shared by admin web + POS for the tenant. */
+export class TenantAppearanceSettings {
+  @IsOptional()
+  @IsString()
+  colorScheme?: 'light' | 'dark';
+
+  @IsOptional()
+  @IsString()
+  updatedAt?: string;
+
+  @IsOptional()
+  @IsString()
+  updatedByUserId?: string;
+}
+
 export class TenantTaxParameters {
   @IsString()
   regionCode!: string;
@@ -164,6 +179,10 @@ export class TenantMetadataSchema {
   /** Central receipt format for web + POS thermal printing */
   @IsOptional()
   receiptPrint?: TenantReceiptPrintSettings;
+
+  /** Light/dark mode preference for this tenant (web + POS). */
+  @IsOptional()
+  appearance?: TenantAppearanceSettings;
 }
 
 export interface GeoCoordinates {

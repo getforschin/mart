@@ -12,13 +12,22 @@ export function createOfflinePort(): DataPort {
     mode: 'offline',
 
     async getSessionInfo() {
-      const session = await api().getSession();
+      const [session, config] = await Promise.all([api().getSession(), api().getConfig()]);
       if (!session) return null;
       return {
         displayName: session.user.displayName,
         facilityName: session.facility.name,
         role: session.user.role,
+        tenantId: config.tenantId,
       };
+    },
+
+    async getAppearanceSettings() {
+      return api().getAppearanceSettings();
+    },
+
+    async updateAppearanceSettings(input) {
+      return api().updateAppearanceSettings(input);
     },
 
     async getSyncStatus(): Promise<SyncStatusSnapshot> {

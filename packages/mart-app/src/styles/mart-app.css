@@ -1,12 +1,67 @@
 .mart-shell {
+  --mart-bg: linear-gradient(160deg, #f3f6f4 0%, #e8eef2 55%, #f7f3ea 100%);
+  --mart-fg: #1c2420;
+  --mart-surface: rgba(255, 255, 255, 0.92);
+  --mart-surface-solid: #ffffff;
+  --mart-surface-muted: #f0f4f1;
+  --mart-border: rgba(19, 32, 25, 0.1);
+  --mart-muted: #5f7368;
+  --mart-topbar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(247, 250, 248, 0.88) 100%);
+  --mart-topbar-title: #132019;
+  --mart-topbar-meta: #405048;
+  --mart-input-bg: #fff;
+  --mart-input-border: #c5d0c8;
+  --mart-table-bg: rgba(255, 255, 255, 0.85);
+  --mart-footer-bg: rgba(255, 255, 255, 0.55);
+  --mart-footer-fg: #5b6b73;
+  --mart-card-bg: rgba(255, 255, 255, 0.9);
+  --dash-surface: rgba(255, 255, 255, 0.94);
+  --dash-border: rgba(19, 32, 25, 0.09);
+  --dash-accent: #2f6b4f;
+  --dash-accent-deep: #1f4d38;
+  --dash-alert: #b4533a;
+  --dash-muted: #5f7368;
+  --pos-bg: #eef2f7;
+  --pos-border: #cbd5e1;
+  --pos-muted: #64748b;
   display: grid;
   grid-template-columns: 196px 1fr;
   min-height: 100vh;
   height: 100vh;
   overflow: hidden;
-  background: linear-gradient(160deg, #f3f6f4 0%, #e8eef2 55%, #f7f3ea 100%);
-  color: #1c2420;
+  background: var(--mart-bg);
+  color: var(--mart-fg);
   font-family: 'Segoe UI', 'IBM Plex Sans', system-ui, sans-serif;
+}
+
+html[data-theme='dark'] .mart-shell,
+.mart-shell[data-theme='dark'] {
+  --mart-bg: linear-gradient(160deg, #0f1612 0%, #121a1f 55%, #16140f 100%);
+  --mart-fg: #e6eee8;
+  --mart-surface: rgba(24, 34, 30, 0.94);
+  --mart-surface-solid: #1a2420;
+  --mart-surface-muted: #222e28;
+  --mart-border: rgba(232, 240, 234, 0.12);
+  --mart-muted: #9bb0a4;
+  --mart-topbar-bg: linear-gradient(180deg, rgba(22, 30, 27, 0.96) 0%, rgba(18, 26, 23, 0.94) 100%);
+  --mart-topbar-title: #eef5f0;
+  --mart-topbar-meta: #a7b9ae;
+  --mart-input-bg: #15201b;
+  --mart-input-border: #3a4a42;
+  --mart-table-bg: rgba(22, 30, 27, 0.92);
+  --mart-footer-bg: rgba(16, 22, 20, 0.88);
+  --mart-footer-fg: #8fa39a;
+  --mart-card-bg: rgba(24, 34, 30, 0.94);
+  --dash-surface: rgba(24, 34, 30, 0.94);
+  --dash-border: rgba(232, 240, 234, 0.1);
+  --dash-accent: #4ea77a;
+  --dash-accent-deep: #8fd4ae;
+  --dash-alert: #e08a72;
+  --dash-muted: #9bb0a4;
+  --pos-bg: #12181f;
+  --pos-border: #334155;
+  --pos-muted: #94a3b8;
+  color-scheme: dark;
 }
 
 .mart-sidebar {
@@ -214,9 +269,9 @@
   align-items: center;
   padding: 0.4rem 0.85rem;
   font-size: 0.72rem;
-  color: #5b6b73;
-  background: rgba(255, 255, 255, 0.55);
-  border-top: 1px solid rgba(19, 32, 25, 0.08);
+  color: var(--mart-footer-fg);
+  background: var(--mart-footer-bg);
+  border-top: 1px solid var(--mart-border);
 }
 
 .mart-app-footer a {
@@ -243,9 +298,8 @@
   align-items: center;
   gap: 0.85rem;
   padding: 0.55rem 0.9rem;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(247, 250, 248, 0.88) 100%);
-  border-bottom: 1px solid rgba(19, 32, 25, 0.08);
+  background: var(--mart-topbar-bg);
+  border-bottom: 1px solid var(--mart-border);
   box-shadow: 0 1px 0 rgba(15, 118, 110, 0.08);
   backdrop-filter: blur(10px);
   flex-shrink: 0;
@@ -266,7 +320,7 @@
   display: block;
   font-size: 0.98rem;
   letter-spacing: 0.01em;
-  color: #132019;
+  color: var(--mart-topbar-title);
 }
 
 .mart-topbar__left span,
@@ -275,12 +329,72 @@
   align-items: center;
   gap: 0.75rem;
   font-size: 0.85rem;
-  color: #405048;
+  color: var(--mart-topbar-meta);
+}
+
+.mart-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--mart-border);
+  border-radius: 999px;
+  padding: 0.28rem 0.65rem;
+  background: var(--mart-surface);
+  color: var(--mart-fg);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 650;
+  min-height: 1.9rem;
+}
+
+.mart-theme-toggle:hover:not(:disabled) {
+  border-color: rgba(47, 107, 79, 0.45);
+}
+
+.mart-theme-toggle:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.mart-theme-toggle--compact {
+  padding: 0.28rem;
+  width: 1.9rem;
+  justify-content: center;
+}
+
+.mart-theme-toggle__icon {
+  display: inline-flex;
+  line-height: 0;
 }
 
 .mart-topbar__right {
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+/* Billing: drop page title / path / shop·user chrome — keep a slim action strip */
+.mart-topbar--billing {
+  padding: 0.28rem 0.65rem;
+  min-height: 0;
+}
+
+.mart-shell--billing .mart-content {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.mart-shell--billing .mart-content > .pos-reg {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+}
+
+.mart-shell--billing .mart-app-footer {
+  display: none;
 }
 
 .mart-content {
@@ -350,10 +464,11 @@
 
 .mart-input,
 .mart-select {
-  border: 1px solid #c5d0c8;
+  border: 1px solid var(--mart-input-border);
   border-radius: 6px;
   padding: 0.28rem 0.5rem;
-  background: #fff;
+  background: var(--mart-input-bg);
+  color: var(--mart-fg);
   min-width: 9rem;
   min-height: 1.9rem;
   font-size: 0.82rem;
@@ -373,7 +488,7 @@
 
 .mart-btn--ghost {
   background: transparent;
-  color: #1c2420;
+  color: var(--mart-fg);
   border: 1px solid #c5d0c8;
 }
 
@@ -390,7 +505,7 @@
 
 .mart-table-wrap {
   overflow: auto;
-  background: rgba(255, 255, 255, 0.85);
+  background: var(--mart-table-bg);
   border-radius: 8px;
   border: 1px solid rgba(19, 32, 25, 0.08);
   min-height: 0;
@@ -409,12 +524,12 @@
 .mart-table th,
 .mart-table td {
   padding: 0.32rem 0.5rem;
-  border-bottom: 1px solid #e4ebe6;
+  border-bottom: 1px solid var(--mart-border);
   text-align: left;
 }
 
 .mart-table th {
-  background: #f0f4f1;
+  background: var(--mart-surface-muted);
   font-weight: 600;
   position: sticky;
   top: 0;
@@ -429,10 +544,10 @@
 }
 
 .mart-card {
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--mart-card-bg);
   border-radius: 8px;
   padding: 0.45rem 0.6rem;
-  border: 1px solid rgba(19, 32, 25, 0.08);
+  border: 1px solid var(--mart-border);
 }
 
 .mart-card span,
@@ -448,12 +563,6 @@
 }
 
 .dash {
-  --dash-surface: rgba(255, 255, 255, 0.94);
-  --dash-border: rgba(19, 32, 25, 0.09);
-  --dash-accent: #2f6b4f;
-  --dash-accent-deep: #1f4d38;
-  --dash-alert: #b4533a;
-  --dash-muted: #5f7368;
   --dash-radius: 9px;
   --dash-dur: 140ms;
   --dash-dur-data: 400ms;
@@ -1993,15 +2102,16 @@
 .pos-reg {
   --pos-primary: #2563eb;
   --pos-success: #059669;
-  --pos-border: #cbd5e1;
-  --pos-muted: #64748b;
-  --pos-bg: #eef2f7;
   display: flex;
   flex-direction: column;
   min-height: calc(100vh - 8rem);
   margin: 0;
   background: var(--pos-bg);
-  color: #0f172a;
+  color: var(--mart-fg);
+}
+
+.mart-shell--billing .pos-reg {
+  min-height: 0;
 }
 
 .pos-reg__shortcuts {
@@ -3217,8 +3327,14 @@
 }
 
 .mart-shell--mobile-first .mart-topbar:has(+ .mart-content .pos-reg),
-.mart-shell--mobile-first:has(.pos-reg) .mart-topbar {
-  padding: 0.45rem 0.65rem;
+.mart-shell--mobile-first:has(.pos-reg) .mart-topbar,
+.mart-shell--mobile-first .mart-topbar--billing {
+  padding: 0.28rem 0.55rem;
+}
+
+.mart-shell--mobile-first .mart-topbar--billing .mart-topbar__right {
+  width: auto;
+  margin-left: auto;
 }
 
 .mart-shell--mobile-first .mart-bottom-nav {
@@ -6013,4 +6129,89 @@
   .support-layout {
     min-height: 28rem;
   }
+}
+
+/* —— Dark mode surface overrides (tenant appearance) —— */
+html[data-theme='dark'] body,
+html[data-theme='dark'] #root {
+  background: #101614;
+  color: #e6eee8;
+}
+
+html[data-theme='dark'] .mart-shell .mart-table-wrap,
+html[data-theme='dark'] .mart-shell .mart-card,
+html[data-theme='dark'] .mart-shell .dash-panel,
+html[data-theme='dark'] .mart-shell .dash-kpi,
+html[data-theme='dark'] .mart-shell .help-card,
+html[data-theme='dark'] .mart-shell .receipt-print-card,
+html[data-theme='dark'] .mart-shell .support-panel {
+  background: var(--mart-surface);
+  border-color: var(--mart-border);
+  color: var(--mart-fg);
+}
+
+html[data-theme='dark'] .mart-shell .mart-muted,
+html[data-theme='dark'] .mart-shell .mart-card span,
+html[data-theme='dark'] .mart-shell .dash-kpi span {
+  color: var(--mart-muted);
+}
+
+html[data-theme='dark'] .mart-shell input,
+html[data-theme='dark'] .mart-shell select,
+html[data-theme='dark'] .mart-shell textarea,
+html[data-theme='dark'] .mart-shell .mart-input,
+html[data-theme='dark'] .mart-shell .mart-select {
+  background: var(--mart-input-bg);
+  border-color: var(--mart-input-border);
+  color: var(--mart-fg);
+}
+
+html[data-theme='dark'] .mart-shell .mart-btn--ghost {
+  color: var(--mart-fg);
+  border-color: var(--mart-border);
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__shortcuts {
+  background: #1a2740;
+  color: #dbeafe;
+  border-bottom-color: var(--pos-border);
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg__toolbar,
+html[data-theme='dark'] .mart-shell .pos-reg__cart,
+html[data-theme='dark'] .mart-shell .pos-reg__side,
+html[data-theme='dark'] .mart-shell .pos-reg__footer {
+  background: var(--mart-surface-solid);
+  border-color: var(--pos-border);
+  color: var(--mart-fg);
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg table th {
+  background: var(--mart-surface-muted);
+  color: var(--mart-fg);
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg table td,
+html[data-theme='dark'] .mart-shell .pos-reg table th {
+  border-color: var(--pos-border);
+}
+
+html[data-theme='dark'] .mart-shell .pos-reg input,
+html[data-theme='dark'] .mart-shell .pos-reg select,
+html[data-theme='dark'] .mart-shell .pos-reg textarea {
+  background: var(--mart-input-bg);
+  border-color: var(--pos-border);
+  color: var(--mart-fg);
+}
+
+html[data-theme='dark'] .mart-shell .mart-bottom-nav {
+  background: rgba(16, 22, 20, 0.96);
+  border-top-color: var(--mart-border);
+  color: var(--mart-fg);
+}
+
+html[data-theme='dark'] .mart-shell .mart-menu-btn {
+  background: var(--mart-surface);
+  color: var(--mart-fg);
+  border-color: var(--mart-border);
 }

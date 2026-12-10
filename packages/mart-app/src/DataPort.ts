@@ -29,6 +29,8 @@ import type {
   MartWhatsAppBroadcast,
   MartWhatsAppMessage,
   MartWhatsAppSettings,
+  MartAppearanceSettings,
+  MartColorScheme,
   MartReceiptPrintSettings,
   MartReceiptTemplateMeta,
   MartSupportTicket,
@@ -243,6 +245,12 @@ export interface DataPort {
     shopProfile?: Partial<MartReceiptPrintSettings['shopProfile']>;
   }): Promise<MartReceiptPrintSettings>;
   listReceiptPrintTemplates?(): Promise<MartReceiptTemplateMeta[]>;
+
+  /** Tenant light/dark appearance (persists across login for this client). */
+  getAppearanceSettings?(): Promise<MartAppearanceSettings>;
+  updateAppearanceSettings?(input: {
+    colorScheme: MartColorScheme;
+  }): Promise<MartAppearanceSettings>;
 
   /** Support tickets (online admin only). */
   listSupportTickets?(options?: ListSupportTicketsOptions): Promise<MartSupportTicket[]>;

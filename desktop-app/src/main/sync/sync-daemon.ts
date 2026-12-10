@@ -281,11 +281,21 @@ export class SyncDaemon {
             })
           : null;
       const receiptPrintSettingsHydrated = Boolean(message.receiptPrintSettingsHydrated);
+      const appearanceSettings =
+        message.appearanceSettings && typeof message.appearanceSettings === 'object'
+          ? (message.appearanceSettings as {
+              colorScheme?: 'light' | 'dark';
+              updatedAt?: string | null;
+              updatedByUserId?: string | null;
+            })
+          : null;
+      const appearanceSettingsHydrated = Boolean(message.appearanceSettingsHydrated);
 
       if (
         (pull && online && message.pulled) ||
         (customerDirectory && customerDirectoryHydrated) ||
-        (receiptPrintSettings && receiptPrintSettingsHydrated)
+        (receiptPrintSettings && receiptPrintSettingsHydrated) ||
+        (appearanceSettings && appearanceSettingsHydrated)
       ) {
         // Defer apply so this tick doesn't stall renderer IPC
         setImmediate(() => {
@@ -327,6 +337,22 @@ export class SyncDaemon {
                 })
                 .catch((error) => {
                   logger.exception('sync', 'Receipt print format apply failed', error);
+                });
+            }
+            if (appearanceSettings && appearanceSettingsHydrated) {
+              void import('../appearance/appearance-service')
+                .then(({ applyCentralAppearanceSettings }) => {
+                  applyCentralAppearanceSettings({
+                    colorScheme: appearanceSettings.colorScheme,
+                    updatedAt: appearanceSettings.updatedAt,
+                    updatedByUserId: appearanceSettings.updatedByUserId,
+                  });
+                  logger.info('sync', 'Applied central appearance settings', {
+                    colorScheme: appearanceSettings.colorScheme,
+                  });
+                })
+                .catch((error) => {
+                  logger.exception('sync', 'Appearance settings apply failed', error);
                 });
             }
             this.broadcastSyncStatus({

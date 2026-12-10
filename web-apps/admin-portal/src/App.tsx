@@ -4,8 +4,10 @@ import {
   BrandMark,
   MartAppProvider,
   MartLoader,
+  applyCachedAppearance,
   createOnlinePort,
   getAppBuildMeta,
+  resolveAppearanceTenantKey,
 } from '@mart/app';
 import '@mart/app/styles.css';
 import { DownloadsPage } from './pages/DownloadsPage';
@@ -15,6 +17,8 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000').
 const TENANT_ID = import.meta.env.VITE_TENANT_ID ?? '00000000-0000-0000-0000-000000000001';
 const FACILITY_ID = import.meta.env.VITE_FACILITY_ID ?? '00000000-0000-0000-0000-000000000002';
 const BUILD_META = getAppBuildMeta();
+
+applyCachedAppearance(resolveAppearanceTenantKey());
 
 async function readLoginFailure(response: Response): Promise<string> {
   const raw = await response.text();
@@ -111,6 +115,8 @@ export default function App(): JSX.Element {
       localStorage.setItem('mart_display_name', data.user.fullName);
       localStorage.setItem('mart_role', data.user.role);
       localStorage.setItem('mart_tenant_id', data.user.tenantId);
+      localStorage.setItem('mart_last_tenant_id', data.user.tenantId);
+      applyCachedAppearance(data.user.tenantId);
       setSession({
         token: data.token,
         displayName: data.user.fullName,

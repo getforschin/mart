@@ -14,7 +14,6 @@ import {
   Scheme,
   AccountHead,
   AccountEntry,
-  Coupon,
   FinancialSession,
   SmsMessage,
   TenantStatus,
@@ -568,32 +567,7 @@ async function seed(): Promise<void> {
       },
     ]);
 
-    await manager.save(Coupon, [
-      {
-        id: '00000000-0000-0000-0000-000000000a01',
-        tenantId: DEMO_IDS.tenantId,
-        code: 'WELCOME50',
-        title: 'Welcome flat ₹50 off',
-        percentOff: 0,
-        flatOff: 50,
-        minOrderAmount: 299,
-        validFrom: '2026-04-01',
-        validTo: '2027-03-31',
-        isActive: true,
-      },
-      {
-        id: '00000000-0000-0000-0000-000000000a02',
-        tenantId: DEMO_IDS.tenantId,
-        code: 'SAVE10',
-        title: '10% off storewide',
-        percentOff: 10,
-        flatOff: 0,
-        minOrderAmount: 499,
-        validFrom: '2026-04-01',
-        validTo: '2027-03-31',
-        isActive: true,
-      },
-    ]);
+    // Coupons paused — do not seed demo coupon rows.
 
     await manager.save(SmsMessage, [
       {
@@ -646,7 +620,6 @@ async function seed(): Promise<void> {
     customerMobile: '9123456000',
     shippingAddress: '45 Clock Tower, Dehradun',
     pincode: '248001',
-    couponCode: 'WELCOME50',
     items: [
       { productId: DEMO_IDS.productSoapId, name: 'Dove Soap 100g', quantity: 3, unitPrice: 48 },
       { productId: DEMO_IDS.productOilId, name: 'Sunflower Oil 1L', quantity: 1, unitPrice: 135 },
@@ -660,7 +633,6 @@ async function seed(): Promise<void> {
   console.log('  Cashier login: cashier / admin123');
   console.log('  Manager login: manager / manager123');
   console.log('  Customer mobile for dues: 9876543210 (Rahul Sharma)');
-  console.log('  Coupons: WELCOME50, SAVE10');
   console.log('');
 
   await dataSource.destroy();

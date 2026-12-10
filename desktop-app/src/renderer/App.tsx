@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AppShell, MartAppProvider, setAppBuildMeta } from '@mart/app';
+import {
+  AppShell,
+  MartAppProvider,
+  applyCachedAppearance,
+  applyColorScheme,
+  normalizeColorScheme,
+  resolveAppearanceTenantKey,
+  setAppBuildMeta,
+  writeCachedAppearance,
+} from '@mart/app';
 import '@mart/app/styles.css';
 import { PosSession } from '../../shared/types';
 import { UpdateBanner } from './components/UpdateBanner';
@@ -8,6 +17,8 @@ import { PosBillingPage } from './pages/PosBillingPage';
 import { PrinterSettingsPage } from './pages/PrinterSettingsPage';
 import { createOfflinePort } from './ports/offlinePort';
 import './styles/global.css';
+
+applyCachedAppearance(resolveAppearanceTenantKey());
 
 export default function App(): JSX.Element {
   const [session, setSession] = useState<PosSession | null>(null);
@@ -26,8 +37,27 @@ export default function App(): JSX.Element {
         /* ignore — badge falls back to env defaults */
       }
       try {
-        const existing = await window.posApi!.getSession();
-        if (!cancelled) setSession(existing);
+        const [existing, config] = await Promise.all([
+          window.posApi!.getSession(),
+          window.posApi!.getConfig(),
+        ]);
+        if (!cancelled) {
+          const tenantKey = config.tenantId || resolveAppearanceTenantKey();
+          if (config.tenantId) {
+            localStorage.setItem('mart_last_tenant_id', config.tenantId);
+          }
+          try {
+            const appearance = await window.posApi!.getAppearanceSettings?.();
+            if (appearance) {
+              const scheme = normalizeColorScheme(appearance.colorScheme);
+              writeCachedAppearance(tenantKey, scheme);
+              applyColorScheme(scheme);
+            }
+          } catch {
+            applyCachedAppearance(tenantKey);
+          }
+          setSession(existing);
+        }
       } finally {
         if (!cancelled) setBooting(false);
       }

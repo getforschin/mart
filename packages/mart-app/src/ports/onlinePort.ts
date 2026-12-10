@@ -218,7 +218,8 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
     prefetchStockCatalog,
 
     async getSessionInfo() {
-      return opts.session ?? { displayName: 'Admin', facilityName: 'Central', role: 'MART_ADMIN' };
+      const base = opts.session ?? { displayName: 'Admin', facilityName: 'Central', role: 'MART_ADMIN' };
+      return { ...base, tenantId: opts.tenantId };
     },
 
     async listOperators() {
@@ -1385,6 +1386,17 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
 
     async listReceiptPrintTemplates() {
       return api(opts, '/api/v1/receipt-print/templates');
+    },
+
+    async getAppearanceSettings() {
+      return api(opts, '/api/v1/appearance/settings');
+    },
+
+    async updateAppearanceSettings(input) {
+      return api(opts, '/api/v1/appearance/settings', {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      });
     },
   };
 }

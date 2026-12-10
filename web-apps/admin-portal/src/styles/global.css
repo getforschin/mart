@@ -19,6 +19,11 @@ body {
   min-height: 100dvh;
 }
 
+html[data-theme='dark'] body {
+  background: #101614;
+  color: #e6eee8;
+}
+
 #root {
   min-height: 100vh;
   min-height: 100dvh;

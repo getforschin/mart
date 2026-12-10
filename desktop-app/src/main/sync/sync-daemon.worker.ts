@@ -442,6 +442,31 @@ async function executeSyncCycle(
     errors.push(error instanceof Error ? error.message : 'Receipt print settings hydrate failed');
   }
 
+  // Pull tenant light/dark appearance preference.
+  let appearanceSettings: Record<string, unknown> | undefined;
+  let appearanceSettingsHydrated = false;
+  try {
+    const appearanceResponse = await requestAuthed(
+      'GET',
+      `${config.apiBaseUrl}/api/v1/appearance/settings?tenantId=${encodeURIComponent(config.tenantId)}`,
+      undefined,
+      15000,
+    );
+    if (appearanceResponse.ok) {
+      const parsed = JSON.parse(appearanceResponse.body) as Record<string, unknown>;
+      if (parsed && (parsed.colorScheme === 'light' || parsed.colorScheme === 'dark')) {
+        appearanceSettings = parsed;
+        appearanceSettingsHydrated = true;
+      }
+    } else if (appearanceResponse.statusCode !== 404) {
+      errors.push(
+        `Appearance settings hydrate failed (${appearanceResponse.statusCode}): ${appearanceResponse.body.slice(0, 200)}`,
+      );
+    }
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : 'Appearance settings hydrate failed');
+  }
+
   return {
     type:
       pushFailed && !customerDirectoryHydrated && !pulled && !receiptPrintSettingsHydrated
@@ -454,6 +479,8 @@ async function executeSyncCycle(
     customerDirectoryHydrated,
     receiptPrintSettings,
     receiptPrintSettingsHydrated,
+    appearanceSettings,
+    appearanceSettingsHydrated,
     errors,
     timestamp,
     pushed,

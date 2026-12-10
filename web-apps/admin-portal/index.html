@@ -7,6 +7,23 @@
     <link rel="apple-touch-icon" href="/cnp-mart-icon.jpg" />
     <meta name="theme-color" content="#132019" />
     <title>CNP Mart — Admin</title>
+    <script>
+      (function () {
+        try {
+          var tid =
+            localStorage.getItem('mart_tenant_id') ||
+            localStorage.getItem('mart_last_tenant_id') ||
+            'default';
+          var raw =
+            localStorage.getItem('mart.appearance.v1:' + tid) ||
+            localStorage.getItem('mart.appearance.v1:last');
+          if (!raw) return;
+          var scheme = JSON.parse(raw).colorScheme === 'dark' ? 'dark' : 'light';
+          document.documentElement.setAttribute('data-theme', scheme);
+          document.documentElement.style.colorScheme = scheme;
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

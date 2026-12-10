@@ -68,4 +68,17 @@ export type {
   ReceiptTemplateMeta,
 } from './receiptFormatTypes';
 export { PrinterSettingsPage } from './pages/PrinterSettingsPage';
+export { ThemeToggle } from './components/ThemeToggle';
+export type { ThemeToggleProps } from './components/ThemeToggle';
+export {
+  DEFAULT_APPEARANCE_SETTINGS,
+  applyCachedAppearance,
+  applyColorScheme,
+  mergeAppearanceSettings,
+  normalizeColorScheme,
+  readCachedAppearance,
+  resolveAppearanceTenantKey,
+  writeCachedAppearance,
+} from './appearance';
+export type { MartAppearanceSettings, MartColorScheme } from './appearance';
 export * from './types';

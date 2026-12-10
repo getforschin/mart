@@ -606,6 +606,18 @@ export interface PosApi {
     };
   }>;
   listReceiptTemplates: () => Promise<import('./print-types').ReceiptTemplateMeta[]>;
+  getAppearanceSettings: () => Promise<{
+    colorScheme: 'light' | 'dark';
+    updatedAt: string | null;
+    updatedByUserId: string | null;
+  }>;
+  updateAppearanceSettings: (input: {
+    colorScheme: 'light' | 'dark';
+  }) => Promise<{
+    colorScheme: 'light' | 'dark';
+    updatedAt: string | null;
+    updatedByUserId: string | null;
+  }>;
   listSystemPrinters: () => Promise<import('./print-types').SystemPrinterInfo[]>;
   previewReceipt: (invoiceId: string) => Promise<import('./print-types').ReceiptPreviewResult>;
   previewReceiptSample: (

@@ -28,8 +28,6 @@ export interface BillingDraftRecord {
   customerName: string;
   customerMobile: string;
   cart: BillingDraftCartLine[];
-  redeemAmount: number;
-  couponCode: string;
   netPay: number;
 }
 

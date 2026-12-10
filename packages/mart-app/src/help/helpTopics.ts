@@ -378,6 +378,23 @@ export const HELP_TOPICS: HelpTopic[] = [
     keywords: ['reports', 'pnl', 'profit', 'loss', 'due', 'day close', 'summary'],
   },
   {
+    id: 'appearance',
+    title: 'Appearance — light & dark mode',
+    category: 'settings',
+    module: 'dashboard',
+    where: 'Top bar (right) → Light / Dark toggle',
+    what: 'Switch the whole app between light and dark. The choice is saved for this store (client) and kept after logout / login on Admin web and POS.',
+    why: 'Staff can keep a preferred screen look without resetting it every session.',
+    how: [
+      'Click Light or Dark in the top-right bar (moon/sun icon on mobile).',
+      'The theme applies immediately and is stored for this tenant.',
+      'Log out and log back in — the same mode comes back.',
+      'POS Sync also pulls the store preference from central when online.',
+    ],
+    keywords: ['theme', 'dark', 'light', 'appearance', 'mode', 'night'],
+    audience: 'all',
+  },
+  {
     id: 'printers',
     title: 'Printers — receipt format (web + POS)',
     category: 'settings',

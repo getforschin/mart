@@ -439,6 +439,20 @@ export function registerIpcHandlers(): void {
     }),
   );
 
+  ipcMain.handle('pos:getAppearanceSettings', wrapHandler('pos:getAppearanceSettings', async () => {
+      const { getAppearanceSettings } = await import('../appearance/appearance-service');
+      return getAppearanceSettings();
+    }),
+  );
+
+  ipcMain.handle(
+    'pos:updateAppearanceSettings',
+    wrapHandler('pos:updateAppearanceSettings', async (_event: IpcMainInvokeEvent, input: { colorScheme: 'light' | 'dark' }) => {
+      const { pushAppearanceToCentral } = await import('../appearance/central-appearance-client');
+      return pushAppearanceToCentral(input);
+    }),
+  );
+
   ipcMain.handle('pos:listSystemPrinters', wrapHandler('pos:listSystemPrinters', async () => {
       const { listSystemPrinters } = await import('../print/print-service');
       return listSystemPrinters();

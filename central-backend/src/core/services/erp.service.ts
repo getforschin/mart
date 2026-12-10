@@ -2331,25 +2331,16 @@ export class ErpService {
   }
 
   // ---------- eComm ----------
-  async listCoupons(tenantId: string): Promise<Coupon[]> {
-    return getDataSource().getRepository(Coupon).find({ where: { tenantId }, order: { createdAt: 'DESC' } });
+  /** Coupons paused — keep API shape, return nothing. */
+  async listCoupons(_tenantId: string): Promise<Coupon[]> {
+    return [];
   }
 
-  async upsertCoupon(tenantId: string, payload: Partial<Coupon> & { code: string; title: string }): Promise<Coupon> {
-    const repo = getDataSource().getRepository(Coupon);
-    let row = payload.id ? await repo.findOne({ where: { id: payload.id, tenantId } }) : null;
-    if (!row) row = repo.create({ tenantId, isActive: true });
-    Object.assign(row, {
-      code: payload.code,
-      title: payload.title,
-      percentOff: payload.percentOff ?? row.percentOff ?? 0,
-      flatOff: payload.flatOff ?? row.flatOff ?? 0,
-      minOrderAmount: payload.minOrderAmount ?? row.minOrderAmount ?? 0,
-      validFrom: payload.validFrom ?? row.validFrom ?? null,
-      validTo: payload.validTo ?? row.validTo ?? null,
-      isActive: payload.isActive ?? true,
-    });
-    return repo.save(row);
+  async upsertCoupon(
+    _tenantId: string,
+    _payload: Partial<Coupon> & { code: string; title: string },
+  ): Promise<Coupon> {
+    throw Object.assign(new Error('Coupons are temporarily disabled'), { status: 410 });
   }
 
   async listEcommerceOrders(tenantId: string): Promise<EcommerceOrder[]> {
@@ -2371,16 +2362,9 @@ export class ErpService {
   ): Promise<EcommerceOrder> {
     const repo = getDataSource().getRepository(EcommerceOrder);
     const items = payload.items.map((i) => ({ ...i, lineTotal: i.quantity * i.unitPrice }));
-    let subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
-    let discountTotal = 0;
-    if (payload.couponCode) {
-      const coupon = await getDataSource().getRepository(Coupon).findOne({
-        where: { tenantId, code: payload.couponCode, isActive: true },
-      });
-      if (coupon && subtotal >= num(coupon.minOrderAmount)) {
-        discountTotal = num(coupon.flatOff) + (subtotal * num(coupon.percentOff)) / 100;
-      }
-    }
+    const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
+    // Coupons paused — ignore couponCode and apply no coupon discount.
+    const discountTotal = 0;
     const deliveryCharge = subtotal >= 499 ? 0 : 40;
     const grandTotal = Math.max(0, subtotal - discountTotal + deliveryCharge);
     return repo.save(
@@ -2396,7 +2380,7 @@ export class ErpService {
         discountTotal,
         deliveryCharge,
         grandTotal,
-        couponCode: payload.couponCode ?? null,
+        couponCode: null,
         paymentChannel: payload.paymentChannel ?? PaymentChannel.UPI,
         status: EcommerceOrderStatus.PLACED,
       }),

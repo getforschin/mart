@@ -1,4 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  applyCachedAppearance,
+  applyColorScheme,
+  normalizeColorScheme,
+  readCachedAppearance,
+  resolveAppearanceTenantKey,
+  writeCachedAppearance,
+  type MartColorScheme,
+} from '../appearance';
 import { MODULE_LABELS, type MartModule, type MartSessionInfo } from '../types';
 import { moduleFromPath, pathForModule } from '../moduleRoutes';
 import { getAppBuildMeta } from '../buildMeta';
@@ -7,6 +16,7 @@ import { BillingAmendProvider } from '../billingAmendContext';
 import { SyncStatusHeader } from './SyncStatusHeader';
 import { BrandMark } from './BrandMark';
 import { NavIcon } from './NavIcon';
+import { ThemeToggle } from './ThemeToggle';
 import { DashboardPage } from '../pages/DashboardPage';
 import { CustomersPage } from '../pages/CustomersPage';
 import { SuppliersPage } from '../pages/SuppliersPage';
@@ -23,6 +33,11 @@ import { DeadStockPage } from '../pages/DeadStockPage';
 import { HelpPage } from '../pages/HelpPage';
 import { SupportPage } from '../pages/SupportPage';
 import { PrinterSettingsPage } from '../pages/PrinterSettingsPage';
+
+function resolveTenantKey(session: MartSessionInfo | null): string {
+  if (session?.tenantId?.trim()) return session.tenantId.trim();
+  return resolveAppearanceTenantKey();
+}
 
 function resolveInitialModule(fallback: MartModule, syncUrl: boolean): MartModule {
   if (!syncUrl || typeof window === 'undefined') return fallback;
@@ -83,10 +98,65 @@ export function AppShell({
   const [module, setModule] = useState<MartModule>(() => resolveInitialModule(initialModule, syncUrl));
   const [session, setSession] = useState<MartSessionInfo | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [colorScheme, setColorScheme] = useState<MartColorScheme>(() => {
+    const key = resolveTenantKey(null);
+    return applyCachedAppearance(key);
+  });
+  const [themeBusy, setThemeBusy] = useState(false);
 
   useEffect(() => {
     void port.getSessionInfo().then(setSession);
   }, [port]);
+
+  useEffect(() => {
+    const tenantKey = resolveTenantKey(session);
+    const cached = readCachedAppearance(tenantKey);
+    if (cached) {
+      applyColorScheme(cached);
+      setColorScheme(cached);
+    }
+
+    if (!port.getAppearanceSettings) return;
+
+    let cancelled = false;
+    void port
+      .getAppearanceSettings()
+      .then((settings) => {
+        if (cancelled) return;
+        const next = normalizeColorScheme(settings.colorScheme);
+        writeCachedAppearance(tenantKey, next);
+        applyColorScheme(next);
+        setColorScheme(next);
+      })
+      .catch(() => {
+        /* keep cached / default */
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [port, session]);
+
+  const toggleColorScheme = useCallback(async () => {
+    const tenantKey = resolveTenantKey(session);
+    const next: MartColorScheme = colorScheme === 'dark' ? 'light' : 'dark';
+    setColorScheme(next);
+    applyColorScheme(next);
+    writeCachedAppearance(tenantKey, next);
+    if (!port.updateAppearanceSettings) return;
+    setThemeBusy(true);
+    try {
+      const saved = await port.updateAppearanceSettings({ colorScheme: next });
+      const confirmed = normalizeColorScheme(saved.colorScheme);
+      writeCachedAppearance(tenantKey, confirmed);
+      applyColorScheme(confirmed);
+      setColorScheme(confirmed);
+    } catch {
+      /* local cache already updated; central sync can retry later */
+    } finally {
+      setThemeBusy(false);
+    }
+  }, [colorScheme, port, session]);
 
   const navItems = NAV_ORDER.filter((id) => {
     // Web: built-in central receipt settings. POS: host passes printersSlot (device + format).
@@ -215,7 +285,7 @@ export function AppShell({
       <div
         className={`mart-shell mart-shell--${port.mode} ${mobileFirst ? 'mart-shell--mobile-first' : ''} ${
           menuOpen ? 'mart-shell--menu-open' : ''
-        }`}
+        } ${module === 'billing' ? 'mart-shell--billing' : ''}`}
       >
         <aside className="mart-sidebar">
           <div className="mart-brand-block">
@@ -278,7 +348,7 @@ export function AppShell({
         ) : null}
 
         <div className="mart-main">
-          <header className="mart-topbar">
+          <header className={`mart-topbar${module === 'billing' ? ' mart-topbar--billing' : ''}`}>
             <div className="mart-topbar__left">
               {mobileFirst ? (
                 <button
@@ -290,20 +360,30 @@ export function AppShell({
                   ☰
                 </button>
               ) : null}
-              <div>
-                <strong>{MODULE_LABELS[module]}</strong>
-                {session ? (
-                  <span>
-                    {syncUrl ? `${pathForModule(module)} · ` : ''}
-                    {session.facilityName} · {session.displayName}
-                  </span>
-                ) : syncUrl ? (
-                  <span>{pathForModule(module)}</span>
-                ) : null}
-              </div>
+              {module !== 'billing' ? (
+                <div>
+                  <strong>{MODULE_LABELS[module]}</strong>
+                  {session ? (
+                    <span>
+                      {syncUrl ? `${pathForModule(module)} · ` : ''}
+                      {session.facilityName} · {session.displayName}
+                    </span>
+                  ) : syncUrl ? (
+                    <span>{pathForModule(module)}</span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
             <div className="mart-topbar__right">
-              <SyncStatusHeader compact={mobileFirst} />
+              <ThemeToggle
+                colorScheme={colorScheme}
+                onToggle={() => {
+                  void toggleColorScheme();
+                }}
+                disabled={themeBusy}
+                compact={mobileFirst || module === 'billing'}
+              />
+              <SyncStatusHeader compact={mobileFirst || module === 'billing'} />
               {onLogout ? (
                 <button type="button" className="mart-btn mart-btn--ghost" onClick={onLogout}>
                   Logout
@@ -312,7 +392,7 @@ export function AppShell({
             </div>
           </header>
           <div className="mart-content">{renderModule()}</div>
-          {!mobileFirst ? (
+          {!mobileFirst && module !== 'billing' ? (
             <footer className="mart-app-footer">
               <span>CNP Mart</span>
               <span aria-hidden="true">·</span>

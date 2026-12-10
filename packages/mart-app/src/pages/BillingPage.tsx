@@ -114,8 +114,6 @@ export function BillingPage(): JSX.Element {
   const [paymentChannel, setPaymentChannel] = useState<PayChannel>('CASH');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
-  const [redeemAmount, setRedeemAmount] = useState(0);
-  const [couponCode, setCouponCode] = useState('');
   const [amountTendered, setAmountTendered] = useState(0);
 
   const [customer, setCustomer] = useState<MartCustomer | null>(null);
@@ -265,8 +263,7 @@ export function BillingPage(): JSX.Element {
 
   const totals = useMemo(() => {
     const totalMrp = cart.reduce((s, i) => s + i.mrp * i.quantity, 0);
-    const lineDiscount = cart.reduce((s, i) => s + i.discountAmount, 0);
-    const discountAmount = round2(lineDiscount + redeemAmount);
+    const discountAmount = round2(cart.reduce((s, i) => s + i.discountAmount, 0));
     const discountPercent = totalMrp > 0 ? round2((discountAmount / totalMrp) * 100) : 0;
     const totalSale = round2(Math.max(totalMrp - discountAmount, 0));
     const netBeforeRound = totalSale;
@@ -283,7 +280,7 @@ export function BillingPage(): JSX.Element {
       netPay,
       changeDue,
     };
-  }, [cart, redeemAmount, amountTendered]);
+  }, [cart, amountTendered]);
 
   const updateQty = (lineId: string, quantity: number): void => {
     setCart((c) =>
@@ -785,8 +782,6 @@ export function BillingPage(): JSX.Element {
   const clearBill = (): void => {
     setCart([]);
     setSelectedLineId(null);
-    setRedeemAmount(0);
-    setCouponCode('');
     setAmountTendered(0);
     setMessage(null);
     setError(null);
@@ -887,8 +882,6 @@ export function BillingPage(): JSX.Element {
       customerName: name,
       customerMobile: mobile,
       cart,
-      redeemAmount,
-      couponCode,
       netPay: totals.netPay,
     });
     setDraftId(saved.id);
@@ -909,8 +902,6 @@ export function BillingPage(): JSX.Element {
     setSaleType(draft.saleType);
     setPaymentChannel(draft.paymentChannel);
     setCart(draft.cart.map((line) => recalc({ ...line })));
-    setRedeemAmount(draft.redeemAmount);
-    setCouponCode(draft.couponCode);
     setCustomerName(draft.customerName === 'Walk-in' ? '' : draft.customerName);
     setCustomerMobile(draft.customerMobile);
     if (draft.customerId) {
@@ -1054,8 +1045,6 @@ export function BillingPage(): JSX.Element {
 
       setCart([]);
       setSelectedLineId(null);
-      setRedeemAmount(0);
-      setCouponCode('');
       setAmountTendered(0);
       if (!isAmend) clearCustomer();
       scanRef.current?.focus();
@@ -1361,52 +1350,32 @@ export function BillingPage(): JSX.Element {
           </dl>
         </div>
       ) : (
-        <>
-          <label>
-            Apply Coupon
-            <input
-              value={couponCode}
-              onChange={(e) => setCouponCode(e.target.value)}
-              placeholder="Coupon code"
-            />
-          </label>
-          <label>
-            Redeem Amount
-            <input
-              type="number"
-              min={0}
-              value={redeemAmount}
-              onChange={(e) => setRedeemAmount(Number(e.target.value))}
-            />
-          </label>
-
-          <dl className="pos-reg__totals">
-            <div>
-              <dt>Total MRP</dt>
-              <dd>₹{totals.totalMrp.toFixed(2)}</dd>
-            </div>
-            <div>
-              <dt>Discount</dt>
-              <dd>₹{totals.discountAmount.toFixed(2)}</dd>
-            </div>
-            <div>
-              <dt>Discount %</dt>
-              <dd>{totals.discountPercent.toFixed(2)}%</dd>
-            </div>
-            <div>
-              <dt>Total Sale</dt>
-              <dd>₹{totals.totalSale.toFixed(2)}</dd>
-            </div>
-            <div>
-              <dt>Round Off</dt>
-              <dd>₹{totals.roundOff.toFixed(2)}</dd>
-            </div>
-            <div className="pos-reg__totals-net">
-              <dt>Net Payable</dt>
-              <dd>₹{totals.netPay.toFixed(2)}</dd>
-            </div>
-          </dl>
-        </>
+        <dl className="pos-reg__totals">
+          <div>
+            <dt>Total MRP</dt>
+            <dd>₹{totals.totalMrp.toFixed(2)}</dd>
+          </div>
+          <div>
+            <dt>Discount</dt>
+            <dd>₹{totals.discountAmount.toFixed(2)}</dd>
+          </div>
+          <div>
+            <dt>Discount %</dt>
+            <dd>{totals.discountPercent.toFixed(2)}%</dd>
+          </div>
+          <div>
+            <dt>Total Sale</dt>
+            <dd>₹{totals.totalSale.toFixed(2)}</dd>
+          </div>
+          <div>
+            <dt>Round Off</dt>
+            <dd>₹{totals.roundOff.toFixed(2)}</dd>
+          </div>
+          <div className="pos-reg__totals-net">
+            <dt>Net Payable</dt>
+            <dd>₹{totals.netPay.toFixed(2)}</dd>
+          </div>
+        </dl>
       )}
 
       {saleType === 'RETURN' ? <p className="pos-reg__pay-label">Refund via</p> : null}

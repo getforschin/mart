@@ -114,7 +114,8 @@ export interface DataPort {
     options?: { forceRefresh?: boolean },
   ): Promise<MartLocationStockRow[]>;
   /**
-   * Online web: warm/refresh the in-memory stock catalog used for instant item search.
+   * Online web: warm/refresh the stock catalog (memory + IndexedDB) for instant item search.
+   * Resolves after the network fetch and durable IndexedDB write finish.
    * Safe to call often — dedupes in-flight fetches.
    */
   prefetchStockCatalog?(options?: { force?: boolean }): Promise<void>;

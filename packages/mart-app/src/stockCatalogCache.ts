@@ -186,7 +186,7 @@ export class StockCatalogCache {
 
     const startedGeneration = this.generation;
     const promise = fetcher()
-      .then((rows) => {
+      .then(async (rows) => {
         const current = this.entries.get(key);
         if (
           current &&
@@ -198,7 +198,8 @@ export class StockCatalogCache {
           current.fetchedAt = Date.now();
           current.inflight = null;
           current.hydrated = true;
-          void this.persist?.save(key, rows, current.fetchedAt);
+          // Await durable write so post-login init can gate on IndexedDB being ready.
+          await this.persist?.save(key, rows, current.fetchedAt);
         } else if (current && current.inflight === promise) {
           current.inflight = null;
         }

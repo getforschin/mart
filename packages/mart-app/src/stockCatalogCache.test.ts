@@ -155,6 +155,43 @@ describe('StockCatalogCache', () => {
     await vi.waitFor(() => expect(persist.store.has('fac-1')).toBe(false));
     expect(cache.peek('fac-1')).toBeNull();
   });
+
+  it('awaits persist.save before getOrFetch resolves', async () => {
+    let releaseSave!: () => void;
+    const saveGate = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    let saved = false;
+    const persist: StockCatalogPersist = {
+      async load() {
+        return null;
+      },
+      async save(key, rows, fetchedAt) {
+        await saveGate;
+        saved = true;
+        void key;
+        void rows;
+        void fetchedAt;
+      },
+      async remove() {},
+    };
+    const cache = new StockCatalogCache(60_000, persist);
+    const rows = [row({ lotId: 'l1', productId: 'p1', productName: 'Persisted' })];
+    const pending = cache.getOrFetch('fac-1', async () => rows, { force: true });
+
+    let settled = false;
+    void pending.then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(saved).toBe(false);
+
+    releaseSave();
+    await pending;
+    expect(saved).toBe(true);
+    expect(settled).toBe(true);
+  });
 });
 
 describe('filterStockRows / aggregateProductsForBilling', () => {

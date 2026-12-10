@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { MartLoader } from './components/MartLoader';
 import type { DataPort } from './DataPort';
 import { EMPTY_PENDING, type SyncStatusSnapshot } from './types';
 
@@ -20,6 +21,8 @@ export function MartAppProvider({
   port: DataPort;
   children: ReactNode;
 }): JSX.Element {
+  const needsCatalogWarmup = port.mode === 'online' && Boolean(port.prefetchStockCatalog);
+  const [catalogReady, setCatalogReady] = useState(!needsCatalogWarmup);
   const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot>({
     online: port.mode === 'online',
     timestamp: new Date().toISOString(),
@@ -55,11 +58,39 @@ export function MartAppProvider({
     };
   }, [port]);
 
-  // Warm stock catalog for instant billing/stock search; refresh on focus + interval.
+  // After login / session restore: fetch stock and push into IndexedDB before the UI mounts.
   useEffect(() => {
-    if (port.mode !== 'online' || !port.prefetchStockCatalog) return;
+    if (!needsCatalogWarmup || !port.prefetchStockCatalog) {
+      setCatalogReady(true);
+      return;
+    }
 
-    void port.prefetchStockCatalog();
+    let cancelled = false;
+    setCatalogReady(false);
+
+    void (async () => {
+      try {
+        await port.prefetchStockCatalog!({ force: true });
+      } catch {
+        // Network may be down — still try IDB hydrate so search can use last snapshot.
+        try {
+          await port.prefetchStockCatalog!();
+        } catch {
+          /* continue without catalog */
+        }
+      } finally {
+        if (!cancelled) setCatalogReady(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [port, needsCatalogWarmup]);
+
+  // Keep catalog warm after init; refresh on focus + interval.
+  useEffect(() => {
+    if (!catalogReady || !needsCatalogWarmup || !port.prefetchStockCatalog) return;
 
     const refreshCatalog = (): void => {
       void port.prefetchStockCatalog?.({ force: true });
@@ -78,11 +109,17 @@ export function MartAppProvider({
       document.removeEventListener('visibilitychange', onVisibility);
       window.clearInterval(catalogTimer);
     };
-  }, [port]);
+  }, [port, catalogReady, needsCatalogWarmup]);
 
   return (
     <DataPortContext.Provider value={port}>
-      <SyncStatusContext.Provider value={syncStatus}>{children}</SyncStatusContext.Provider>
+      <SyncStatusContext.Provider value={syncStatus}>
+        {catalogReady ? (
+          children
+        ) : (
+          <MartLoader label="Initializing application…" />
+        )}
+      </SyncStatusContext.Provider>
     </DataPortContext.Provider>
   );
 }

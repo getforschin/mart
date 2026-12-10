@@ -38,6 +38,7 @@ const NAV_ORDER: MartModule[] = [
   'expiry',
   'support',
   'printers',
+  'downloads',
   'help',
 ];
 
@@ -51,6 +52,8 @@ export interface AppShellProps {
   billingSlot?: ReactNode;
   /** Optional POS printer settings (thermal receipts). Hidden from nav when omitted. */
   printersSlot?: ReactNode;
+  /** Optional web-admin POS installer downloads. Hidden from nav when omitted. */
+  downloadsSlot?: ReactNode;
   initialModule?: MartModule;
 }
 
@@ -59,6 +62,7 @@ export function AppShell({
   onLogout,
   billingSlot,
   printersSlot,
+  downloadsSlot,
   initialModule = 'dashboard',
 }: AppShellProps): JSX.Element {
   const port = useDataPort();
@@ -83,6 +87,7 @@ export function AppShell({
   const navItems = NAV_ORDER.filter((id) => {
     // Web: built-in central receipt settings. POS: host passes printersSlot (device + format).
     if (id === 'printers') return printersSlot != null || port.mode === 'online';
+    if (id === 'downloads') return downloadsSlot != null;
     if (id === 'support') return port.mode === 'online';
     return true;
   });
@@ -117,6 +122,8 @@ export function AppShell({
         return <ExpiryPage />;
       case 'printers':
         return printersSlot ?? <PrinterSettingsPage />;
+      case 'downloads':
+        return downloadsSlot ?? null;
       case 'support':
         return <SupportPage />;
       case 'help':

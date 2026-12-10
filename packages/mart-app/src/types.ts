@@ -15,6 +15,7 @@ export type MartModule =
   | 'whatsapp'
   | 'support'
   | 'printers'
+  | 'downloads'
   | 'help';
 
 export type SupportTicketCategory =
@@ -724,5 +725,6 @@ export const MODULE_LABELS: Record<MartModule, string> = {
   whatsapp: 'WhatsApp',
   support: 'Support',
   printers: 'Printers',
+  downloads: 'POS Downloads',
   help: 'Help',
 };

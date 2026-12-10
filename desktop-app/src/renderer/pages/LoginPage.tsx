@@ -6,6 +6,26 @@ interface LoginPageProps {
   onLoggedIn: (session: PosSession) => void;
 }
 
+function humanizeLoginError(error: unknown): string {
+  const raw = error instanceof Error ? error.message.trim() : '';
+  if (!raw) return 'Sign-in failed. Please try again.';
+
+  // Electron wraps IPC failures: "Error invoking remote method 'pos:login': Error: …"
+  const ipcMatch = raw.match(/Error invoking remote method '[^']+':\s*(?:Error:\s*)?(.+)$/i);
+  const message = (ipcMatch?.[1] ?? raw).trim();
+
+  if (/invalid username or password|invalid credentials|unauthorized/i.test(message)) {
+    return 'Wrong username or password. Please try again.';
+  }
+  if (/center\/facility is not available|facility/i.test(message)) {
+    return 'Selected center is not available. Choose another store and try again.';
+  }
+  if (/username, password, and center are required/i.test(message)) {
+    return 'Enter username, password, and store to continue.';
+  }
+  return message.length > 160 ? 'Sign-in failed. Please try again.' : message;
+}
+
 export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
   const [config, setConfig] = useState<PosConfig | null>(null);
   const [appMeta, setAppMeta] = useState<AppMetaInfo | null>(null);
@@ -41,7 +61,7 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
       const session = await window.posApi!.login({ username, password, facilityId });
       onLoggedIn(session);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      setError(humanizeLoginError(err));
     } finally {
       setLoading(false);
     }
@@ -79,8 +99,12 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
             <input
               type="text"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (error) setError(null);
+              }}
               autoComplete="username"
+              aria-invalid={error ? true : undefined}
               required
             />
           </label>
@@ -90,13 +114,27 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
             <input
               type="password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error) setError(null);
+              }}
               autoComplete="current-password"
+              aria-invalid={error ? true : undefined}
               required
             />
           </label>
 
-          {error !== null && <p className="login-error">{error}</p>}
+          {error !== null && (
+            <div className="login-error" role="alert" aria-live="assertive">
+              <span className="login-error__icon" aria-hidden="true">
+                !
+              </span>
+              <div>
+                <strong>Couldn’t sign in</strong>
+                <p>{error}</p>
+              </div>
+            </div>
+          )}
 
           <button type="submit" className="btn btn--primary btn--block" disabled={loading}>
             {loading ? 'Signing in…' : 'Login to POS'}

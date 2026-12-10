@@ -135,9 +135,69 @@ body {
   font-size: 1rem;
 }
 
+.login-form input[aria-invalid='true'],
+.login-form select[aria-invalid='true'] {
+  border-color: #c45b4a;
+  background: #fff8f6;
+}
+
 .login-error {
-  color: var(--danger);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid #f0c2b8;
+  background: linear-gradient(180deg, #fff6f4 0%, #fdeceb 100%);
+  color: #7a2e24;
   font-size: 0.875rem;
+  line-height: 1.35;
+  animation: login-error-in 0.28s ease-out both;
+}
+
+.login-error strong {
+  display: block;
+  margin: 0 0 0.15rem;
+  font-size: 0.92rem;
+  color: #8f3428;
+}
+
+.login-error p {
+  margin: 0;
+  color: #7a2e24;
+  font-weight: 500;
+}
+
+.login-error__icon {
+  flex: 0 0 auto;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: #c45b4a;
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+@keyframes login-error-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-error {
+    animation: none;
+  }
 }
 
 .login-hint {

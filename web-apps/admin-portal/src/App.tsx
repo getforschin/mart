@@ -8,14 +8,53 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000').
 const TENANT_ID = import.meta.env.VITE_TENANT_ID ?? '00000000-0000-0000-0000-000000000001';
 const FACILITY_ID = import.meta.env.VITE_FACILITY_ID ?? '00000000-0000-0000-0000-000000000002';
 
+async function readLoginFailure(response: Response): Promise<string> {
+  const raw = await response.text();
+  if (!raw.trim()) {
+    return response.status === 401
+      ? 'Wrong username or password. Please try again.'
+      : 'Sign-in failed. Please try again.';
+  }
+  try {
+    const parsed = JSON.parse(raw) as { message?: string; errorCode?: string };
+    if (parsed.message?.trim()) {
+      if (
+        /invalid credentials|unauthorized|authentication/i.test(parsed.message) ||
+        parsed.errorCode === 'UNAUTHORIZED'
+      ) {
+        return 'Wrong username or password. Please try again.';
+      }
+      return parsed.message.trim();
+    }
+  } catch {
+    /* plain-text body */
+  }
+  if (response.status === 401) {
+    return 'Wrong username or password. Please try again.';
+  }
+  return raw.length > 160 ? 'Sign-in failed. Please try again.' : raw;
+}
+
+function humanizeLoginError(error: unknown): string {
+  if (!(error instanceof Error) || !error.message.trim()) {
+    return 'Sign-in failed. Please try again.';
+  }
+  const message = error.message.trim();
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(message)) {
+    return 'Cannot reach the server. Check your internet connection and try again.';
+  }
+  if (/invalid credentials|unauthorized|wrong username or password/i.test(message)) {
+    return 'Wrong username or password. Please try again.';
+  }
+  return message.length > 160 ? 'Sign-in failed. Please try again.' : message;
+}
+
 interface AuthSession {
   token: string;
   displayName: string;
   role: string;
   tenantId: string;
 }
-
-type AdminView = 'app' | 'downloads';
 
 function readStoredSession(): AuthSession | null {
   const token = localStorage.getItem('mart_token');
@@ -34,7 +73,6 @@ export default function App(): JSX.Element {
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
-  const [view, setView] = useState<AdminView>('app');
 
   const logout = useCallback(() => {
     localStorage.removeItem('mart_token');
@@ -42,7 +80,6 @@ export default function App(): JSX.Element {
     localStorage.removeItem('mart_role');
     localStorage.removeItem('mart_tenant_id');
     setSession(null);
-    setView('app');
   }, []);
 
   const onLogin = async (event: FormEvent): Promise<void> => {
@@ -56,7 +93,7 @@ export default function App(): JSX.Element {
         body: JSON.stringify({ username: username.trim(), password }),
       });
       if (!response.ok) {
-        throw new Error((await response.text()) || 'Login failed');
+        throw new Error(await readLoginFailure(response));
       }
       const data = (await response.json()) as {
         token: string;
@@ -74,7 +111,7 @@ export default function App(): JSX.Element {
       });
       setPassword('');
     } catch (error) {
-      setLoginError(error instanceof Error ? error.message : 'Login failed');
+      setLoginError(humanizeLoginError(error));
     } finally {
       setLoggingIn(false);
     }
@@ -121,8 +158,12 @@ export default function App(): JSX.Element {
               Username or email
               <input
                 value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  if (loginError) setLoginError(null);
+                }}
                 autoComplete="username"
+                aria-invalid={loginError ? true : undefined}
                 required
               />
             </label>
@@ -131,12 +172,26 @@ export default function App(): JSX.Element {
               <input
                 type="password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (loginError) setLoginError(null);
+                }}
                 autoComplete="current-password"
+                aria-invalid={loginError ? true : undefined}
                 required
               />
             </label>
-            {loginError ? <p className="admin-login__error">{loginError}</p> : null}
+            {loginError ? (
+              <div className="admin-login__error" role="alert" aria-live="assertive">
+                <span className="admin-login__error-icon" aria-hidden="true">
+                  !
+                </span>
+                <div>
+                  <strong>Couldn’t sign in</strong>
+                  <p>{loginError}</p>
+                </div>
+              </div>
+            ) : null}
             <button type="submit" disabled={loggingIn} className="admin-login__submit">
               {loggingIn ? (
                 <>
@@ -158,56 +213,12 @@ export default function App(): JSX.Element {
   return (
     <MartAppProvider port={port}>
       <div className="admin-shell-wrap">
-        <header className="admin-chrome">
-          <div className="admin-chrome__brand">
-            <BrandMark size={28} />
-            <div>
-              <strong>CNP Mart</strong>
-              <span>Web Admin · Online</span>
-            </div>
-          </div>
-
-          <div className="admin-chrome__tabs" role="tablist" aria-label="Admin views">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === 'app'}
-              className={`admin-chrome__tab${view === 'app' ? ' admin-chrome__tab--active' : ''}`}
-              onClick={() => setView('app')}
-            >
-              Admin app
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === 'downloads'}
-              className={`admin-chrome__tab${view === 'downloads' ? ' admin-chrome__tab--active' : ''}`}
-              onClick={() => setView('downloads')}
-            >
-              POS Downloads
-            </button>
-          </div>
-
-          <div className="admin-chrome__actions">
-            <span className="admin-chrome__user" title={session.role}>
-              {session.displayName}
-            </span>
-            <button type="button" className="admin-chrome__logout" onClick={logout}>
-              Sign out
-            </button>
-          </div>
-        </header>
-
-        <div className="admin-body">
-          {view === 'downloads' ? (
-            <DownloadsPage />
-          ) : (
-            <AppShell brand="CNP Mart" initialModule="billing" onLogout={logout} />
-          )}
-        </div>
-        <footer className="admin-credit-footer">
-          Developed by Sachin Kumar · <a href="tel:9540067481">9540067481</a>
-        </footer>
+        <AppShell
+          brand="CNP Mart"
+          initialModule="billing"
+          onLogout={logout}
+          downloadsSlot={<DownloadsPage />}
+        />
       </div>
     </MartAppProvider>
   );

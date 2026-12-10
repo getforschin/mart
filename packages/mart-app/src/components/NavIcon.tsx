@@ -148,6 +148,14 @@ export function NavIcon({ module }: { module: MartModule | 'more' }): JSX.Elemen
           <circle cx="16.5" cy="12.5" r="0.8" fill="currentColor" stroke="none" />
         </Svg>
       );
+    case 'downloads':
+      return (
+        <Svg label="POS Downloads">
+          <path d="M12 3v12" />
+          <path d="M7 10l5 5 5-5" />
+          <path d="M5 19h14" />
+        </Svg>
+      );
     case 'help':
       return (
         <Svg label="Help">

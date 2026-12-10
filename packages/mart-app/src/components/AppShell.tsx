@@ -218,11 +218,35 @@ export function AppShell({
         }`}
       >
         <aside className="mart-sidebar">
-          <div className="mart-brand">
-            <BrandMark size={40} />
-            <div className="mart-brand__text">
-              <strong>{brand}</strong>
-              <span>{port.mode === 'offline' ? 'POS · Offline-first' : 'Admin · Online'}</span>
+          <div className="mart-brand-block">
+            <div className="mart-brand">
+              <BrandMark size={40} />
+              <div className="mart-brand__text">
+                <strong>{brand}</strong>
+                <span>{port.mode === 'offline' ? 'POS · Offline-first' : 'Admin · Online'}</span>
+              </div>
+            </div>
+            <div
+              className="mart-build-chip"
+              title={`Last deployed ${buildMeta.label}`}
+              aria-label={buildMeta.label}
+            >
+              <span className="mart-build-chip__pulse" aria-hidden="true" />
+              <div className="mart-build-chip__body">
+                <span className="mart-build-chip__kicker">Last update</span>
+                <strong className="mart-build-chip__ver">v{buildMeta.version}</strong>
+                <span className="mart-build-chip__when">
+                  {buildMeta.dateText}
+                  {buildMeta.timeText ? (
+                    <>
+                      <span className="mart-build-chip__dot" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="mart-build-chip__time">{buildMeta.timeText} IST</span>
+                    </>
+                  ) : null}
+                </span>
+              </div>
             </div>
           </div>
           <nav className="mart-nav">
@@ -279,30 +303,6 @@ export function AppShell({
               </div>
             </div>
             <div className="mart-topbar__right">
-              <div
-                className="mart-build-chip"
-                title={`Last deployed ${buildMeta.label}`}
-                aria-label={buildMeta.label}
-              >
-                <span className="mart-build-chip__pulse" aria-hidden="true" />
-                <div className="mart-build-chip__body">
-                  <span className="mart-build-chip__kicker">Last update</span>
-                  <span className="mart-build-chip__row">
-                    <strong className="mart-build-chip__ver">v{buildMeta.version}</strong>
-                    <span className="mart-build-chip__when">
-                      {buildMeta.dateText}
-                      {buildMeta.timeText ? (
-                        <>
-                          <span className="mart-build-chip__dot" aria-hidden="true">
-                            ·
-                          </span>
-                          <span className="mart-build-chip__time">{buildMeta.timeText} UTC</span>
-                        </>
-                      ) : null}
-                    </span>
-                  </span>
-                </div>
-              </div>
               <SyncStatusHeader compact={mobileFirst} />
               {onLogout ? (
                 <button type="button" className="mart-btn mart-btn--ghost" onClick={onLogout}>

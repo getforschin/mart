@@ -50,10 +50,15 @@ jobs:
           cache: npm
           cache-dependency-path: web-apps/admin-portal/package-lock.json
       - run: npm ci
+      - name: Stamp build datetime
+        run: |
+          echo "VITE_APP_BUILD_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "VITE_APP_BUILD_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
       - run: npm run build
         env:
           VITE_API_BASE_URL: http://localhost:3000
           VITE_TENANT_ID: 00000000-0000-0000-0000-000000000001
+          VITE_APP_VERSION: 1.6.0
 
   build-storefront:
     runs-on: ubuntu-latest

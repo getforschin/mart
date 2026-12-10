@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AppShell, MartAppProvider } from '@mart/app';
+import { AppShell, MartAppProvider, setAppBuildMeta } from '@mart/app';
 import '@mart/app/styles.css';
 import { PosSession } from '../../shared/types';
 import { UpdateBanner } from './components/UpdateBanner';
@@ -15,10 +15,26 @@ export default function App(): JSX.Element {
   const port = useMemo(() => createOfflinePort(), []);
 
   useEffect(() => {
-    void window
-      .posApi!.getSession()
-      .then((existing) => setSession(existing))
-      .finally(() => setBooting(false));
+    let cancelled = false;
+    void (async () => {
+      try {
+        const meta = await window.posApi?.getAppMeta();
+        if (!cancelled && meta?.version) {
+          setAppBuildMeta({ version: meta.version, buildDate: meta.buildDate });
+        }
+      } catch {
+        /* ignore — badge falls back to env defaults */
+      }
+      try {
+        const existing = await window.posApi!.getSession();
+        if (!cancelled) setSession(existing);
+      } finally {
+        if (!cancelled) setBooting(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleLogout = (): void => {

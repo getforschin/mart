@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MODULE_LABELS, type MartModule, type MartSessionInfo } from '../types';
 import { moduleFromPath, pathForModule } from '../moduleRoutes';
+import { getAppBuildMeta } from '../buildMeta';
 import { useDataPort } from '../context';
 import { BillingAmendProvider } from '../billingAmendContext';
 import { SyncStatusHeader } from './SyncStatusHeader';
@@ -78,6 +79,7 @@ export function AppShell({
   syncUrl = false,
 }: AppShellProps): JSX.Element {
   const port = useDataPort();
+  const buildMeta = getAppBuildMeta();
   const [module, setModule] = useState<MartModule>(() => resolveInitialModule(initialModule, syncUrl));
   const [session, setSession] = useState<MartSessionInfo | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -277,6 +279,30 @@ export function AppShell({
               </div>
             </div>
             <div className="mart-topbar__right">
+              <div
+                className="mart-build-chip"
+                title={`Last deployed ${buildMeta.label}`}
+                aria-label={buildMeta.label}
+              >
+                <span className="mart-build-chip__pulse" aria-hidden="true" />
+                <div className="mart-build-chip__body">
+                  <span className="mart-build-chip__kicker">Last update</span>
+                  <span className="mart-build-chip__row">
+                    <strong className="mart-build-chip__ver">v{buildMeta.version}</strong>
+                    <span className="mart-build-chip__when">
+                      {buildMeta.dateText}
+                      {buildMeta.timeText ? (
+                        <>
+                          <span className="mart-build-chip__dot" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="mart-build-chip__time">{buildMeta.timeText} UTC</span>
+                        </>
+                      ) : null}
+                    </span>
+                  </span>
+                </div>
+              </div>
               <SyncStatusHeader compact={mobileFirst} />
               {onLogout ? (
                 <button type="button" className="mart-btn mart-btn--ghost" onClick={onLogout}>

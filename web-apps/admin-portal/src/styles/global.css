@@ -287,6 +287,14 @@ select {
   filter: brightness(1.06);
 }
 
+.admin-login__build {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgba(207, 227, 216, 0.92);
+}
+
 .admin-login__credit {
   margin: 0;
   text-align: center;

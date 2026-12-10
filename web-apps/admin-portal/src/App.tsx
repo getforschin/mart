@@ -1,5 +1,12 @@
 import { FormEvent, useCallback, useMemo, useState } from 'react';
-import { AppShell, BrandMark, MartAppProvider, MartLoader, createOnlinePort } from '@mart/app';
+import {
+  AppShell,
+  BrandMark,
+  MartAppProvider,
+  MartLoader,
+  createOnlinePort,
+  getAppBuildMeta,
+} from '@mart/app';
 import '@mart/app/styles.css';
 import { DownloadsPage } from './pages/DownloadsPage';
 import './styles/global.css';
@@ -7,6 +14,7 @@ import './styles/global.css';
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 const TENANT_ID = import.meta.env.VITE_TENANT_ID ?? '00000000-0000-0000-0000-000000000001';
 const FACILITY_ID = import.meta.env.VITE_FACILITY_ID ?? '00000000-0000-0000-0000-000000000002';
+const BUILD_META = getAppBuildMeta();
 
 async function readLoginFailure(response: Response): Promise<string> {
   const raw = await response.text();
@@ -152,6 +160,9 @@ export default function App(): JSX.Element {
               <div>
                 <h1>CNP Mart</h1>
                 <p>Sign in with your operator account</p>
+                <p className="admin-login__build" title={`Build ${BUILD_META.version}`}>
+                  {BUILD_META.label}
+                </p>
               </div>
             </div>
             <label>

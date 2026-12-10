@@ -969,7 +969,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       return enrichSaleLinesFromCatalog(sale, async () => {
         const [products, stock] = await Promise.all([
           this.listProducts(),
-          this.listStockAll().catch(() => this.listStock()),
+          (this.listStockAll?.() ?? this.listStock()).catch(() => this.listStock()),
         ]);
         return { products, stock };
       });

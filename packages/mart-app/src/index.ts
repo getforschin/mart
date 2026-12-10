@@ -9,6 +9,8 @@ export {
 export { MartAppProvider, useDataPort, useSyncStatus } from './context';
 export { AppShell } from './components/AppShell';
 export type { AppShellProps } from './components/AppShell';
+export { getAppBuildMeta, setAppBuildMeta } from './buildMeta';
+export type { AppBuildMeta } from './buildMeta';
 export { MODULE_SLUGS, moduleFromPath, pathForModule } from './moduleRoutes';
 export { BrandMark } from './components/BrandMark';
 export { MartLoader } from './components/MartLoader';

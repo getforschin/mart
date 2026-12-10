@@ -1,12 +1,21 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { MartApiError, humanizeThrownError } from '../apiErrors';
 import { useBillingAmend } from '../billingAmendContext';
+import {
+  deleteBillingDraft,
+  getBillingDraft,
+  listBillingDrafts,
+  saveBillingDraft,
+  type BillingDraftRecord,
+} from '../billingDrafts';
 import { useDataPort } from '../context';
+import { printWebReceipt } from '../printReceipt';
 import type {
   MartBarcodeLot,
   MartBarcodeResolution,
   MartCustomer,
   MartProductSearchHit,
+  MartSaleRow,
 } from '../types';
 
 type SaleType = 'CASH_SALE' | 'CREDIT_SALE' | 'RETURN';
@@ -113,10 +122,30 @@ export function BillingPage(): JSX.Element {
   const [message, setMessage] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const [loadedAmendId, setLoadedAmendId] = useState<string | null>(null);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<BillingDraftRecord[]>([]);
+  const [shopName, setShopName] = useState('CNP Mart');
 
   const scanRef = useRef<HTMLInputElement>(null);
   const searchTimer = useRef<number | null>(null);
   const customerTimer = useRef<number | null>(null);
+
+  const draftTenantKey =
+    typeof window !== 'undefined'
+      ? localStorage.getItem('mart_tenant_id') || 'default'
+      : 'default';
+
+  const refreshDrafts = (): void => {
+    setDrafts(listBillingDrafts(draftTenantKey));
+  };
+
+  useEffect(() => {
+    refreshDrafts();
+    void port.getSessionInfo?.().then((info) => {
+      if (info?.facilityName) setShopName(info.facilityName);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- draft tenant key is stable per login
+  }, [port, draftTenantKey]);
 
   useEffect(() => {
     scanRef.current?.focus();
@@ -550,6 +579,14 @@ export function BillingPage(): JSX.Element {
     });
   };
 
+  const resolvedCustomerName = (): string =>
+    (customer?.name || customerName).trim() || 'Walk-in';
+
+  const resolvedCustomerMobile = (): string | undefined => {
+    const mobile = (customer?.mobile || customerMobile).trim();
+    return mobile || undefined;
+  };
+
   const clearBill = (): void => {
     setCart([]);
     setRedeemAmount(0);
@@ -560,11 +597,117 @@ export function BillingPage(): JSX.Element {
     setSaleType('CASH_SALE');
     setPaymentChannel('CASH');
     setLoadedAmendId(null);
+    setDraftId(null);
     clearAmend();
+    refreshDrafts();
     scanRef.current?.focus();
   };
 
-  const completeSale = async (): Promise<void> => {
+  const printSale = (sale: MartSaleRow, lines: CartLine[]): void => {
+    const printed = printWebReceipt({
+      shopName,
+      invoiceNumber: sale.invoiceNumber ?? sale.id.slice(0, 8),
+      createdAt: sale.createdAt,
+      customerName: sale.customerName ?? resolvedCustomerName(),
+      customerMobile: sale.customerMobile ?? resolvedCustomerMobile(),
+      saleType: sale.saleType ?? saleType,
+      paymentChannel: sale.paymentChannel,
+      items: lines.map((line) => ({
+        productName: line.productName,
+        quantity: line.quantity,
+        netAmount: line.netAmount,
+        mrp: line.mrp,
+        discountAmount: line.discountAmount,
+      })),
+      totalMrp: totals.totalMrp,
+      discountAmount: totals.discountAmount,
+      netPay: Number(sale.finalPayable) || totals.netPay,
+      roundOff: totals.roundOff,
+    });
+    if (!printed) {
+      setError('Could not open the print dialog — try Save & Print again');
+    }
+  };
+
+  const saveAsDraft = (): void => {
+    if (amend?.invoiceId) {
+      setError('Amendments cannot be saved as draft — use Save amendment');
+      return;
+    }
+    if (cart.length === 0 && !draftId) {
+      setError('Add at least one item before saving a draft');
+      return;
+    }
+    const id = draftId ?? newId();
+    const name = resolvedCustomerName();
+    const mobile = resolvedCustomerMobile() ?? '';
+    const saved = saveBillingDraft(draftTenantKey, {
+      id,
+      label: `${name}${mobile ? ` · ${mobile}` : ''} · ₹${totals.netPay.toFixed(2)}`,
+      saleType,
+      paymentChannel,
+      customerId: customer?.id ?? null,
+      customerName: name,
+      customerMobile: mobile,
+      cart,
+      redeemAmount,
+      couponCode,
+      netPay: totals.netPay,
+    });
+    setDraftId(saved.id);
+    refreshDrafts();
+    setError(null);
+    setMessage(`Draft saved · ₹${totals.netPay.toFixed(2)} — open anytime from Drafts`);
+  };
+
+  const loadDraft = (id: string): void => {
+    if (!id) return;
+    const draft = getBillingDraft(draftTenantKey, id);
+    if (!draft) {
+      setError('Draft not found');
+      refreshDrafts();
+      return;
+    }
+    setDraftId(draft.id);
+    setSaleType(draft.saleType);
+    setPaymentChannel(draft.paymentChannel);
+    setCart(draft.cart.map((line) => recalc({ ...line })));
+    setRedeemAmount(draft.redeemAmount);
+    setCouponCode(draft.couponCode);
+    setCustomerName(draft.customerName === 'Walk-in' ? '' : draft.customerName);
+    setCustomerMobile(draft.customerMobile);
+    if (draft.customerId) {
+      setCustomer({
+        id: draft.customerId,
+        name: draft.customerName,
+        mobile: draft.customerMobile,
+        email: null,
+        address: null,
+        city: null,
+        state: null,
+        pincode: null,
+        previousDue: 0,
+        membershipCard: null,
+        loyaltyPoints: 0,
+      });
+    } else {
+      setCustomer(null);
+    }
+    setError(null);
+    setMessage(`Loaded draft · ₹${draft.netPay.toFixed(2)}`);
+    scanRef.current?.focus();
+  };
+
+  const removeDraft = (): void => {
+    if (!draftId) return;
+    if (!window.confirm('Delete this draft?')) return;
+    deleteBillingDraft(draftTenantKey, draftId);
+    clearBill();
+    setMessage('Draft deleted');
+  };
+
+  const completeSale = async (options?: { print?: boolean }): Promise<void> => {
+    const shouldPrint = Boolean(options?.print);
     if (cart.length === 0) {
       setError('Add at least one item');
       return;
@@ -590,14 +733,16 @@ export function BillingPage(): JSX.Element {
 
     setProcessing(true);
     setError(null);
+    const cartSnapshot = [...cart];
     try {
+      let sale: MartSaleRow;
       if (isAmend && amend) {
-        const sale = await port.editSale!({
+        sale = await port.editSale!({
           invoiceId: amend.invoiceId,
           saleType,
           paymentChannel: saleType === 'CREDIT_SALE' ? 'CREDIT' : paymentChannel,
-          customerName: customer?.name ?? 'Walk-in',
-          customerMobile: customer?.mobile,
+          customerName: resolvedCustomerName(),
+          customerMobile: resolvedCustomerMobile(),
           customerId: customer?.id,
           billDiscountPercent: 0,
           billDiscountAmount: 0,
@@ -623,14 +768,10 @@ export function BillingPage(): JSX.Element {
         );
         clearAmend();
         setLoadedAmendId(null);
-        setCart([]);
-        setRedeemAmount(0);
-        setCouponCode('');
-        clearCustomer();
       } else {
-        const sale = await port.createSale!({
-          customerName: customer?.name ?? 'Walk-in',
-          customerMobile: customer?.mobile,
+        sale = await port.createSale!({
+          customerName: resolvedCustomerName(),
+          customerMobile: resolvedCustomerMobile(),
           customerId: customer?.id,
           paymentChannel: saleType === 'CREDIT_SALE' ? 'CREDIT' : paymentChannel,
           saleType,
@@ -643,12 +784,26 @@ export function BillingPage(): JSX.Element {
           })),
         });
         setMessage(
-          `Saved ${sale.invoiceNumber ?? sale.id.slice(0, 8)} · ₹${Number(sale.finalPayable).toFixed(2)}`,
+          `Saved ${sale.invoiceNumber ?? sale.id.slice(0, 8)} · ₹${Number(sale.finalPayable).toFixed(2)}${
+            shouldPrint ? ' · printing…' : ''
+          }`,
         );
-        setCart([]);
-        setRedeemAmount(0);
-        setCouponCode('');
       }
+
+      if (shouldPrint) {
+        printSale(sale, cartSnapshot);
+      }
+
+      if (draftId) {
+        deleteBillingDraft(draftTenantKey, draftId);
+        setDraftId(null);
+        refreshDrafts();
+      }
+
+      setCart([]);
+      setRedeemAmount(0);
+      setCouponCode('');
+      if (!isAmend) clearCustomer();
       scanRef.current?.focus();
     } catch (err) {
       setError(humanizeThrownError(err, 'Sale failed'));
@@ -844,21 +999,76 @@ export function BillingPage(): JSX.Element {
         ))}
       </div>
 
-      <button
-        type="button"
-        className="pos-reg__btn pos-reg__btn--success pos-reg__btn--block"
-        disabled={processing || cart.length === 0}
-        onClick={() => void completeSale()}
-      >
-        {processing
-          ? 'Saving…'
-          : amend
-            ? 'Save amendment'
-            : 'Save & Print Invoice'}
-      </button>
+      <div className="pos-reg__save-actions">
+        {amend ? (
+          <button
+            type="button"
+            className="pos-reg__btn pos-reg__btn--success pos-reg__btn--block"
+            disabled={processing || cart.length === 0}
+            onClick={() => void completeSale({ print: false })}
+          >
+            {processing ? 'Saving…' : 'Save amendment'}
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="pos-reg__btn pos-reg__btn--success pos-reg__btn--block"
+              disabled={processing || cart.length === 0}
+              onClick={() => void completeSale({ print: true })}
+            >
+              {processing ? 'Saving…' : 'Save & Print'}
+            </button>
+            <button
+              type="button"
+              className="pos-reg__btn pos-reg__btn--primary pos-reg__btn--block"
+              disabled={processing || cart.length === 0}
+              onClick={() => void completeSale({ print: false })}
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              className="pos-reg__btn pos-reg__btn--ghost pos-reg__btn--block"
+              disabled={processing}
+              onClick={saveAsDraft}
+            >
+              {draftId ? 'Update Draft' : 'Save as Draft'}
+            </button>
+          </>
+        )}
+      </div>
+      {!amend ? (
+        <div className="pos-reg__draft-row">
+          <label>
+            Open Draft
+            <select
+              value={draftId ?? ''}
+              onChange={(e) => {
+                const id = e.target.value;
+                if (!id) return;
+                loadDraft(id);
+              }}
+            >
+              <option value="">Select draft…</option>
+              {drafts.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label} · {new Date(d.updatedAt).toLocaleString()}
+                </option>
+              ))}
+            </select>
+          </label>
+          {draftId ? (
+            <button type="button" className="pos-reg__btn pos-reg__btn--ghost" onClick={removeDraft}>
+              Delete draft
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <button type="button" className="pos-reg__btn pos-reg__btn--ghost pos-reg__btn--block" onClick={clearBill}>
-        {amend ? 'Cancel amend' : 'Clear Bill'}
+        {amend ? 'Cancel amend' : draftId ? 'Close Draft / New Bill' : 'Clear Bill'}
       </button>
+      {draftId && !amend ? <p className="pos-reg__saved">Editing draft</p> : null}
       {message ? <p className="pos-reg__saved">{message}</p> : null}
     </div>
   );
@@ -1100,14 +1310,45 @@ export function BillingPage(): JSX.Element {
             <span>{cart.length} item{cart.length === 1 ? '' : 's'}</span>
             <strong>₹{totals.netPay.toFixed(2)}</strong>
           </div>
-          <button
-            type="button"
-            className="pos-reg__btn pos-reg__btn--success"
-            disabled={processing || cart.length === 0}
-            onClick={() => void completeSale()}
-          >
-            {processing ? 'Saving…' : amend ? 'Save amend' : 'Save bill'}
-          </button>
+          <div className="pos-reg__mobile-dock__actions">
+            {amend ? (
+              <button
+                type="button"
+                className="pos-reg__btn pos-reg__btn--success"
+                disabled={processing || cart.length === 0}
+                onClick={() => void completeSale({ print: false })}
+              >
+                {processing ? 'Saving…' : 'Save amend'}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="pos-reg__btn pos-reg__btn--success"
+                  disabled={processing || cart.length === 0}
+                  onClick={() => void completeSale({ print: true })}
+                >
+                  {processing ? 'Saving…' : 'Save & Print'}
+                </button>
+                <button
+                  type="button"
+                  className="pos-reg__btn pos-reg__btn--primary"
+                  disabled={processing || cart.length === 0}
+                  onClick={() => void completeSale({ print: false })}
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  className="pos-reg__btn pos-reg__btn--ghost"
+                  disabled={processing}
+                  onClick={saveAsDraft}
+                >
+                  {draftId ? 'Update Draft' : 'Draft'}
+                </button>
+              </>
+            )}
+          </div>
         </div>
         <details className="pos-reg__mobile-more">
           <summary>Bill details &amp; options</summary>

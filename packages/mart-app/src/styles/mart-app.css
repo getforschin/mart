@@ -1882,6 +1882,33 @@
   width: 100%;
 }
 
+.pos-reg__save-actions {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.pos-reg__draft-row {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.pos-reg__draft-row label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: #4a5c52;
+}
+
+.pos-reg__draft-row select {
+  width: 100%;
+  min-height: 2.4rem;
+  border: 1px solid var(--pos-border);
+  border-radius: 6px;
+  padding: 0.4rem 0.55rem;
+  background: #fff;
+}
+
 .pos-reg__btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
@@ -2073,9 +2100,22 @@
 
 .pos-reg__mobile-dock__bar {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.55rem;
   align-items: center;
+}
+
+.pos-reg__mobile-dock__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  justify-content: flex-end;
+  max-width: 100%;
+}
+
+.pos-reg__mobile-dock__actions .pos-reg__btn {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .pos-reg__mobile-dock__total {

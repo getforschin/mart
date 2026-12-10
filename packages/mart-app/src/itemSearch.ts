@@ -48,8 +48,12 @@ function priceMatches(prices: number[] | undefined, n: number): boolean {
   return prices.some((p) => Number.isFinite(p) && Math.abs(p - n) < PRICE_EPS);
 }
 
-function textTokenMatchesField(token: string, fields: ItemSearchFields): boolean {
-  const nameWords = wordsOf(fields.name);
+function numberLooksLikeNameToken(token: string, nameWords: string[]): boolean {
+  // "2" in "Act 2", "5" in "5 Star", "5" in "5kg", "25" in "25g"
+  return nameWords.some((w) => w === token || w.startsWith(token));
+}
+
+function textTokenMatchesField(token: string, fields: ItemSearchFields, nameWords: string[]): boolean {
   if (nameWords.some((w) => w.startsWith(token))) return true;
 
   const extras = [fields.sku, fields.barcode, fields.company, fields.location]
@@ -57,19 +61,37 @@ function textTokenMatchesField(token: string, fields: ItemSearchFields): boolean
     .map((v) => String(v).toLowerCase());
   if (extras.some((v) => v.includes(token))) return true;
 
-  // Whole-name substring fallback (legacy single-token contains).
   if (fields.name.toLowerCase().includes(token)) return true;
   return false;
 }
 
+/**
+ * Numbers that also appear in the product name (Act 2, 5 Star, 10kg) stay as
+ * name tokens. Only leftover numbers are treated as MRP/sale-rate filters.
+ */
 export function matchesItemSearch(query: string, fields: ItemSearchFields): boolean {
   const trimmed = query.trim();
   if (!trimmed) return true;
 
-  const { text, numbers } = parseItemSearchQuery(trimmed);
-  if (text.length === 0 && numbers.length === 0) return true;
+  const tokens = trimmed
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length === 0) return true;
 
-  const nameOk = text.every((t) => textTokenMatchesField(t, fields));
-  const priceOk = numbers.every((n) => priceMatches(fields.prices, n));
+  const nameWords = wordsOf(fields.name);
+  const textTokens: string[] = [];
+  const priceTokens: number[] = [];
+
+  for (const token of tokens) {
+    if (NUMBER_RE.test(token) && !numberLooksLikeNameToken(token, nameWords)) {
+      priceTokens.push(Number(token));
+    } else {
+      textTokens.push(token);
+    }
+  }
+
+  const nameOk = textTokens.every((t) => textTokenMatchesField(t, fields, nameWords));
+  const priceOk = priceTokens.every((n) => priceMatches(fields.prices, n));
   return nameOk && priceOk;
 }

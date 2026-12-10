@@ -68,7 +68,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Select Cash Sale.',
       'Scan barcode or type product name, then set qty.',
       'Optional: attach a customer by mobile or name.',
-      'Choose payment (CASH, CARD, or UPI) → Save & Print Invoice.',
+      'Choose payment (CASH, CARD, or UPI) → Save, Save & Print, or Save as Draft.',
     ],
     keywords: ['cash', 'sale', 'billing', 'invoice', 'scan', 'barcode', 'upi', 'card', 'counter'],
   },

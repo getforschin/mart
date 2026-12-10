@@ -115,9 +115,9 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
             'F2 Search / barcode',
             'F3 Customer',
             'F4 Line discount %',
-            'F6 Hold draft',
-            'F8 Pay (no print)',
-            'F12 Pay & print',
+            'F6 Save as Draft',
+            'F8 Save (no print)',
+            'F12 Save & Print',
             '+ / − Quantity',
             'Delete Remove line',
             'Esc Clear / close',
@@ -363,9 +363,9 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
           <span>F2 Search</span>
           <span>F3 Customer</span>
           <span>F4 Disc%</span>
-          <span>F6 Hold</span>
-          <span>F8 Pay</span>
-          <span>F12 Pay &amp; Print</span>
+          <span>F6 Draft</span>
+          <span>F8 Save</span>
+          <span>F12 Save &amp; Print</span>
           <span>+/− Qty</span>
           <span>? Help</span>
           <span className={`status-pill ${billing.isOnline ? 'online' : 'offline'}`}>
@@ -781,7 +781,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                   })
                 }
               >
-                {billing.amendingInvoiceId ? 'Save amendment' : 'Pay & Print'}
+                {billing.amendingInvoiceId ? 'Save amendment' : 'Save & Print'}
                 <small>{billing.amendingInvoiceId ? 'F8/F12' : 'F12'}</small>
               </button>
               {!billing.amendingInvoiceId ? (
@@ -791,7 +791,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                   disabled={billing.processing}
                   onClick={() => void billing.saveInvoice(InvoiceStatus.COMPLETED, { print: false })}
                 >
-                  Pay only
+                  Save
                   <small>F8</small>
                 </button>
               ) : null}

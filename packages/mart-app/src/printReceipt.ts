@@ -165,7 +165,11 @@ export function buildWebReceiptHtml(
           <div class="upi-rule"></div>
           <div class="upi-brand">${escapeHtml(payeeName)}</div>
           <div class="center upi-title">Scan to pay with UPI</div>
-          ${qrSvg ? `<div class="qr-wrap">${qrSvg}</div>` : ''}
+          ${
+            qrSvg
+              ? `<div class="qr-wrap">${qrSvg}</div>`
+              : `<div class="center qr-missing">QR unavailable — pay to ${escapeHtml(upiId)}</div>`
+          }
           <div class="upi-amount">₹${netPay.toFixed(2)}</div>
           <div class="center meta">UPI: ${escapeHtml(upiId)}</div>
           <div class="center muted">Bill ${invoice}</div>
@@ -192,6 +196,8 @@ export function buildWebReceiptHtml(
     width: ${width}mm;
     min-height: 40mm;
     padding: 3.5mm 4.5mm;
+    border-left: 2px solid #222;
+    border-right: 2px solid #222;
     background: #fff;
   }
   .ticket-inner {
@@ -235,6 +241,14 @@ export function buildWebReceiptHtml(
     border: 1px solid #999;
     padding: 1px 4px;
     margin-bottom: 4px;
+  }
+  .qr-missing {
+    margin: 6px auto;
+    padding: 8px;
+    border: 1px dashed #999;
+    font-size: 10px;
+    color: #666;
+    max-width: 42mm;
   }
 </style>
 </head>

@@ -70,7 +70,7 @@ describe('buildWebReceiptHtml', () => {
     expect(html).not.toContain('Cashier:');
   });
 
-  it('renders UPI block when template is upi-fast-pay', () => {
+  it('renders UPI block with SVG QR when template is upi-fast-pay', () => {
     const format = validateReceiptFormatSettings({
       templateId: 'upi-fast-pay',
       shopProfile: {
@@ -94,6 +94,10 @@ describe('buildWebReceiptHtml', () => {
     expect(html).toContain('Scan to pay with UPI');
     expect(html).toContain('UPI: shop@upi');
     expect(html).toContain('upi-fast-pay');
+    expect(html).toContain('<svg');
+    expect(html).toContain('UPI QR');
+    expect(html).not.toContain('QR unavailable');
+    expect(html).toContain('border-left: 2px solid #222');
   });
 });
 

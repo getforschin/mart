@@ -1,10 +1,30 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   StockCatalogCache,
+  type StockCatalogPersist,
   aggregateProductsForBilling,
   filterStockRows,
 } from './stockCatalogCache';
 import type { MartStockRow } from './types';
+
+function memoryPersist(): StockCatalogPersist & {
+  store: Map<string, { rows: MartStockRow[]; fetchedAt: number }>;
+} {
+  const store = new Map<string, { rows: MartStockRow[]; fetchedAt: number }>();
+  return {
+    store,
+    async load(key) {
+      return store.get(key) ?? null;
+    },
+    async save(key, rows, fetchedAt) {
+      store.set(key, { rows, fetchedAt });
+    },
+    async remove(key) {
+      if (key == null) store.clear();
+      else store.delete(key);
+    },
+  };
+}
 
 function row(partial: Partial<MartStockRow> & Pick<MartStockRow, 'lotId' | 'productId' | 'productName'>): MartStockRow {
   return {
@@ -96,6 +116,44 @@ describe('StockCatalogCache', () => {
     await vi.advanceTimersByTimeAsync(50);
     expect(cache.peek('fac-1')).toEqual(secondRows);
     vi.useRealTimers();
+  });
+
+  it('hydrates from persist and searches without waiting on network', async () => {
+    const persist = memoryPersist();
+    const cachedRows = [row({ lotId: 'l1', productId: 'p1', productName: 'From IDB' })];
+    await persist.save('fac-1', cachedRows, Date.now() - 120_000);
+
+    let resolveFetch!: (rows: MartStockRow[]) => void;
+    const fetcher = vi.fn(
+      () =>
+        new Promise<MartStockRow[]>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const cache = new StockCatalogCache(60_000, persist);
+    const immediate = await cache.getOrFetch('fac-1', fetcher);
+
+    expect(immediate).toEqual(cachedRows);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    const nextRows = [row({ lotId: 'l2', productId: 'p2', productName: 'Fresh' })];
+    resolveFetch(nextRows);
+    await vi.waitFor(() => expect(cache.peek('fac-1')).toEqual(nextRows));
+    expect(persist.store.get('fac-1')?.rows).toEqual(nextRows);
+  });
+
+  it('clears persist on invalidate', async () => {
+    const persist = memoryPersist();
+    const cache = new StockCatalogCache(60_000, persist);
+    const fetcher = vi.fn(async () => [row({ lotId: 'l1', productId: 'p1', productName: 'X' })]);
+
+    await cache.getOrFetch('fac-1', fetcher, { force: true });
+    expect(persist.store.has('fac-1')).toBe(true);
+
+    cache.invalidate();
+    await vi.waitFor(() => expect(persist.store.has('fac-1')).toBe(false));
+    expect(cache.peek('fac-1')).toBeNull();
   });
 });
 

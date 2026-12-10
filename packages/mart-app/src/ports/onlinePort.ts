@@ -9,6 +9,7 @@ import {
   aggregateProductsForBilling,
   filterStockRows,
 } from '../stockCatalogCache';
+import { createStockCatalogIdbPersist } from '../stockCatalogIdb';
 import {
   EMPTY_PENDING,
   type MartReturnableLineHit,
@@ -123,7 +124,10 @@ function mapStockRows(rows: Array<Record<string, unknown>>): MartStockRow[] {
 
 export function createOnlinePort(opts: OnlinePortOptions): DataPort {
   const facilityId = opts.facilityId ?? '00000000-0000-0000-0000-000000000002';
-  const stockCache = new StockCatalogCache();
+  const stockCache = new StockCatalogCache(
+    undefined,
+    createStockCatalogIdbPersist(opts.tenantId),
+  );
 
   const fetchStockRaw = async (atFacilityId?: string): Promise<MartStockRow[]> => {
     const path =

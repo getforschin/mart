@@ -30,6 +30,8 @@ export {
   aggregateProductsForBilling,
   filterStockRows,
 } from './stockCatalogCache';
+export type { StockCatalogPersist } from './stockCatalogCache';
+export { createStockCatalogIdbPersist } from './stockCatalogIdb';
 export { enrichSalesWithNet } from './salesNet';
 export { matchesCustomerSearch, rankCustomerMatch } from './customerSearch';
 export type { CustomerSearchFields } from './customerSearch';

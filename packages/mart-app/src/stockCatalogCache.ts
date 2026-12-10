@@ -13,27 +13,56 @@ type CacheEntry = {
   inflight: Promise<MartStockRow[]> | null;
   /** Generation when the in-flight fetch started; must match on write. */
   inflightGeneration: number;
+  /** True after we've tried IndexedDB (or skipped) for this key. */
+  hydrated: boolean;
 };
 
 export type StockCatalogFetcher = () => Promise<MartStockRow[]>;
 
+/** Optional durable store (IndexedDB) behind the in-memory catalog. */
+export type StockCatalogPersist = {
+  load(key: string): Promise<{ rows: MartStockRow[]; fetchedAt: number } | null>;
+  save(key: string, rows: MartStockRow[], fetchedAt: number): Promise<void>;
+  remove(key?: string): Promise<void>;
+};
+
 /**
- * In-memory facility stock catalog for instant web item search.
- * Dedupes in-flight fetches and drops writes that race past invalidate().
+ * Facility stock catalog for instant web item search.
+ * Dedupes in-flight fetches, drops writes that race past invalidate(),
+ * and optionally hydrates / persists via IndexedDB.
  */
 export class StockCatalogCache {
   private readonly entries = new Map<string, CacheEntry>();
   private generation = 0;
+  private readonly hydrateInflight = new Map<string, Promise<void>>();
 
-  constructor(private readonly ttlMs: number = DEFAULT_STOCK_CACHE_TTL_MS) {}
+  constructor(
+    private readonly ttlMs: number = DEFAULT_STOCK_CACHE_TTL_MS,
+    private readonly persist?: StockCatalogPersist,
+  ) {}
 
   invalidate(key?: string): void {
     this.generation += 1;
     if (key == null) {
       this.entries.clear();
+      this.hydrateInflight.clear();
+      void this.persist?.remove();
       return;
     }
     this.entries.delete(key);
+    this.hydrateInflight.delete(key);
+    void this.persist?.remove(key);
+  }
+
+  /** Seed memory from a known snapshot (tests / callers). Does not write IDB. */
+  seed(key: string, rows: MartStockRow[], fetchedAt = Date.now()): void {
+    this.entries.set(key, {
+      rows,
+      fetchedAt,
+      inflight: null,
+      inflightGeneration: 0,
+      hydrated: true,
+    });
   }
 
   peek(key: string): MartStockRow[] | null {
@@ -49,7 +78,7 @@ export class StockCatalogCache {
   /**
    * Return catalog rows for a key.
    * - Fresh cache: sync return
-   * - Stale cache (not forced): return immediately and revalidate in background
+   * - Stale / IDB hydrate (not forced): return immediately and revalidate in background
    * - Empty / forced: await network
    */
   async getOrFetch(
@@ -58,9 +87,21 @@ export class StockCatalogCache {
     options?: { force?: boolean },
   ): Promise<MartStockRow[]> {
     const force = options?.force === true;
+    // Only await when IDB is configured — otherwise stay sync until fetcher
+    // so concurrent getOrFetch callers still share one in-flight promise.
+    if (this.persist) {
+      await this.ensureHydrated(key);
+    }
+
     let entry = this.entries.get(key);
     if (!entry) {
-      entry = { rows: null, fetchedAt: 0, inflight: null, inflightGeneration: 0 };
+      entry = {
+        rows: null,
+        fetchedAt: 0,
+        inflight: null,
+        inflightGeneration: 0,
+        hydrated: true,
+      };
       this.entries.set(key, entry);
     }
 
@@ -83,10 +124,63 @@ export class StockCatalogCache {
     return this.runFetch(key, fetcher);
   }
 
+  private async ensureHydrated(key: string): Promise<void> {
+    if (!this.persist) return;
+    const existing = this.entries.get(key);
+    if (existing?.hydrated || existing?.rows) {
+      if (existing && !existing.hydrated) existing.hydrated = true;
+      return;
+    }
+
+    const pending = this.hydrateInflight.get(key);
+    if (pending) {
+      await pending;
+      return;
+    }
+
+    const task = (async () => {
+      const stored = await this.persist!.load(key);
+      const current = this.entries.get(key);
+      // Don't overwrite a concurrent network fill.
+      if (current?.rows) {
+        current.hydrated = true;
+        return;
+      }
+      if (stored?.rows?.length) {
+        this.entries.set(key, {
+          rows: stored.rows,
+          fetchedAt: stored.fetchedAt,
+          inflight: current?.inflight ?? null,
+          inflightGeneration: current?.inflightGeneration ?? 0,
+          hydrated: true,
+        });
+      } else {
+        this.entries.set(key, {
+          rows: null,
+          fetchedAt: 0,
+          inflight: current?.inflight ?? null,
+          inflightGeneration: current?.inflightGeneration ?? 0,
+          hydrated: true,
+        });
+      }
+    })().finally(() => {
+      this.hydrateInflight.delete(key);
+    });
+
+    this.hydrateInflight.set(key, task);
+    await task;
+  }
+
   private runFetch(key: string, fetcher: StockCatalogFetcher): Promise<MartStockRow[]> {
     let entry = this.entries.get(key);
     if (!entry) {
-      entry = { rows: null, fetchedAt: 0, inflight: null, inflightGeneration: 0 };
+      entry = {
+        rows: null,
+        fetchedAt: 0,
+        inflight: null,
+        inflightGeneration: 0,
+        hydrated: true,
+      };
       this.entries.set(key, entry);
     }
 
@@ -103,6 +197,8 @@ export class StockCatalogCache {
           current.rows = rows;
           current.fetchedAt = Date.now();
           current.inflight = null;
+          current.hydrated = true;
+          void this.persist?.save(key, rows, current.fetchedAt);
         } else if (current && current.inflight === promise) {
           current.inflight = null;
         }

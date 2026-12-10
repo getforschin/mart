@@ -777,8 +777,9 @@ export function BillingPage(): JSX.Element {
     scanRef.current?.focus();
   };
 
-  const printSale = (sale: MartSaleRow, lines: CartLine[]): void => {
-    const formatShop = receiptFormat.shopProfile.legalName.trim();
+  const printSale = (sale: MartSaleRow, lines: CartLine[], formatOverride?: ReceiptFormatSettings): void => {
+    const format = formatOverride ?? receiptFormat;
+    const formatShop = format.shopProfile.legalName.trim();
     const printed = printWebReceipt(
       {
         shopName: formatShop || shopName,
@@ -804,11 +805,27 @@ export function BillingPage(): JSX.Element {
         netPay: Number(sale.finalPayable) || totals.netPay,
         roundOff: totals.roundOff,
       },
-      receiptFormat,
+      format,
     );
     if (!printed) {
       setError('Could not open the print dialog — try Save & Print again');
     }
+  };
+
+  const printSaleFresh = async (sale: MartSaleRow, lines: CartLine[]): Promise<void> => {
+    let format = receiptFormat;
+    try {
+      if (port.getReceiptPrintSettings) {
+        format = await port.getReceiptPrintSettings();
+        setReceiptFormat(format);
+        if (format.shopProfile.legalName.trim()) {
+          setShopName(format.shopProfile.legalName.trim());
+        }
+      }
+    } catch {
+      /* use cached format */
+    }
+    printSale(sale, lines, format);
   };
 
   const saveAsDraft = (): void => {
@@ -984,7 +1001,7 @@ export function BillingPage(): JSX.Element {
       }
 
       if (shouldPrint) {
-        printSale(sale, cartSnapshot);
+        await printSaleFresh(sale, cartSnapshot);
       }
 
       if (draftId) {

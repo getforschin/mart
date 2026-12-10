@@ -1636,6 +1636,8 @@ export class ErpService {
       .getRepository(OrderInvoice)
       .createQueryBuilder('o')
       .leftJoinAndSelect('o.items', 'items')
+      .leftJoinAndSelect('items.product', 'itemProduct')
+      .leftJoinAndSelect('items.lot', 'itemLot')
       .where('o.tenantId = :tenantId', { tenantId });
 
     if (options?.from) {
@@ -1680,6 +1682,7 @@ export class ErpService {
       }
     }
     return rows.map((sale) => {
+      this.withSaleItemNames(sale);
       if (sale.saleType === 'RETURN') {
         return Object.assign(sale, {
           linkedReturnTotal: 0,
@@ -1698,7 +1701,7 @@ export class ErpService {
     const ds = getDataSource();
     const row = await ds.getRepository(OrderInvoice).findOne({
       where: { id: invoiceId, tenantId },
-      relations: ['items'],
+      relations: ['items', 'items.product', 'items.lot'],
     });
     if (!row) {
       throw Object.assign(new Error('Sale not found'), { status: 404 });
@@ -1761,6 +1764,10 @@ export class ErpService {
         const tax = 0;
         subtotal += net;
         taxTotal += tax;
+        const [product, lot] = await Promise.all([
+          manager.findOne(Product, { where: { id: item.productId } }),
+          manager.findOne(ProductLot, { where: { id: item.lotId } }),
+        ]);
         orderItems.push(
           manager.create(OrderItem, {
             orderId: id,
@@ -1773,6 +1780,8 @@ export class ErpService {
             discountPercent: 0,
             discountAmount: 0,
             mrp: item.unitPrice,
+            barcode: product?.baseBarcode ?? lot?.lotBarcode ?? null,
+            batchNumber: lot?.batchNumber ?? null,
           }),
         );
 
@@ -1868,7 +1877,10 @@ export class ErpService {
         await this.refreshOriginalReturnStatus(manager, tenantId, payload.returnOfInvoiceId);
       }
 
-      const saved = await manager.findOneOrFail(OrderInvoice, { where: { id }, relations: ['items'] });
+      const saved = await manager.findOneOrFail(OrderInvoice, {
+        where: { id },
+        relations: ['items', 'items.product', 'items.lot'],
+      });
       // Fire-and-forget WhatsApp invoice template (idempotent outbox)
       void import('./whatsapp.service').then(({ whatsappService }) =>
         whatsappService.enqueueInvoiceNotification(tenantId, saved),
@@ -1972,11 +1984,35 @@ export class ErpService {
     await manager.save(original);
   }
 
+  /**
+   * Stamp display fields onto each line from joined product/lot.
+   * Historical rows often have null barcode/batch on order_items.
+   */
+  private withSaleItemNames(sale: OrderInvoice): void {
+    for (const item of sale.items ?? []) {
+      const named = item as OrderItem & {
+        productName?: string;
+        product?: Product | null;
+        lot?: ProductLot | null;
+      };
+      const name = named.productName?.trim() || named.product?.name?.trim() || '';
+      const barcode =
+        named.barcode?.trim() ||
+        named.product?.baseBarcode?.trim() ||
+        named.lot?.lotBarcode?.trim() ||
+        null;
+      const batchNumber =
+        named.batchNumber?.trim() || named.lot?.batchNumber?.trim() || null;
+      Object.assign(item, { productName: name, barcode, batchNumber });
+    }
+  }
+
   private async withSaleNet(
     manager: import('typeorm').EntityManager,
     tenantId: string,
     sale: OrderInvoice,
   ): Promise<OrderInvoice & { linkedReturnTotal?: number; netPayable?: number }> {
+    this.withSaleItemNames(sale);
     if (sale.saleType === 'RETURN') {
       return Object.assign(sale, {
         linkedReturnTotal: 0,
@@ -2201,7 +2237,12 @@ export class ErpService {
       await manager.save(order);
       await manager.save(orderItems);
 
-      return manager.findOneOrFail(OrderInvoice, { where: { id: invoiceId }, relations: ['items'] });
+      const saved = await manager.findOneOrFail(OrderInvoice, {
+        where: { id: invoiceId },
+        relations: ['items', 'items.product', 'items.lot'],
+      });
+      this.withSaleItemNames(saved);
+      return saved;
     });
   }
 

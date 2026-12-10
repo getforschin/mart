@@ -8,6 +8,18 @@ import {
   saveBillingDraft,
   type BillingDraftRecord,
 } from '../billingDrafts';
+import {
+  BILLING_BTN_HINT,
+  BILLING_DISC_HEADER,
+  BILLING_MOBILE_LABEL_HINT,
+  BILLING_MOBILE_PLACEHOLDER,
+  BILLING_NAME_PLACEHOLDER,
+  BILLING_QTY_HEADER,
+  BILLING_SHORTCUT_BAR,
+  BILLING_SHORTCUT_HELP_LINES,
+  billingScanPlaceholder,
+  formatShortcutBarItem,
+} from '../billingShortcuts';
 import { useDataPort } from '../context';
 import { printWebReceipt } from '../printReceipt';
 import {
@@ -101,8 +113,10 @@ export function BillingPage(): JSX.Element {
   const [saleType, setSaleType] = useState<SaleType>('CASH_SALE');
   const [paymentChannel, setPaymentChannel] = useState<PayChannel>('CASH');
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [redeemAmount, setRedeemAmount] = useState(0);
   const [couponCode, setCouponCode] = useState('');
+  const [amountTendered, setAmountTendered] = useState(0);
 
   const [customer, setCustomer] = useState<MartCustomer | null>(null);
   const [customerMobile, setCustomerMobile] = useState('');
@@ -125,6 +139,8 @@ export function BillingPage(): JSX.Element {
   const [searchOpen, setSearchOpen] = useState(false);
   const [lotModal, setLotModal] = useState<MartBarcodeResolution | null>(null);
   const [returnOfInvoiceId, setReturnOfInvoiceId] = useState<string | null>(null);
+  const [returnOfInvoiceNumber, setReturnOfInvoiceNumber] = useState<string | null>(null);
+  const [returnOfInvoiceTotal, setReturnOfInvoiceTotal] = useState<number | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -255,15 +271,19 @@ export function BillingPage(): JSX.Element {
     const totalSale = round2(Math.max(totalMrp - discountAmount, 0));
     const netBeforeRound = totalSale;
     const rounded = Math.round(netBeforeRound);
+    const netPay = round2(rounded);
+    const changeDue =
+      amountTendered > 0 ? round2(Math.max(amountTendered - netPay, 0)) : 0;
     return {
       totalMrp: round2(totalMrp),
       totalSale,
       discountAmount,
       discountPercent,
       roundOff: round2(rounded - netBeforeRound),
-      netPay: round2(rounded),
+      netPay,
+      changeDue,
     };
-  }, [cart, redeemAmount]);
+  }, [cart, redeemAmount, amountTendered]);
 
   const updateQty = (lineId: string, quantity: number): void => {
     setCart((c) =>
@@ -284,6 +304,7 @@ export function BillingPage(): JSX.Element {
 
   const removeLine = (lineId: string): void => {
     setCart((c) => c.filter((x) => x.lineId !== lineId));
+    setSelectedLineId((cur) => (cur === lineId ? null : cur));
   };
 
   const addLotToCart = (
@@ -364,6 +385,8 @@ export function BillingPage(): JSX.Element {
       return;
     }
     setReturnOfInvoiceId(hit.invoiceId);
+    setReturnOfInvoiceNumber(hit.invoiceNumber || hit.invoiceId.slice(0, 8));
+    setReturnOfInvoiceTotal(Number(hit.invoiceTotal) || 0);
     setCustomerName(hit.customerName === 'Walk-in' ? '' : hit.customerName);
     setCustomerMobile(hit.customerMobile);
     if (hit.customerId && !hit.customerId.startsWith('walkin-')) {
@@ -761,14 +784,18 @@ export function BillingPage(): JSX.Element {
 
   const clearBill = (): void => {
     setCart([]);
+    setSelectedLineId(null);
     setRedeemAmount(0);
     setCouponCode('');
+    setAmountTendered(0);
     setMessage(null);
     setError(null);
     clearCustomer();
     setSaleType('CASH_SALE');
     setPaymentChannel('CASH');
     setReturnOfInvoiceId(null);
+    setReturnOfInvoiceNumber(null);
+    setReturnOfInvoiceTotal(null);
     setReturnHits([]);
     setLoadedAmendId(null);
     setDraftId(null);
@@ -804,6 +831,12 @@ export function BillingPage(): JSX.Element {
         discountAmount: totals.discountAmount,
         netPay: Number(sale.finalPayable) || totals.netPay,
         roundOff: totals.roundOff,
+        amountTendered:
+          sale.amountTendered ??
+          (paymentChannel === 'CASH' && amountTendered > 0 ? amountTendered : undefined),
+        changeDue:
+          sale.changeDue ??
+          (paymentChannel === 'CASH' && amountTendered > 0 ? totals.changeDue : undefined),
       },
       format,
     );
@@ -986,6 +1019,13 @@ export function BillingPage(): JSX.Element {
           saleType,
           returnOfInvoiceId: saleType === 'RETURN' ? returnOfInvoiceId ?? undefined : undefined,
           discountTotal: totals.discountAmount,
+          amountTendered:
+            paymentChannel === 'CASH' &&
+            saleType !== 'CREDIT_SALE' &&
+            saleType !== 'RETURN' &&
+            amountTendered > 0
+              ? amountTendered
+              : undefined,
           items: cart.map((line) => ({
             productId: line.productId,
             lotId: line.lotId,
@@ -995,8 +1035,10 @@ export function BillingPage(): JSX.Element {
         });
         setMessage(
           `Saved ${sale.invoiceNumber ?? sale.id.slice(0, 8)} · ₹${Number(sale.finalPayable).toFixed(2)}${
-            shouldPrint ? ' · printing…' : ''
-          }`,
+            paymentChannel === 'CASH' && totals.changeDue > 0
+              ? ` · return ₹${totals.changeDue.toFixed(2)}`
+              : ''
+          }${shouldPrint ? ' · printing…' : ''}`,
         );
       }
 
@@ -1011,8 +1053,10 @@ export function BillingPage(): JSX.Element {
       }
 
       setCart([]);
+      setSelectedLineId(null);
       setRedeemAmount(0);
       setCouponCode('');
+      setAmountTendered(0);
       if (!isAmend) clearCustomer();
       scanRef.current?.focus();
     } catch (err) {
@@ -1022,16 +1066,104 @@ export function BillingPage(): JSX.Element {
     }
   };
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if (event.key === 'F2') {
+        event.preventDefault();
+        scanRef.current?.focus();
+        scanRef.current?.select();
+        return;
+      }
+      if (event.key === 'F3') {
+        event.preventDefault();
+        customerMobileRef.current?.focus();
+        customerMobileRef.current?.select();
+        return;
+      }
+      if (event.key === 'F4') {
+        event.preventDefault();
+        const lineId = selectedLineId ?? cart[cart.length - 1]?.lineId;
+        if (!lineId) return;
+        const raw = window.prompt('Line discount %', '0');
+        if (raw == null) return;
+        updateDisc(lineId, Number(raw));
+        return;
+      }
+      if (event.key === 'F6') {
+        event.preventDefault();
+        saveAsDraft();
+        return;
+      }
+      if (event.key === 'F8') {
+        event.preventDefault();
+        void completeSale({ print: false });
+        return;
+      }
+      if (event.key === 'F12') {
+        event.preventDefault();
+        void completeSale({ print: true });
+        return;
+      }
+      if (event.key === '?' && !typing) {
+        event.preventDefault();
+        window.alert(BILLING_SHORTCUT_HELP_LINES.join('\n'));
+        return;
+      }
+      if (typing) return;
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault();
+        const lineId = selectedLineId ?? cart[cart.length - 1]?.lineId;
+        if (!lineId) return;
+        const line = cart.find((l) => l.lineId === lineId);
+        if (line) updateQty(lineId, line.quantity + 1);
+      } else if (event.key === '-' || event.key === '_') {
+        event.preventDefault();
+        const lineId = selectedLineId ?? cart[cart.length - 1]?.lineId;
+        if (!lineId) return;
+        const line = cart.find((l) => l.lineId === lineId);
+        if (line) updateQty(lineId, line.quantity - 1);
+      } else if (event.key === 'Delete') {
+        event.preventDefault();
+        const lineId = selectedLineId ?? cart[cart.length - 1]?.lineId;
+        if (lineId) removeLine(lineId);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        if (lotModal) setLotModal(null);
+        else if (window.confirm('Clear current bill?')) clearBill();
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        const idx = cart.findIndex((i) => i.lineId === selectedLineId);
+        const next = cart[Math.min(cart.length - 1, Math.max(0, idx + 1))];
+        if (next) setSelectedLineId(next.lineId);
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        const idx = cart.findIndex((i) => i.lineId === selectedLineId);
+        const next = cart[Math.max(0, idx <= 0 ? 0 : idx - 1)];
+        if (next) setSelectedLineId(next.lineId);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const customerBlock = (
     <div className="pos-reg__field pos-reg__field--customer">
       <div className="pos-reg__customer-fields">
         <label className="pos-reg__customer-mobile">
-          Mobile
+          Mobile <span className="pos-reg__shortcut-hint">{BILLING_MOBILE_LABEL_HINT}</span>
           <div className="pos-reg__customer-row">
             <input
               ref={customerMobileRef}
               value={customerMobile}
-              placeholder="10-digit mobile"
+              placeholder={BILLING_MOBILE_PLACEHOLDER}
               inputMode="numeric"
               autoComplete="off"
               onChange={(e) => onMobileChange(e.target.value)}
@@ -1051,7 +1183,7 @@ export function BillingPage(): JSX.Element {
             <input
               ref={customerNameRef}
               value={customerName}
-              placeholder="Customer name"
+              placeholder={BILLING_NAME_PLACEHOLDER}
               autoComplete="off"
               onChange={(e) => onNameChange(e.target.value)}
               onKeyDown={(e) => {
@@ -1119,11 +1251,7 @@ export function BillingPage(): JSX.Element {
         <input
           ref={scanRef}
           value={scanInput}
-          placeholder={
-            saleType === 'RETURN'
-              ? 'Invoice no., customer, or sold item…'
-              : 'Scan barcode, or type product name…'
-          }
+          placeholder={billingScanPlaceholder(saleType === 'RETURN')}
           autoComplete="off"
           disabled={processing}
           onChange={(e) => {
@@ -1184,52 +1312,104 @@ export function BillingPage(): JSX.Element {
   const summaryBlock = (
     <div className="pos-reg__summary">
       {saleType === 'RETURN' ? (
-        <p className="mart-muted" style={{ marginTop: 0 }}>
-          Against bill:{' '}
-          {returnOfInvoiceId ? returnOfInvoiceId.slice(0, 8) : 'Pick a sold line from search'}
-        </p>
-      ) : null}
-      <label>
-        Apply Coupon
-        <input value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder="Coupon code" />
-      </label>
-      <label>
-        Redeem Amount
-        <input
-          type="number"
-          min={0}
-          value={redeemAmount}
-          onChange={(e) => setRedeemAmount(Number(e.target.value))}
-        />
-      </label>
+        <div className="pos-reg__refund-calc">
+          <h3 className="pos-reg__refund-calc__title">Refund calculator</h3>
+          <p className="pos-reg__refund-calc__hint">
+            Add sold lines to check the refund before you save the credit note.
+          </p>
+          <dl className="pos-reg__totals">
+            <div>
+              <dt>Against bill</dt>
+              <dd>
+                {returnOfInvoiceId
+                  ? returnOfInvoiceNumber || returnOfInvoiceId.slice(0, 8)
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt>Original bill</dt>
+              <dd>
+                {returnOfInvoiceTotal != null
+                  ? `₹${returnOfInvoiceTotal.toFixed(2)}`
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt>Return MRP</dt>
+              <dd>₹{totals.totalMrp.toFixed(2)}</dd>
+            </div>
+            <div>
+              <dt>Less discount</dt>
+              <dd>₹{totals.discountAmount.toFixed(2)}</dd>
+            </div>
+            <div>
+              <dt>Discount %</dt>
+              <dd>{totals.discountPercent.toFixed(2)}%</dd>
+            </div>
+            <div>
+              <dt>Before round off</dt>
+              <dd>₹{totals.totalSale.toFixed(2)}</dd>
+            </div>
+            <div>
+              <dt>Round off</dt>
+              <dd>₹{totals.roundOff.toFixed(2)}</dd>
+            </div>
+            <div className="pos-reg__totals-net pos-reg__totals-net--refund">
+              <dt>Refund due</dt>
+              <dd>₹{totals.netPay.toFixed(2)}</dd>
+            </div>
+          </dl>
+        </div>
+      ) : (
+        <>
+          <label>
+            Apply Coupon
+            <input
+              value={couponCode}
+              onChange={(e) => setCouponCode(e.target.value)}
+              placeholder="Coupon code"
+            />
+          </label>
+          <label>
+            Redeem Amount
+            <input
+              type="number"
+              min={0}
+              value={redeemAmount}
+              onChange={(e) => setRedeemAmount(Number(e.target.value))}
+            />
+          </label>
 
-      <dl className="pos-reg__totals">
-        <div>
-          <dt>Total MRP</dt>
-          <dd>₹{totals.totalMrp.toFixed(2)}</dd>
-        </div>
-        <div>
-          <dt>Discount</dt>
-          <dd>₹{totals.discountAmount.toFixed(2)}</dd>
-        </div>
-        <div>
-          <dt>Discount %</dt>
-          <dd>{totals.discountPercent.toFixed(2)}%</dd>
-        </div>
-        <div>
-          <dt>Total Sale</dt>
-          <dd>₹{totals.totalSale.toFixed(2)}</dd>
-        </div>
-        <div>
-          <dt>Round Off</dt>
-          <dd>₹{totals.roundOff.toFixed(2)}</dd>
-        </div>
-        <div className="pos-reg__totals-net">
-          <dt>Net Payable</dt>
-          <dd>₹{totals.netPay.toFixed(2)}</dd>
-        </div>
-      </dl>
+          <dl className="pos-reg__totals">
+            <div>
+              <dt>Total MRP</dt>
+              <dd>₹{totals.totalMrp.toFixed(2)}</dd>
+            </div>
+            <div>
+              <dt>Discount</dt>
+              <dd>₹{totals.discountAmount.toFixed(2)}</dd>
+            </div>
+            <div>
+              <dt>Discount %</dt>
+              <dd>{totals.discountPercent.toFixed(2)}%</dd>
+            </div>
+            <div>
+              <dt>Total Sale</dt>
+              <dd>₹{totals.totalSale.toFixed(2)}</dd>
+            </div>
+            <div>
+              <dt>Round Off</dt>
+              <dd>₹{totals.roundOff.toFixed(2)}</dd>
+            </div>
+            <div className="pos-reg__totals-net">
+              <dt>Net Payable</dt>
+              <dd>₹{totals.netPay.toFixed(2)}</dd>
+            </div>
+          </dl>
+        </>
+      )}
 
+      {saleType === 'RETURN' ? <p className="pos-reg__pay-label">Refund via</p> : null}
       <div className="pos-reg__pay">
         {(['CASH', 'CARD', 'UPI', 'CREDIT'] as const).map((ch) => (
           <button
@@ -1244,41 +1424,74 @@ export function BillingPage(): JSX.Element {
         ))}
       </div>
 
+      {paymentChannel === 'CASH' &&
+      saleType !== 'CREDIT_SALE' &&
+      saleType !== 'RETURN' ? (
+        <div className="pos-reg__cash-change">
+          <label className="pos-reg__cash-change__field">
+            Cash received
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={amountTendered || ''}
+              onChange={(e) => setAmountTendered(Number(e.target.value) || 0)}
+              placeholder={totals.netPay.toFixed(2)}
+              inputMode="decimal"
+            />
+          </label>
+          <div
+            className={
+              totals.changeDue > 0
+                ? 'pos-reg__cash-change__return pos-reg__cash-change__return--due'
+                : 'pos-reg__cash-change__return'
+            }
+          >
+            <span>Return</span>
+            <strong>₹{totals.changeDue.toFixed(2)}</strong>
+          </div>
+        </div>
+      ) : null}
+
       <div className="pos-reg__save-actions">
         {amend ? (
           <button
             type="button"
-            className="pos-reg__btn pos-reg__btn--success pos-reg__btn--block"
+            className="pos-reg__btn pos-reg__btn--success pos-reg__btn--block pos-reg__btn--with-shortcut"
             disabled={processing || cart.length === 0}
             onClick={() => void completeSale({ print: false })}
           >
             {processing ? 'Saving…' : 'Save amendment'}
+            <small>{BILLING_BTN_HINT.savePrintAmend}</small>
           </button>
         ) : (
           <>
             <button
               type="button"
-              className="pos-reg__btn pos-reg__btn--success pos-reg__btn--block"
+              className="pos-reg__btn pos-reg__btn--success pos-reg__btn--block pos-reg__btn--with-shortcut"
               disabled={processing || cart.length === 0}
               onClick={() => void completeSale({ print: true })}
             >
               {processing ? 'Saving…' : 'Save & Print'}
+              <small>{BILLING_BTN_HINT.savePrint}</small>
             </button>
             <button
               type="button"
-              className="pos-reg__btn pos-reg__btn--primary pos-reg__btn--block"
+              className="pos-reg__btn pos-reg__btn--primary pos-reg__btn--block pos-reg__btn--with-shortcut"
               disabled={processing || cart.length === 0}
               onClick={() => void completeSale({ print: false })}
             >
               Save
+              <small>{BILLING_BTN_HINT.save}</small>
             </button>
             <button
               type="button"
-              className="pos-reg__btn pos-reg__btn--ghost pos-reg__btn--block"
+              className="pos-reg__btn pos-reg__btn--ghost pos-reg__btn--block pos-reg__btn--with-shortcut"
               disabled={processing}
               onClick={saveAsDraft}
             >
               {draftId ? 'Update Draft' : 'Save as Draft'}
+              <small>{BILLING_BTN_HINT.draft}</small>
             </button>
           </>
         )}
@@ -1310,8 +1523,13 @@ export function BillingPage(): JSX.Element {
           ) : null}
         </div>
       ) : null}
-      <button type="button" className="pos-reg__btn pos-reg__btn--ghost pos-reg__btn--block" onClick={clearBill}>
+      <button
+        type="button"
+        className="pos-reg__btn pos-reg__btn--ghost pos-reg__btn--block pos-reg__btn--with-shortcut"
+        onClick={clearBill}
+      >
         {amend ? 'Cancel amend' : draftId ? 'Close Draft / New Bill' : 'Clear Bill'}
+        <small>{BILLING_BTN_HINT.clear}</small>
       </button>
       {draftId && !amend ? <p className="pos-reg__saved">Editing draft</p> : null}
       {message ? <p className="pos-reg__saved">{message}</p> : null}
@@ -1340,8 +1558,9 @@ export function BillingPage(): JSX.Element {
         </div>
       ) : (
         <div className="pos-reg__shortcuts">
-          <span>Scan barcode or type product name</span>
-          <span>Customer: Mobile + Name (Enter to find / add)</span>
+          {BILLING_SHORTCUT_BAR.map((item) => (
+            <span key={`${item.key}-${item.label}`}>{formatShortcutBarItem(item)}</span>
+          ))}
         </div>
       )}
 
@@ -1364,6 +1583,8 @@ export function BillingPage(): JSX.Element {
                 setSaleType(type);
                 if (type !== 'RETURN') {
                   setReturnOfInvoiceId(null);
+                  setReturnOfInvoiceNumber(null);
+                  setReturnOfInvoiceTotal(null);
                   setReturnHits([]);
                 }
                 if (type === 'CREDIT_SALE') setPaymentChannel('CREDIT');
@@ -1393,10 +1614,22 @@ export function BillingPage(): JSX.Element {
           {/* Mobile cards */}
           <div className="pos-reg__cards">
             {cart.length === 0 ? (
-              <p className="pos-reg__empty">Scan barcode or type a product name to begin billing</p>
+              <p className="pos-reg__empty">
+                {saleType === 'RETURN'
+                  ? 'Search invoice, customer, or sold product to build the refund'
+                  : 'Scan barcode or type a product name to begin billing'}
+              </p>
             ) : (
               cart.map((line, index) => (
-                <article key={line.lineId} className="pos-reg__card">
+                <article
+                  key={line.lineId}
+                  className={
+                    selectedLineId === line.lineId
+                      ? 'pos-reg__card pos-reg__card--selected'
+                      : 'pos-reg__card'
+                  }
+                  onClick={() => setSelectedLineId(line.lineId)}
+                >
                   <header>
                     <span>{index + 1}</span>
                     <div>
@@ -1406,13 +1639,18 @@ export function BillingPage(): JSX.Element {
                         {line.batchNumber ? ` · ${line.batchNumber}` : ''}
                       </small>
                     </div>
-                    <button type="button" onClick={() => removeLine(line.lineId)}>
+                    <button
+                      type="button"
+                      title={BILLING_BTN_HINT.remove}
+                      aria-label={BILLING_BTN_HINT.remove}
+                      onClick={() => removeLine(line.lineId)}
+                    >
                       ✕
                     </button>
                   </header>
                   <div className="pos-reg__card-grid">
                     <label className="pos-reg__qty-field">
-                      Qty
+                      {BILLING_QTY_HEADER}
                       <div className="pos-reg__stepper">
                         <button
                           type="button"
@@ -1437,7 +1675,7 @@ export function BillingPage(): JSX.Element {
                       </div>
                     </label>
                     <label>
-                      Disc %
+                      {BILLING_DISC_HEADER}
                       <input
                         type="number"
                         min={0}
@@ -1471,10 +1709,10 @@ export function BillingPage(): JSX.Element {
                   <th>Company</th>
                   <th>Size</th>
                   <th>Batch</th>
-                  <th>Qty</th>
+                  <th>{BILLING_QTY_HEADER}</th>
                   <th>MRP</th>
                   <th>Sale</th>
-                  <th>Disc %</th>
+                  <th>{BILLING_DISC_HEADER}</th>
                   <th>Disc</th>
                   <th>Net</th>
                   <th></th>
@@ -1484,12 +1722,20 @@ export function BillingPage(): JSX.Element {
                 {cart.length === 0 ? (
                   <tr>
                     <td colSpan={13} className="pos-reg__empty-row">
-                      Scan barcode or type a product name to begin billing
+                      {saleType === 'RETURN'
+                        ? 'Search invoice, customer, or sold product to build the refund'
+                        : 'Scan barcode or type a product name to begin billing'}
                     </td>
                   </tr>
                 ) : (
                   cart.map((line, index) => (
-                    <tr key={line.lineId}>
+                    <tr
+                      key={line.lineId}
+                      className={
+                        selectedLineId === line.lineId ? 'pos-reg__row--selected' : undefined
+                      }
+                      onClick={() => setSelectedLineId(line.lineId)}
+                    >
                       <td>{index + 1}</td>
                       <td>{line.barcode || line.productSku}</td>
                       <td>{line.productName}</td>
@@ -1520,7 +1766,12 @@ export function BillingPage(): JSX.Element {
                       <td>₹{line.discountAmount.toFixed(2)}</td>
                       <td>₹{line.netAmount.toFixed(2)}</td>
                       <td>
-                        <button type="button" onClick={() => removeLine(line.lineId)}>
+                        <button
+                          type="button"
+                          title={BILLING_BTN_HINT.remove}
+                          aria-label={BILLING_BTN_HINT.remove}
+                          onClick={() => removeLine(line.lineId)}
+                        >
                           ✕
                         </button>
                       </td>
@@ -1556,7 +1807,12 @@ export function BillingPage(): JSX.Element {
         </div>
         <div className="pos-reg__mobile-dock__bar">
           <div className="pos-reg__mobile-dock__total">
-            <span>{cart.length} item{cart.length === 1 ? '' : 's'}</span>
+            <span>
+              {saleType === 'RETURN' ? 'Refund' : `${cart.length} item${cart.length === 1 ? '' : 's'}`}
+              {saleType === 'RETURN' && cart.length > 0
+                ? ` · ${cart.length} item${cart.length === 1 ? '' : 's'}`
+                : ''}
+            </span>
             <strong>₹{totals.netPay.toFixed(2)}</strong>
           </div>
           <div className="pos-reg__mobile-dock__actions">

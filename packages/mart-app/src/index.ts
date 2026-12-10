@@ -19,6 +19,19 @@ export {
   useBillingAmendOptional,
 } from './billingAmendContext';
 export type { BillingAmendSession } from './billingAmendContext';
+export {
+  BILLING_SHORTCUT_KEYS,
+  BILLING_SHORTCUT_BAR,
+  BILLING_SHORTCUT_HELP_LINES,
+  BILLING_MOBILE_LABEL_HINT,
+  BILLING_MOBILE_PLACEHOLDER,
+  BILLING_NAME_PLACEHOLDER,
+  BILLING_DISC_HEADER,
+  BILLING_QTY_HEADER,
+  BILLING_BTN_HINT,
+  billingScanPlaceholder,
+  formatShortcutBarItem,
+} from './billingShortcuts';
 export { createOnlinePort } from './ports/onlinePort';
 export type { OnlinePortOptions } from './ports/onlinePort';
 export { matchesItemSearch, parseItemSearchQuery } from './itemSearch';

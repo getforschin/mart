@@ -95,7 +95,7 @@ export function AppShell({
   const renderModule = (): ReactNode => {
     switch (module) {
       case 'dashboard':
-        return <DashboardPage />;
+        return <DashboardPage onNavigate={go} />;
       case 'billing':
         return billingSlot ?? <BillingPage />;
       case 'customers':
@@ -134,7 +134,7 @@ export function AppShell({
           />
         );
       default:
-        return <DashboardPage />;
+        return <DashboardPage onNavigate={go} />;
     }
   };
 

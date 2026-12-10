@@ -1,5 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BILLING_BTN_HINT,
+  BILLING_DISC_HEADER,
+  BILLING_MOBILE_LABEL_HINT,
+  BILLING_MOBILE_PLACEHOLDER,
+  BILLING_NAME_PLACEHOLDER,
+  BILLING_QTY_HEADER,
+  BILLING_SHORTCUT_BAR,
+  BILLING_SHORTCUT_HELP_LINES,
+  billingScanPlaceholder,
+  formatShortcutBarItem,
+} from '@mart/app';
+import {
   InvoiceStatus,
   LocalProductLot,
   PaymentChannel,
@@ -112,19 +124,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
       }
       if (event.key === '?' && !typing) {
         event.preventDefault();
-        window.alert(
-          [
-            'F2 Search / barcode',
-            'F3 Customer',
-            'F4 Line discount %',
-            'F6 Save as Draft',
-            'F8 Save (no print)',
-            'F12 Save & Print',
-            '+ / − Quantity',
-            'Delete Remove line',
-            'Esc Clear / close',
-          ].join('\n'),
-        );
+        window.alert(BILLING_SHORTCUT_HELP_LINES.join('\n'));
         return;
       }
       if (typing) return;
@@ -434,14 +434,9 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
         </div>
       ) : (
         <div className="shortcut-bar">
-          <span>F2 Search</span>
-          <span>F3 Customer</span>
-          <span>F4 Disc%</span>
-          <span>F6 Draft</span>
-          <span>F8 Save</span>
-          <span>F12 Save &amp; Print</span>
-          <span>+/− Qty</span>
-          <span>? Help</span>
+          {BILLING_SHORTCUT_BAR.map((item) => (
+            <span key={`${item.key}-${item.label}`}>{formatShortcutBarItem(item)}</span>
+          ))}
           <span className={`status-pill ${billing.isOnline ? 'online' : 'offline'}`}>
             {billing.isOnline ? 'Online' : 'Offline'}
           </span>
@@ -462,7 +457,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
               onClick={() => {
                 billing.setSaleType(type);
                 if (type !== SaleType.RETURN) {
-                  billing.setReturnOfInvoiceId(null);
+                  billing.clearReturnLink();
                   setReturnHits([]);
                 }
               }}
@@ -529,7 +524,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
           <div className="billing-field--suggest billing-field--customer">
             <div className="customer-dual-fields">
               <label>
-                Mobile
+                Mobile <span className="shortcut-inline-hint">{BILLING_MOBILE_LABEL_HINT}</span>
                 <input
                   ref={customerMobileRef}
                   value={customerMobileInput}
@@ -544,7 +539,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                   onBlur={() => {
                     window.setTimeout(() => setCustomerSuggestOpen(false), 280);
                   }}
-                  placeholder="10-digit mobile"
+                  placeholder={BILLING_MOBILE_PLACEHOLDER}
                   inputMode="numeric"
                   autoComplete="off"
                 />
@@ -566,7 +561,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                     onBlur={() => {
                       window.setTimeout(() => setCustomerSuggestOpen(false), 280);
                     }}
-                    placeholder="Customer name"
+                    placeholder={BILLING_NAME_PLACEHOLDER}
                     autoComplete="off"
                   />
                   {(billing.customer || customerMobileInput || customerNameInput) && (
@@ -657,11 +652,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                 onBlur={() => {
                   window.setTimeout(() => setSearchOpen(false), 150);
                 }}
-                placeholder={
-                  billing.saleType === SaleType.RETURN
-                    ? 'Invoice no., customer, or sold item…'
-                    : 'Scan barcode, or type product name…'
-                }
+                placeholder={billingScanPlaceholder(billing.saleType === SaleType.RETURN)}
                 disabled={billing.processing}
                 autoComplete="off"
               />
@@ -723,10 +714,10 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                   <th>Company</th>
                   <th>Size</th>
                   <th>Batch</th>
-                  <th>Qty</th>
+                  <th>{BILLING_QTY_HEADER}</th>
                   <th>MRP</th>
                   <th>Sale</th>
-                  <th>Disc %</th>
+                  <th>{BILLING_DISC_HEADER}</th>
                   <th>Disc</th>
                   <th>Net</th>
                   <th></th>
@@ -736,7 +727,9 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                 {billing.cartItems.length === 0 ? (
                   <tr>
                     <td colSpan={13} className="empty-row">
-                      Scan barcode or type a product name to begin billing
+                      {billing.saleType === SaleType.RETURN
+                        ? 'Search invoice, customer, or sold product to build the refund'
+                        : 'Scan barcode or type a product name to begin billing'}
                     </td>
                   </tr>
                 ) : (
@@ -785,7 +778,12 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                       <td>₹{item.discountAmount.toFixed(2)}</td>
                       <td>₹{item.netAmount.toFixed(2)}</td>
                       <td>
-                        <button type="button" onClick={() => billing.removeLine(item.lineId)}>
+                        <button
+                          type="button"
+                          title={BILLING_BTN_HINT.remove}
+                          aria-label={BILLING_BTN_HINT.remove}
+                          onClick={() => billing.removeLine(item.lineId)}
+                        >
                           ✕
                         </button>
                       </td>
@@ -806,45 +804,87 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
         <aside className="billing-right">
           <div className="summary-card">
             {billing.saleType === SaleType.RETURN ? (
-              <div className="summary-lines" style={{ marginBottom: 8 }}>
+              <div className="refund-calc">
+                <h3 className="refund-calc__title">Refund calculator</h3>
+                <p className="refund-calc__hint">
+                  Add sold lines to check the refund before you save the credit note.
+                </p>
+                <dl className="summary-lines">
+                  <div>
+                    <dt>Against bill</dt>
+                    <dd>
+                      {billing.returnOfInvoiceId
+                        ? billing.returnOfInvoiceNumber ||
+                          billing.returnOfInvoiceId.slice(0, 8)
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Original bill</dt>
+                    <dd>
+                      {billing.returnOfInvoiceTotal != null
+                        ? `₹${billing.returnOfInvoiceTotal.toFixed(2)}`
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Return MRP</dt>
+                    <dd>₹{billing.totals.totalMrp.toFixed(2)}</dd>
+                  </div>
+                  <div>
+                    <dt>Less discount</dt>
+                    <dd>₹{billing.totals.discountAmount.toFixed(2)}</dd>
+                  </div>
+                  <div>
+                    <dt>Discount %</dt>
+                    <dd>{billing.totals.discountPercent.toFixed(2)}%</dd>
+                  </div>
+                  <div>
+                    <dt>Before round off</dt>
+                    <dd>₹{billing.totals.totalSale.toFixed(2)}</dd>
+                  </div>
+                  <div>
+                    <dt>Round off</dt>
+                    <dd>₹{billing.totals.roundOff.toFixed(2)}</dd>
+                  </div>
+                  <div className="summary-lines__total summary-lines__total--refund">
+                    <dt>Refund due</dt>
+                    <dd>₹{billing.totals.netPay.toFixed(2)}</dd>
+                  </div>
+                </dl>
+              </div>
+            ) : (
+              <dl className="summary-lines">
                 <div>
-                  <dt>Against bill</dt>
-                  <dd>
-                    {billing.returnOfInvoiceId
-                      ? billing.returnOfInvoiceId.slice(0, 8)
-                      : 'Pick a sold line'}
-                  </dd>
+                  <dt>Total MRP</dt>
+                  <dd>₹{billing.totals.totalMrp.toFixed(2)}</dd>
                 </div>
-              </div>
+                <div>
+                  <dt>Discount</dt>
+                  <dd>₹{billing.totals.discountAmount.toFixed(2)}</dd>
+                </div>
+                <div>
+                  <dt>Discount %</dt>
+                  <dd>{billing.totals.discountPercent.toFixed(2)}%</dd>
+                </div>
+                <div>
+                  <dt>Total Sale</dt>
+                  <dd>₹{billing.totals.totalSale.toFixed(2)}</dd>
+                </div>
+                <div>
+                  <dt>Round Off</dt>
+                  <dd>₹{billing.totals.roundOff.toFixed(2)}</dd>
+                </div>
+                <div className="summary-lines__total">
+                  <dt>Net Payable</dt>
+                  <dd>₹{billing.totals.netPay.toFixed(2)}</dd>
+                </div>
+              </dl>
+            )}
+
+            {billing.saleType === SaleType.RETURN ? (
+              <p className="pay-label">Refund via</p>
             ) : null}
-
-            <dl className="summary-lines">
-              <div>
-                <dt>Total MRP</dt>
-                <dd>₹{billing.totals.totalMrp.toFixed(2)}</dd>
-              </div>
-              <div>
-                <dt>Discount</dt>
-                <dd>₹{billing.totals.discountAmount.toFixed(2)}</dd>
-              </div>
-              <div>
-                <dt>Discount %</dt>
-                <dd>{billing.totals.discountPercent.toFixed(2)}%</dd>
-              </div>
-              <div>
-                <dt>Total Sale</dt>
-                <dd>₹{billing.totals.totalSale.toFixed(2)}</dd>
-              </div>
-              <div>
-                <dt>Round Off</dt>
-                <dd>₹{billing.totals.roundOff.toFixed(2)}</dd>
-              </div>
-              <div className="summary-lines__total">
-                <dt>Net Payable</dt>
-                <dd>₹{billing.totals.netPay.toFixed(2)}</dd>
-              </div>
-            </dl>
-
             <div className="payment-row">
               {[
                 PaymentChannel.CASH,
@@ -866,20 +906,30 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
             {billing.paymentChannel === PaymentChannel.CASH &&
             billing.saleType !== SaleType.CREDIT_SALE &&
             billing.saleType !== SaleType.RETURN ? (
-              <label>
-                Cash tendered
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={billing.amountTendered || ''}
-                  onChange={(e) => billing.setAmountTendered(Number(e.target.value) || 0)}
-                  placeholder={billing.totals.netPay.toFixed(2)}
-                />
-              </label>
-            ) : null}
-            {billing.paymentChannel === PaymentChannel.CASH && billing.totals.changeDue > 0 ? (
-              <p className="last-invoice">Change due: ₹{billing.totals.changeDue.toFixed(2)}</p>
+              <div className="cash-change">
+                <label className="cash-change__field">
+                  Cash received
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={billing.amountTendered || ''}
+                    onChange={(e) => billing.setAmountTendered(Number(e.target.value) || 0)}
+                    placeholder={billing.totals.netPay.toFixed(2)}
+                    inputMode="decimal"
+                  />
+                </label>
+                <div
+                  className={
+                    billing.totals.changeDue > 0
+                      ? 'cash-change__return cash-change__return--due'
+                      : 'cash-change__return'
+                  }
+                >
+                  <span>Return</span>
+                  <strong>₹{billing.totals.changeDue.toFixed(2)}</strong>
+                </div>
+              </div>
             ) : null}
 
             <div className="pay-actions">
@@ -894,7 +944,11 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                 }
               >
                 {billing.amendingInvoiceId ? 'Save amendment' : 'Save & Print'}
-                <small>{billing.amendingInvoiceId ? 'F8/F12' : 'F12'}</small>
+                <small>
+                  {billing.amendingInvoiceId
+                    ? BILLING_BTN_HINT.savePrintAmend
+                    : BILLING_BTN_HINT.savePrint}
+                </small>
               </button>
               {!billing.amendingInvoiceId ? (
                 <button
@@ -904,26 +958,32 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                   onClick={() => void billing.saveInvoice(InvoiceStatus.COMPLETED, { print: false })}
                 >
                   Save
-                  <small>F8</small>
+                  <small>{BILLING_BTN_HINT.save}</small>
                 </button>
               ) : null}
             </div>
             {!billing.amendingInvoiceId ? (
               <button
                 type="button"
-                className="btn btn--secondary btn--block"
+                className="btn btn--secondary btn--block btn--with-shortcut"
                 disabled={billing.processing}
                 onClick={() => void billing.saveInvoice(InvoiceStatus.DRAFT)}
               >
                 {billing.draftId ? 'Update Draft' : 'Save as Draft'}
+                <small>{BILLING_BTN_HINT.draft}</small>
               </button>
             ) : null}
-            <button type="button" className="btn btn--ghost btn--block" onClick={billing.clearCart}>
+            <button
+              type="button"
+              className="btn btn--ghost btn--block btn--with-shortcut"
+              onClick={billing.clearCart}
+            >
               {billing.amendingInvoiceId
                 ? 'Cancel amend'
                 : billing.draftId
                   ? 'Close Draft / New Bill'
                   : 'Clear Bill'}
+              <small>{BILLING_BTN_HINT.clear}</small>
             </button>
 
             {billing.amendingInvoiceId ? (

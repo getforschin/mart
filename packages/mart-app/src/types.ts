@@ -605,6 +605,8 @@ export interface CreateSaleInput {
   discountTotal?: number;
   saleType?: 'CASH_SALE' | 'CREDIT_SALE' | 'RETURN';
   returnOfInvoiceId?: string;
+  /** Cash given by customer (cash sales); used to compute change/return. */
+  amountTendered?: number;
   items: Array<{
     productId: string;
     lotId: string;

@@ -51,6 +51,8 @@ export function usePosBilling(session: PosSession) {
   const [customer, setCustomer] = useState<PosCustomer | null>(null);
   const [amountTendered, setAmountTendered] = useState(0);
   const [returnOfInvoiceId, setReturnOfInvoiceId] = useState<string | null>(null);
+  const [returnOfInvoiceNumber, setReturnOfInvoiceNumber] = useState<string | null>(null);
+  const [returnOfInvoiceTotal, setReturnOfInvoiceTotal] = useState<number | null>(null);
   const [paymentChannel, setPaymentChannel] = useState<PaymentChannel>(PaymentChannel.CASH);
   const [lotSelection, setLotSelection] = useState<{
     resolution: BarcodeResolutionResult;
@@ -248,6 +250,8 @@ export function usePosBilling(session: PosSession) {
       return;
     }
     setReturnOfInvoiceId(hit.invoiceId);
+    setReturnOfInvoiceNumber(hit.invoiceNumber || hit.invoiceId.slice(0, 8));
+    setReturnOfInvoiceTotal(Number(hit.invoiceTotal) || 0);
     if (hit.customerMobile || hit.customerName) {
       setCustomerMobile(hit.customerMobile);
       setCustomerName(hit.customerName === 'Walk-in' ? '' : hit.customerName);
@@ -380,6 +384,8 @@ export function usePosBilling(session: PosSession) {
     setCustomerName('');
     setAmountTendered(0);
     setReturnOfInvoiceId(null);
+    setReturnOfInvoiceNumber(null);
+    setReturnOfInvoiceTotal(null);
     setDraftId(null);
     setDraftInvoiceNumber(null);
     setSaleType(SaleType.CASH_SALE);
@@ -710,6 +716,13 @@ export function usePosBilling(session: PosSession) {
     setAmountTendered,
     returnOfInvoiceId,
     setReturnOfInvoiceId,
+    returnOfInvoiceNumber,
+    returnOfInvoiceTotal,
+    clearReturnLink: () => {
+      setReturnOfInvoiceId(null);
+      setReturnOfInvoiceNumber(null);
+      setReturnOfInvoiceTotal(null);
+    },
     paymentChannel,
     setPaymentChannel,
     lotSelection,

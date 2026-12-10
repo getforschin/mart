@@ -6,10 +6,10 @@ In-app guide: open **Help** in the left menu (POS or Admin). Search a feature, r
 
 | Feature | Where | Why |
 | --- | --- | --- |
-| Dashboard | Left → Dashboard | Today’s sales, orders, low stock, latest bills |
+| Dashboard | Left → Dashboard | One-screen today’s sales, orders, low stock, latest bills; click KPIs to act |
 | Cash sale | Sale / Billing → Cash Sale | Normal counter billing + print |
 | Credit sale | Sale / Billing → Credit Sale | Customer khata / pay later (needs customer) |
-| Return | Sale / Billing → Return / Credit Note | Put goods back; fix stock & dues |
+| Return | Sale / Billing → Return / Credit Note | Put goods back; refund calculator shows refund due; fix stock & dues |
 | Amend bill | Sales → open bill → Amend | Managers fix wrong bills with a reason |
 | Sales history | Left → Sales | Find bills by date / search |
 | Customers | Left → Customers | Add/search parties; see dues |

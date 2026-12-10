@@ -557,17 +557,20 @@ export function SalesPage(): JSX.Element {
                   </tr>
                 </thead>
                 <tbody>
-                  {(detail.items ?? []).map((line) => (
-                    <tr key={line.lineId}>
-                      <td>
-                        <div>{line.productName || line.productId.slice(0, 8)}</div>
-                        <div className="mart-muted">{line.batchNumber || line.barcode || ''}</div>
-                      </td>
-                      <td>{line.quantity}</td>
-                      <td>{money(line.unitPrice)}</td>
-                      <td>{money(line.netAmount)}</td>
-                    </tr>
-                  ))}
+                  {(detail.items ?? []).map((line) => {
+                    const meta = [line.batchNumber, line.barcode].filter(Boolean).join(' · ');
+                    return (
+                      <tr key={line.lineId}>
+                        <td>
+                          <div>{line.productName || line.productId.slice(0, 8)}</div>
+                          {meta ? <div className="mart-muted">{meta}</div> : null}
+                        </td>
+                        <td>{line.quantity}</td>
+                        <td>{money(line.unitPrice)}</td>
+                        <td>{money(line.netAmount)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

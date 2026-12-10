@@ -13,6 +13,8 @@ import { createStockCatalogIdbPersist } from '../stockCatalogIdb';
 import {
   EMPTY_PENDING,
   type MartReturnableLineHit,
+  type MartSaleLine,
+  type MartSaleRow,
   type MartStockRow,
   type MartStocktakeSession,
   type SyncStatusSnapshot,
@@ -85,21 +87,72 @@ function mapSaleRow(r: Record<string, unknown>) {
     returnOfInvoiceId: r.returnOfInvoiceId != null ? String(r.returnOfInvoiceId) : null,
     linkedReturnTotal,
     netPayable,
-    items: itemsRaw.map((item) => ({
-      lineId: String(item.id ?? item.lineId ?? ''),
-      productId: String(item.productId ?? ''),
-      lotId: String(item.lotId ?? ''),
-      productName: String(item.productName ?? ''),
-      batchNumber: item.batchNumber != null ? String(item.batchNumber) : undefined,
-      quantity: Number(item.quantity ?? 0),
-      unitPrice: Number(item.unitPrice ?? 0),
-      mrp: item.mrp != null ? Number(item.mrp) : undefined,
-      discountPercent: item.discountPercent != null ? Number(item.discountPercent) : undefined,
-      discountAmount: item.discountAmount != null ? Number(item.discountAmount) : undefined,
-      netAmount: Number(item.netAmount ?? 0),
-      barcode: item.barcode != null ? String(item.barcode) : undefined,
-    })),
+    items: itemsRaw.map((item) => {
+      const product = (item.product ?? {}) as Record<string, unknown>;
+      const lot = (item.lot ?? {}) as Record<string, unknown>;
+      const barcode =
+        item.barcode != null && String(item.barcode).trim()
+          ? String(item.barcode)
+          : product.baseBarcode != null && String(product.baseBarcode).trim()
+            ? String(product.baseBarcode)
+            : lot.lotBarcode != null && String(lot.lotBarcode).trim()
+              ? String(lot.lotBarcode)
+              : undefined;
+      const batchNumber =
+        item.batchNumber != null && String(item.batchNumber).trim()
+          ? String(item.batchNumber)
+          : lot.batchNumber != null && String(lot.batchNumber).trim()
+            ? String(lot.batchNumber)
+            : undefined;
+      return {
+        lineId: String(item.id ?? item.lineId ?? ''),
+        productId: String(item.productId ?? ''),
+        lotId: String(item.lotId ?? ''),
+        productName: String(item.productName ?? product.name ?? ''),
+        batchNumber,
+        quantity: Number(item.quantity ?? 0),
+        unitPrice: Number(item.unitPrice ?? 0),
+        mrp: item.mrp != null ? Number(item.mrp) : undefined,
+        discountPercent: item.discountPercent != null ? Number(item.discountPercent) : undefined,
+        discountAmount: item.discountAmount != null ? Number(item.discountAmount) : undefined,
+        netAmount: Number(item.netAmount ?? 0),
+        barcode,
+      };
+    }),
   };
+}
+
+/** Fill missing line names/barcodes from catalog when the sales API omits them. */
+async function enrichSaleLinesFromCatalog(
+  sale: MartSaleRow,
+  loadCatalog: () => Promise<{
+    products: Array<{ id: string; name: string; baseBarcode: string }>;
+    stock: MartStockRow[];
+  }>,
+): Promise<MartSaleRow> {
+  const items = sale.items ?? [];
+  const needsEnrichment = items.some(
+    (item) => !item.productName?.trim() || (!item.barcode?.trim() && !item.batchNumber?.trim()),
+  );
+  if (!needsEnrichment || items.length === 0) return sale;
+
+  const { products, stock } = await loadCatalog();
+  const productById = new Map(products.map((p) => [p.id, p]));
+  const stockByLot = new Map(stock.map((s) => [s.lotId, s]));
+  const stockByProduct = new Map(stock.map((s) => [s.productId, s]));
+
+  const enrichedItems: MartSaleLine[] = items.map((item) => {
+    const product = productById.get(item.productId);
+    const lot = stockByLot.get(item.lotId) ?? stockByProduct.get(item.productId);
+    return {
+      ...item,
+      productName: item.productName?.trim() || product?.name || lot?.productName || '',
+      barcode: item.barcode?.trim() || product?.baseBarcode || lot?.lotBarcode || undefined,
+      batchNumber: item.batchNumber?.trim() || lot?.batchNumber || undefined,
+    };
+  });
+
+  return { ...sale, items: enrichedItems };
 }
 
 function mapStockRows(rows: Array<Record<string, unknown>>): MartStockRow[] {
@@ -900,7 +953,14 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         `/api/v1/sales?limit=200&query=${encodeURIComponent(mapped.invoiceNumber ?? mapped.id)}`,
       ).catch(() => [] as Array<Record<string, unknown>>);
       const enriched = enrichSalesWithNet([mapped, ...siblings.map((r) => mapSaleRow(r))]);
-      return enriched.find((r) => r.id === mapped.id) ?? mapped;
+      const sale = enriched.find((r) => r.id === mapped.id) ?? mapped;
+      return enrichSaleLinesFromCatalog(sale, async () => {
+        const [products, stock] = await Promise.all([
+          this.listProducts(),
+          this.listStockAll().catch(() => this.listStock()),
+        ]);
+        return { products, stock };
+      });
     },
 
     async editSale(input) {
@@ -959,6 +1019,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
           discountTotal: input.discountTotal ?? 0,
           saleType: input.saleType ?? 'CASH_SALE',
           returnOfInvoiceId: input.returnOfInvoiceId,
+          amountTendered: input.amountTendered,
           items: input.items.map((i) => ({
             productId: i.productId,
             lotId: i.lotId,
@@ -977,6 +1038,24 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         createdAt: String(row.createdAt ?? new Date().toISOString()),
         isSynced: 1,
         customerName: input.customerName,
+        amountTendered:
+          input.amountTendered != null ? Number(input.amountTendered) : undefined,
+        changeDue:
+          row.changeDue != null
+            ? Number(row.changeDue)
+            : input.amountTendered != null
+              ? Math.max(
+                  0,
+                  Math.round(
+                    (Number(input.amountTendered) -
+                      Number(
+                        row.finalPayable ??
+                          Math.max(0, subtotal - (input.discountTotal ?? 0)),
+                      )) *
+                      100,
+                  ) / 100,
+                )
+              : undefined,
       };
     },
 

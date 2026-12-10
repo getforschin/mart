@@ -1,4 +1,5 @@
 import { toMartApiError } from '../apiErrors';
+import { matchesCustomerSearch, rankCustomerMatch } from '../customerSearch';
 import type { DataPort } from '../DataPort';
 import { matchesItemSearch } from '../itemSearch';
 import { EMPTY_PENDING, type SyncStatusSnapshot } from '../types';
@@ -180,15 +181,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
 
     async listCustomers(query?: string) {
       const rows = await api<Array<Record<string, unknown>>>(opts, '/api/v1/parties/customers');
-      const filtered = query
-        ? rows.filter((r) =>
-            String(r.name ?? '')
-              .toLowerCase()
-              .includes(query.toLowerCase()) ||
-            String(r.mobile ?? '').includes(query),
-          )
-        : rows;
-      return filtered.map((r) => ({
+      const mapped = rows.map((r) => ({
         id: String(r.id),
         name: String(r.name),
         mobile: String(r.mobile),
@@ -203,6 +196,16 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         whatsappOptIn: Boolean(r.whatsappOptIn),
         isSynced: 1,
       }));
+      const q = query?.trim();
+      if (!q) return mapped;
+      return mapped
+        .filter((r) => matchesCustomerSearch(q, { name: r.name, mobile: r.mobile }))
+        .sort(
+          (a, b) =>
+            rankCustomerMatch(q, { name: a.name, mobile: a.mobile }) -
+              rankCustomerMatch(q, { name: b.name, mobile: b.mobile }) ||
+            a.name.localeCompare(b.name),
+        );
     },
 
     async saveCustomer(input) {

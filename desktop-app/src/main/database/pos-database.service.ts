@@ -3,6 +3,7 @@ import { getDatabase } from './sqlite-manager';
 import { AuthService } from './auth.service';
 import { computeChangeDue, computeInvoiceTotals as computeTotals } from '../../shared/billing-math';
 import { generateInternalEan13 } from '../../shared/barcode-utils';
+import { matchesCustomerSearch, rankCustomerMatch } from '../../shared/customer-search';
 import { matchesItemSearch, parseItemSearchQuery } from '../../shared/item-search';
 import {
   BarcodeResolutionResult,
@@ -2416,16 +2417,26 @@ export class PosDatabaseService {
   searchCustomers(query: string, limit = 15): PosCustomer[] {
     const normalized = query.trim();
     if (normalized.length < 2) return [];
-    const like = `%${normalized.replace(/%/g, '')}%`;
+    const firstToken = normalized.split(/\s+/).filter(Boolean)[0] ?? normalized;
+    const like = `%${firstToken.replace(/%/g, '')}%`;
     const rows = getDatabase()
       .prepare(
         `SELECT * FROM pos_customers
          WHERE mobile LIKE @like OR name LIKE @like COLLATE NOCASE
          ORDER BY name ASC
-         LIMIT @limit`,
+         LIMIT 200`,
       )
-      .all({ like, limit }) as Array<Record<string, unknown>>;
-    return rows.map((row) => this.mapCustomer(row));
+      .all({ like }) as Array<Record<string, unknown>>;
+    return rows
+      .map((row) => this.mapCustomer(row))
+      .filter((c) => matchesCustomerSearch(normalized, { name: c.name, mobile: c.mobile }))
+      .sort(
+        (a, b) =>
+          rankCustomerMatch(normalized, { name: a.name, mobile: a.mobile }) -
+            rankCustomerMatch(normalized, { name: b.name, mobile: b.mobile }) ||
+          a.name.localeCompare(b.name),
+      )
+      .slice(0, limit);
   }
 
   listInvoices(limitOrOptions: number | ListInvoicesOptions = 3000): LocalOrderInvoice[] {

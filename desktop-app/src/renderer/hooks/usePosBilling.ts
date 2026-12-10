@@ -440,6 +440,17 @@ export function usePosBilling(session: PosSession) {
         return null;
       }
 
+      const typedNameCheck = (customer?.name || customerName).trim();
+      const typedMobileCheck = (customer?.mobile || customerMobile).replace(/\D/g, '');
+      if (
+        status === InvoiceStatus.COMPLETED &&
+        !customer &&
+        (!typedNameCheck || typedMobileCheck.length !== 10)
+      ) {
+        setScanError('Select or add a customer — walk-in is not allowed');
+        return null;
+      }
+
       if (
         status === InvoiceStatus.COMPLETED &&
         saleType === SaleType.CREDIT_SALE &&
@@ -462,13 +473,15 @@ export function usePosBilling(session: PosSession) {
 
       setProcessing(true);
       try {
+        const typedName = (customer?.name || customerName).trim();
+        const typedMobile = (customer?.mobile || customerMobile).trim();
         const customerPayload: PosCustomer | null =
           customer ??
-          (customerMobile.trim().length >= 10
+          (typedName && typedMobile.length >= 10
             ? {
-                id: `walkin-${customerMobile.trim()}`,
-                name: customerName.trim() || 'Walk-in',
-                mobile: customerMobile.trim(),
+                id: `walkin-${typedMobile}`,
+                name: typedName,
+                mobile: typedMobile,
                 email: null,
                 address: null,
                 city: null,

@@ -23,6 +23,8 @@ export { createOnlinePort } from './ports/onlinePort';
 export type { OnlinePortOptions } from './ports/onlinePort';
 export { matchesItemSearch, parseItemSearchQuery } from './itemSearch';
 export type { ItemSearchFields, ParsedItemSearchQuery } from './itemSearch';
+export { matchesCustomerSearch, rankCustomerMatch } from './customerSearch';
+export type { CustomerSearchFields } from './customerSearch';
 export { buildWebReceiptHtml, printWebReceipt } from './printReceipt';
 export type { PrintReceiptInput, PrintReceiptLine } from './printReceipt';
 export * from './types';

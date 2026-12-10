@@ -257,12 +257,14 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
   const handleMobileChange = (value: string): void => {
     const mobile = normalizeIndianMobile(value);
     setCustomerMobileInput(mobile);
+    billing.setCustomerMobile(mobile);
     if (billing.customer) billing.clearCustomer();
     runCustomerSuggest(mobile, 'mobile');
   };
 
   const handleNameChange = (value: string): void => {
     setCustomerNameInput(value);
+    billing.setCustomerName(value);
     if (billing.customer) billing.clearCustomer();
     runCustomerSuggest(value, 'name');
   };
@@ -283,9 +285,28 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
         ? customerHits
         : await billing.searchCustomers(query);
 
-    if (hits.length > 0) {
+    setCustomerHits(hits);
+    setCustomerSuggestOpen(true);
+    setCustomerSearchField(field);
+
+    if (hits.length === 1) {
       pickCustomer(hits[0]);
       inputRef.current?.focus();
+      return;
+    }
+
+    if (hits.length > 1) {
+      const exact = hits.find((h) =>
+        field === 'mobile'
+          ? normalizeIndianMobile(h.mobile) === query
+          : h.name.trim().toLowerCase() === query.toLowerCase(),
+      );
+      if (exact) {
+        pickCustomer(exact);
+        inputRef.current?.focus();
+        return;
+      }
+      // Keep dropdown open so cashier picks the right customer.
       return;
     }
 
@@ -297,6 +318,8 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
 
   const handleClearCustomer = (): void => {
     billing.clearCustomer();
+    billing.setCustomerMobile('');
+    billing.setCustomerName('');
     setCustomerMobileInput('');
     setCustomerNameInput('');
     setCustomerHits([]);
@@ -462,7 +485,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                     if (e.key === 'Escape') setCustomerSuggestOpen(false);
                   }}
                   onBlur={() => {
-                    window.setTimeout(() => setCustomerSuggestOpen(false), 150);
+                    window.setTimeout(() => setCustomerSuggestOpen(false), 280);
                   }}
                   placeholder="10-digit mobile"
                   inputMode="numeric"
@@ -484,7 +507,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                       if (e.key === 'Escape') setCustomerSuggestOpen(false);
                     }}
                     onBlur={() => {
-                      window.setTimeout(() => setCustomerSuggestOpen(false), 150);
+                      window.setTimeout(() => setCustomerSuggestOpen(false), 280);
                     }}
                     placeholder="Customer name"
                     autoComplete="off"
@@ -511,7 +534,10 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
               </p>
             ) : null}
             {customerSuggestOpen && !billing.customer && (
-              <ul className="product-suggest customer-suggest">
+              <ul
+                className="product-suggest customer-suggest"
+                onMouseDown={(e) => e.preventDefault()}
+              >
                 {customerHits.length > 0 ? (
                   customerHits.map((hit) => (
                     <li key={hit.id}>

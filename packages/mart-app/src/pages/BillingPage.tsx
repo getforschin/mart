@@ -537,24 +537,53 @@ export function BillingPage(): JSX.Element {
     runCustomerSuggest(raw, 'name');
   };
 
+  const settleCustomerHits = (
+    field: 'mobile' | 'name',
+    query: string,
+    hits: MartCustomer[],
+  ): void => {
+    setCustomerHits(hits);
+    setCustomerOpen(true);
+    setCustomerSearchField(field);
+
+    if (hits.length === 1) {
+      pickCustomer(hits[0]);
+      scanRef.current?.focus();
+      return;
+    }
+
+    if (hits.length > 1) {
+      const exact = hits.find((h) =>
+        field === 'mobile'
+          ? normalizeIndianMobile(h.mobile) === query
+          : h.name.trim().toLowerCase() === query.toLowerCase(),
+      );
+      if (exact) {
+        pickCustomer(exact);
+        scanRef.current?.focus();
+      }
+      // Multiple matches: keep dropdown open for an explicit pick.
+      return;
+    }
+
+    openNewCustomer({
+      mobile: field === 'mobile' ? query : customerMobile,
+      name: field === 'name' ? query : customerName,
+    });
+  };
+
   const onMobileEnter = (): void => {
     const mobile = normalizeIndianMobile(customerMobile);
     if (!mobile) {
       customerNameRef.current?.focus();
       return;
     }
-    if (customerHits[0] && customerSearchField === 'mobile') {
-      pickCustomer(customerHits[0]);
-      scanRef.current?.focus();
+    if (customerHits.length > 0 && customerSearchField === 'mobile') {
+      settleCustomerHits('mobile', mobile, customerHits);
       return;
     }
     void port.listCustomers(mobile).then((hits) => {
-      if (hits.length > 0) {
-        pickCustomer(hits[0]);
-        scanRef.current?.focus();
-        return;
-      }
-      openNewCustomer({ mobile, name: customerName });
+      settleCustomerHits('mobile', mobile, hits);
     });
   };
 
@@ -564,27 +593,28 @@ export function BillingPage(): JSX.Element {
       customerMobileRef.current?.focus();
       return;
     }
-    if (customerHits[0] && customerSearchField === 'name') {
-      pickCustomer(customerHits[0]);
-      scanRef.current?.focus();
+    if (customerHits.length > 0 && customerSearchField === 'name') {
+      settleCustomerHits('name', name, customerHits);
       return;
     }
     void port.listCustomers(name).then((hits) => {
-      if (hits.length > 0) {
-        pickCustomer(hits[0]);
-        scanRef.current?.focus();
-        return;
-      }
-      openNewCustomer({ mobile: customerMobile, name });
+      settleCustomerHits('name', name, hits);
     });
   };
 
   const resolvedCustomerName = (): string =>
-    (customer?.name || customerName).trim() || 'Walk-in';
+    (customer?.name || customerName).trim();
 
-  const resolvedCustomerMobile = (): string | undefined => {
-    const mobile = (customer?.mobile || customerMobile).trim();
-    return mobile || undefined;
+  const resolvedCustomerMobile = (): string =>
+    normalizeIndianMobile(customer?.mobile || customerMobile);
+
+  const requireBillingCustomer = (): string | null => {
+    const name = resolvedCustomerName();
+    const mobile = resolvedCustomerMobile();
+    if (customer) return null;
+    if (!name) return 'Select or add a customer — walk-in is not allowed';
+    if (!isValidMobile(mobile)) return 'Enter a valid 10-digit mobile for the customer';
+    return null;
   };
 
   const clearBill = (): void => {
@@ -608,8 +638,8 @@ export function BillingPage(): JSX.Element {
       shopName,
       invoiceNumber: sale.invoiceNumber ?? sale.id.slice(0, 8),
       createdAt: sale.createdAt,
-      customerName: sale.customerName ?? resolvedCustomerName(),
-      customerMobile: sale.customerMobile ?? resolvedCustomerMobile(),
+      customerName: sale.customerName ?? (resolvedCustomerName() || 'Customer'),
+      customerMobile: sale.customerMobile ?? (resolvedCustomerMobile() || undefined),
       saleType: sale.saleType ?? saleType,
       paymentChannel: sale.paymentChannel,
       items: lines.map((line) => ({
@@ -638,9 +668,14 @@ export function BillingPage(): JSX.Element {
       setError('Add at least one item before saving a draft');
       return;
     }
+    const customerError = requireBillingCustomer();
+    if (customerError) {
+      setError(customerError);
+      return;
+    }
     const id = draftId ?? newId();
     const name = resolvedCustomerName();
-    const mobile = resolvedCustomerMobile() ?? '';
+    const mobile = resolvedCustomerMobile();
     const saved = saveBillingDraft(draftTenantKey, {
       id,
       label: `${name}${mobile ? ` · ${mobile}` : ''} · ₹${totals.netPay.toFixed(2)}`,
@@ -712,8 +747,13 @@ export function BillingPage(): JSX.Element {
       setError('Add at least one item');
       return;
     }
+    const customerError = requireBillingCustomer();
+    if (customerError) {
+      setError(customerError);
+      return;
+    }
     if (saleType === 'CREDIT_SALE' && !customer) {
-      setError('Credit sale requires a customer');
+      setError('Credit sale requires a saved customer — select or add from the list');
       return;
     }
 
@@ -742,7 +782,7 @@ export function BillingPage(): JSX.Element {
           saleType,
           paymentChannel: saleType === 'CREDIT_SALE' ? 'CREDIT' : paymentChannel,
           customerName: resolvedCustomerName(),
-          customerMobile: resolvedCustomerMobile(),
+          customerMobile: resolvedCustomerMobile() || undefined,
           customerId: customer?.id,
           billDiscountPercent: 0,
           billDiscountAmount: 0,
@@ -771,7 +811,7 @@ export function BillingPage(): JSX.Element {
       } else {
         sale = await port.createSale!({
           customerName: resolvedCustomerName(),
-          customerMobile: resolvedCustomerMobile(),
+          customerMobile: resolvedCustomerMobile() || undefined,
           customerId: customer?.id,
           paymentChannel: saleType === 'CREDIT_SALE' ? 'CREDIT' : paymentChannel,
           saleType,
@@ -831,7 +871,7 @@ export function BillingPage(): JSX.Element {
                   onMobileEnter();
                 }
               }}
-              onBlur={() => window.setTimeout(() => setCustomerOpen(false), 150)}
+              onBlur={() => window.setTimeout(() => setCustomerOpen(false), 280)}
             />
           </div>
         </label>
@@ -850,7 +890,7 @@ export function BillingPage(): JSX.Element {
                   onNameEnter();
                 }
               }}
-              onBlur={() => window.setTimeout(() => setCustomerOpen(false), 150)}
+              onBlur={() => window.setTimeout(() => setCustomerOpen(false), 280)}
             />
             {(customer || customerMobile || customerName) && (
               <button type="button" className="pos-reg__ghost" onClick={clearCustomer} title="Clear customer">
@@ -867,7 +907,7 @@ export function BillingPage(): JSX.Element {
         </p>
       ) : null}
       {customerOpen && !customer && (
-        <ul className="pos-reg__suggest">
+        <ul className="pos-reg__suggest" onMouseDown={(e) => e.preventDefault()}>
           {customerHits.length > 0 ? (
             customerHits.map((hit) => (
               <li key={hit.id}>

@@ -102,6 +102,12 @@ function authenticateBearer(
 function isPublicStorefrontPath(method: string, path: string): boolean {
   const m = method.toUpperCase();
   const p = path.split('?')[0] || '';
+
+  // Customer storefront product browse / name search (read-only).
+  if (m === 'GET' && p.includes('/api/v1/catalog/products')) {
+    return true;
+  }
+
   if (!p.includes('/api/v1/ecommerce')) return false;
   if (m === 'GET' && (p.includes('/ecommerce/catalog') || /\/ecommerce\/orders\/[^/]+$/.test(p))) {
     return true;

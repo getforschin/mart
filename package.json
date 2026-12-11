@@ -35,6 +35,8 @@
     "admin:dev": "npm run dev --prefix web-apps/admin-portal",
     "admin:build": "npm run build --prefix web-apps/admin-portal",
     "store:dev": "npm run dev --prefix web-apps/client-storefront",
+    "ecommerce:dev": "npm install --prefix web-apps/client-storefront && npm run dev --prefix web-apps/client-storefront",
+    "ecommerce:api": "npm run backend:dev",
     "pos:install": "bash scripts/pos-install.sh",
     "pos:rebuild": "npm run rebuild -w mart-pos-terminal",
     "pos:dev": "npm run dev -w mart-pos-terminal",

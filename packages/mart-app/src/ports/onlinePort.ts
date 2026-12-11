@@ -1,4 +1,4 @@
-import { toMartApiError } from '../apiErrors';
+import { isSessionExpiredError, toMartApiError } from '../apiErrors';
 import { matchesCustomerSearch, rankCustomerMatch } from '../customerSearch';
 import type { DataPort } from '../DataPort';
 import { matchesItemSearch } from '../itemSearch';
@@ -26,6 +26,8 @@ export interface OnlinePortOptions {
   getToken: () => string;
   facilityId?: string;
   session?: { displayName: string; facilityName: string; role?: string } | null;
+  /** Fired once when the API reports an expired / missing auth session (401). */
+  onUnauthorized?: () => void;
 }
 
 async function api<T>(
@@ -46,7 +48,14 @@ async function api<T>(
     },
   });
   if (!response.ok) {
-    throw toMartApiError((await response.text()) || `Request failed (${response.status})`, response.status);
+    const err = toMartApiError(
+      (await response.text()) || `Request failed (${response.status})`,
+      response.status,
+    );
+    if (isSessionExpiredError(err, response.status)) {
+      opts.onUnauthorized?.();
+    }
+    throw err;
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;

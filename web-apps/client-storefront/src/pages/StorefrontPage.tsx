@@ -1,6 +1,10 @@
-import { FormEvent, useRef, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useCart } from '../hooks/useCart';
-import { checkoutCart } from '../services/storefront';
+import {
+  checkoutCart,
+  searchProductsByName,
+  type StorefrontProduct,
+} from '../services/storefront';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'] as const;
 
@@ -9,6 +13,22 @@ function formatDateDisplay(value: string): string {
   if (Number.isNaN(d.getTime())) return '—';
   const day = String(d.getDate()).padStart(2, '0');
   return `${day} ${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(-2)}`;
+}
+
+function packLabel(p: StorefrontProduct): string {
+  const bits = [p.size, p.unit].filter(Boolean);
+  return bits.length ? bits.join(' ') : '';
+}
+
+function categoryTint(category: string | null): string {
+  if (!category) return 'tint-default';
+  const key = category.toLowerCase();
+  if (key.includes('rice') || key.includes('grain') || key.includes('atta')) return 'tint-grain';
+  if (key.includes('oil') || key.includes('ghee')) return 'tint-oil';
+  if (key.includes('snack') || key.includes('biscuit')) return 'tint-snack';
+  if (key.includes('dairy') || key.includes('milk')) return 'tint-dairy';
+  if (key.includes('personal') || key.includes('care')) return 'tint-care';
+  return 'tint-default';
 }
 
 export function StorefrontPage(): JSX.Element {
@@ -24,20 +44,72 @@ export function StorefrontPage(): JSX.Element {
     clearCart,
   } = useCart();
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<StorefrontProduct[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [addingId, setAddingId] = useState<string | null>(null);
   const [barcodeInput, setBarcodeInput] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerMobile, setCustomerMobile] = useState('');
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const barcodeRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSearchResults([]);
+      setSearchError(null);
+      setSearching(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearching(true);
+    setSearchError(null);
+    const timer = window.setTimeout(() => {
+      void searchProductsByName(q)
+        .then((rows) => {
+          if (!cancelled) setSearchResults(rows);
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            setSearchResults([]);
+            setSearchError(err instanceof Error ? err.message : 'Search failed');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false);
+        });
+    }, 280);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery]);
 
   const handleScanSubmit = (event: FormEvent): void => {
     event.preventDefault();
     if (barcodeInput.trim().length === 0) return;
     void scanBarcode(barcodeInput.trim());
     setBarcodeInput('');
-    inputRef.current?.focus();
+    barcodeRef.current?.focus();
+  };
+
+  const handleAddProduct = async (product: StorefrontProduct): Promise<void> => {
+    setAddingId(product.id);
+    setSearchError(null);
+    try {
+      await scanBarcode(product.baseBarcode);
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : 'Could not add item');
+    } finally {
+      setAddingId(null);
+    }
   };
 
   const handleCheckout = async (): Promise<void> => {
@@ -60,33 +132,121 @@ export function StorefrontPage(): JSX.Element {
     }
   };
 
+  const cartQty = items.reduce((n, i) => n + i.quantity, 0);
+
   return (
     <div className="storefront">
       <header className="storefront__header">
-        <h1>Mart Storefront</h1>
-        <p>Scan products and checkout to the central store</p>
+        <p className="brand">CNP Mart</p>
+        <h1>Shop</h1>
+        <p>Search by name — same live stock as the store counter</p>
       </header>
 
-      <section className="scan-section">
-        <form onSubmit={handleScanSubmit}>
+      <div className="sticky-search">
+        <label className="sr-only" htmlFor="product-search">
+          Search products by name
+        </label>
+        <input
+          id="product-search"
+          ref={searchRef}
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search rice, oil, biscuits…"
+          autoComplete="off"
+          autoFocus
+        />
+        {searching ? (
+          <span className="search-hint">Searching catalog… (first load can take a few seconds)</span>
+        ) : null}
+      </div>
+
+      {(searchError || scanError) && (
+        <p className="error">{searchError ?? scanError}</p>
+      )}
+
+      {searchQuery.trim().length >= 2 && (
+        <section className="results-section" aria-live="polite">
+          {!searching && searchResults.length === 0 && !searchError ? (
+            <p className="empty">No products match “{searchQuery.trim()}”.</p>
+          ) : (
+            <div className="product-grid">
+              {searchResults.map((product) => {
+                const pack = packLabel(product);
+                const tint = categoryTint(product.category);
+                return (
+                  <article key={product.id} className={`product-card ${tint}`}>
+                    {product.imageUrl ? (
+                      <img
+                        src={product.imageUrl}
+                        alt=""
+                        className="product-card__img"
+                        loading="lazy"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <div className="product-card__typo" aria-hidden>
+                        <span>{product.category ?? 'CNP'}</span>
+                      </div>
+                    )}
+                    <div className="product-card__body">
+                      <h3>{product.name}</h3>
+                      {product.brand ? <p className="meta">{product.brand}</p> : null}
+                      {pack ? <p className="meta">{pack}</p> : null}
+                      <div className="product-card__row">
+                        <div className="price">
+                          <strong>₹{product.saleRate.toFixed(0)}</strong>
+                          {product.mrp > product.saleRate ? (
+                            <span className="mrp">₹{product.mrp.toFixed(0)}</span>
+                          ) : null}
+                        </div>
+                        <button
+                          type="button"
+                          className="add-btn"
+                          disabled={addingId === product.id || product.inStock === false}
+                          onClick={() => void handleAddProduct(product)}
+                        >
+                          {product.inStock === false
+                            ? 'Out of Stock'
+                            : addingId === product.id
+                              ? '…'
+                              : 'ADD'}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {searchQuery.trim().length < 2 && (
+        <p className="empty hint">Type at least 2 letters to find items by name or brand.</p>
+      )}
+
+      <details className="barcode-details">
+        <summary>Have a barcode?</summary>
+        <form className="scan-section" onSubmit={handleScanSubmit}>
           <input
-            ref={inputRef}
+            ref={barcodeRef}
             type="text"
             value={barcodeInput}
             onChange={(e) => setBarcodeInput(e.target.value)}
             placeholder="Scan or enter barcode…"
-            autoFocus
           />
-          <button type="submit">Add to Cart</button>
+          <button type="submit">Add</button>
         </form>
-        {scanError !== null && <p className="error">{scanError}</p>}
-      </section>
+      </details>
 
       {lotSelection !== null && (
         <div className="lot-modal-overlay">
           <div className="lot-modal">
             <h2>Select Price — {lotSelection.productName}</h2>
-            <p>Multiple MRP lots available. Choose based on FIFO recommendation or customer preference.</p>
+            <p>Multiple MRP lots available. Choose based on FIFO recommendation or preference.</p>
             <div className="lot-grid">
               {lotSelection.candidates.map((lot, index) => (
                 <button
@@ -110,9 +270,9 @@ export function StorefrontPage(): JSX.Element {
       )}
 
       <section className="cart-section">
-        <h2>Your Cart ({items.length})</h2>
+        <h2>Your Cart ({cartQty})</h2>
         {items.length === 0 ? (
-          <p className="empty">Scan a product to begin shopping.</p>
+          <p className="empty">Search a product and tap ADD to begin.</p>
         ) : (
           <>
             <ul className="cart-list">
@@ -180,6 +340,12 @@ export function StorefrontPage(): JSX.Element {
         {checkoutError ? <p className="error">{checkoutError}</p> : null}
         {checkoutMessage ? <p className="success">{checkoutMessage}</p> : null}
       </section>
+
+      {cartQty > 0 ? (
+        <div className="floating-cart" aria-hidden>
+          View Cart · {cartQty} Items · ₹{totals.finalPayable.toFixed(0)}
+        </div>
+      ) : null}
     </div>
   );
 }

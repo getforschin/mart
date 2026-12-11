@@ -1,13 +1,16 @@
-import { FormEvent, useCallback, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppShell,
   BrandMark,
   MartAppProvider,
   MartLoader,
   applyCachedAppearance,
+  authNoticeMessage,
+  consumeAuthNotice,
   createOnlinePort,
   getAppBuildMeta,
   resolveAppearanceTenantKey,
+  setAuthNotice,
 } from '@mart/app';
 import '@mart/app/styles.css';
 import { DownloadsPage } from './pages/DownloadsPage';
@@ -84,7 +87,14 @@ export default function App(): JSX.Element {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
+  const unauthorizedHandled = useRef(false);
+
+  useEffect(() => {
+    if (session) return;
+    setSessionNotice(authNoticeMessage(consumeAuthNotice()));
+  }, [session]);
 
   const logout = useCallback(() => {
     localStorage.removeItem('mart_token');
@@ -94,10 +104,18 @@ export default function App(): JSX.Element {
     setSession(null);
   }, []);
 
+  const handleUnauthorized = useCallback(() => {
+    if (unauthorizedHandled.current) return;
+    unauthorizedHandled.current = true;
+    setAuthNotice('expired');
+    logout();
+  }, [logout]);
+
   const onLogin = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     setLoggingIn(true);
     setLoginError(null);
+    setSessionNotice(null);
     try {
       const response = await fetch(`${API_BASE}/api/v1/auth/login`, {
         method: 'POST',
@@ -117,6 +135,7 @@ export default function App(): JSX.Element {
       localStorage.setItem('mart_tenant_id', data.user.tenantId);
       localStorage.setItem('mart_last_tenant_id', data.user.tenantId);
       applyCachedAppearance(data.user.tenantId);
+      unauthorizedHandled.current = false;
       setSession({
         token: data.token,
         displayName: data.user.fullName,
@@ -138,13 +157,14 @@ export default function App(): JSX.Element {
       tenantId: session.tenantId || TENANT_ID,
       facilityId: FACILITY_ID,
       getToken: () => localStorage.getItem('mart_token') ?? session.token,
+      onUnauthorized: handleUnauthorized,
       session: {
         displayName: session.displayName,
         facilityName: 'CNP Mart',
         role: session.role,
       },
     });
-  }, [session]);
+  }, [handleUnauthorized, session]);
 
   if (!session || !port) {
     return (
@@ -171,6 +191,11 @@ export default function App(): JSX.Element {
                 </p>
               </div>
             </div>
+            {sessionNotice ? (
+              <div className="admin-login__notice" role="status" aria-live="polite">
+                {sessionNotice}
+              </div>
+            ) : null}
             <label>
               Username or email
               <input

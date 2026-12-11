@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BrandMark } from '@mart/app';
+import { BrandMark, authNoticeMessage, consumeAuthNotice } from '@mart/app';
 import { AppMetaInfo, PosConfig, PosFacility, PosSession } from '../../shared/types';
 
 interface LoginPageProps {
@@ -34,11 +34,13 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
   const [username, setUsername] = useState('cashier');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [exportingLogs, setExportingLogs] = useState(false);
   const [exportNote, setExportNote] = useState<string | null>(null);
 
   useEffect(() => {
+    setSessionNotice(authNoticeMessage(consumeAuthNotice()));
     void Promise.all([
       window.posApi!.getConfig(),
       window.posApi!.getFacilities(),
@@ -57,6 +59,7 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
     event.preventDefault();
     setLoading(true);
     setError(null);
+    setSessionNotice(null);
     try {
       const session = await window.posApi!.login({ username, password, facilityId });
       onLoggedIn(session);
@@ -79,6 +82,11 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="login-form">
+          {sessionNotice ? (
+            <div className="login-notice" role="status" aria-live="polite">
+              {sessionNotice}
+            </div>
+          ) : null}
           <label>
             Center / Store
             <select

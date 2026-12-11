@@ -8,6 +8,7 @@ import {
   writeCachedAppearance,
   type MartColorScheme,
 } from '../appearance';
+import { IDLE_LOGOUT_MS, setAuthNotice } from '../authSession';
 import { BILLING_BTN_HINT } from '../billingShortcuts';
 import { MODULE_LABELS, type MartModule, type MartSessionInfo } from '../types';
 import { moduleFromPath, pathForModule } from '../moduleRoutes';
@@ -149,6 +150,58 @@ export function AppShell({
   useEffect(() => {
     void port.getSessionInfo().then(setSession);
   }, [port]);
+
+  /** Auto sign-out after 1 hour with no keyboard / pointer / touch activity. */
+  useEffect(() => {
+    if (!onLogout || typeof window === 'undefined') return;
+
+    let lastActivity = Date.now();
+    let signedOut = false;
+
+    const markActivity = (): void => {
+      lastActivity = Date.now();
+    };
+
+    const signOutIdle = (): void => {
+      if (signedOut) return;
+      signedOut = true;
+      setAuthNotice('idle');
+      onLogout();
+    };
+
+    const checkIdle = (): void => {
+      if (Date.now() - lastActivity >= IDLE_LOGOUT_MS) {
+        signOutIdle();
+      }
+    };
+
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'visible') checkIdle();
+    };
+
+    const activityEvents: Array<keyof WindowEventMap> = [
+      'mousedown',
+      'mousemove',
+      'keydown',
+      'touchstart',
+      'scroll',
+      'click',
+      'wheel',
+    ];
+    for (const eventName of activityEvents) {
+      window.addEventListener(eventName, markActivity, { passive: true });
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+    const intervalId = window.setInterval(checkIdle, 30_000);
+
+    return () => {
+      for (const eventName of activityEvents) {
+        window.removeEventListener(eventName, markActivity);
+      }
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(intervalId);
+    };
+  }, [onLogout]);
 
   useEffect(() => {
     const tenantKey = resolveTenantKey(session);

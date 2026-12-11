@@ -299,15 +299,49 @@ export class ErpService {
   async listProducts(
     tenantId: string,
     ecommerceOnly = false,
+    opts?: { q?: string; limit?: number },
   ): Promise<Array<Product & { lastSoldAt: string | null; aisleShelfLocation: string | null }>> {
-    const where: { tenantId: string; isActive: boolean; showOnEcommerce?: boolean } = {
-      tenantId,
-      isActive: true,
-    };
-    if (ecommerceOnly) where.showOnEcommerce = true;
-    const products = await getDataSource()
+    const qb = getDataSource()
       .getRepository(Product)
-      .find({ where, order: { name: 'ASC' } });
+      .createQueryBuilder('p')
+      .where('p.tenantId = :tenantId', { tenantId })
+      .andWhere('p.isActive = true')
+      .andWhere('p.discardedAt IS NULL')
+      .orderBy('p.name', 'ASC');
+
+    if (ecommerceOnly) {
+      qb.andWhere('p.showOnEcommerce = true');
+    }
+
+    const q = opts?.q?.trim();
+    if (q) {
+      const tokens = q
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 6);
+      tokens.forEach((token, i) => {
+        const key = `tok${i}`;
+        qb.andWhere(
+          `(
+            LOWER(p.name) LIKE :${key}
+            OR LOWER(COALESCE(p.brand, '')) LIKE :${key}
+            OR LOWER(COALESCE(p.company, '')) LIKE :${key}
+            OR LOWER(COALESCE(p.category, '')) LIKE :${key}
+            OR LOWER(COALESCE(p.baseBarcode, '')) LIKE :${key}
+            OR LOWER(COALESCE(p.sku, '')) LIKE :${key}
+          )`,
+          { [key]: `%${token}%` },
+        );
+      });
+    }
+
+    // Only cap rows when searching / explicit limit — admin full list stays uncapped.
+    if (q || opts?.limit != null) {
+      qb.take(Math.min(Math.max(opts?.limit ?? 48, 1), 100));
+    }
+
+    const products = await qb.getMany();
     const lastSold = await this.getLastSoldByProduct(tenantId);
     const locations = await this.getAisleLocationsByProduct(tenantId);
     return products.map((product) =>

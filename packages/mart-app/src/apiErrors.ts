@@ -62,7 +62,7 @@ export function humanizeApiErrorCode(
       return 'Barcode is empty or invalid. Scan again.';
     case 'UNAUTHORIZED':
     case 'AUTHENTICATION_REQUIRED':
-      return 'Session expired. Sign out and sign in again.';
+      return 'Session expired. Signing you out…';
     case 'INSUFFICIENT_PERMISSIONS':
       return 'You do not have permission for this action.';
     case 'TENANT_CONTEXT_MISSING':
@@ -101,6 +101,17 @@ export function toMartApiError(rawText: string, status?: number): MartApiError {
     details: body?.details,
     status,
   });
+}
+
+/** True when the API response means the auth session is gone / invalid. */
+export function isSessionExpiredError(err: unknown, status?: number): boolean {
+  if (status === 401) return true;
+  if (err instanceof MartApiError) {
+    if (err.status === 401) return true;
+    const code = (err.errorCode || '').toUpperCase();
+    return code === 'UNAUTHORIZED' || code === 'AUTHENTICATION_REQUIRED';
+  }
+  return false;
 }
 
 /** Safe message for any thrown value (API JSON, Error, string). */

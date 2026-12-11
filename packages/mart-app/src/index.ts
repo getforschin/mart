@@ -3,9 +3,18 @@ export {
   MartApiError,
   humanizeApiErrorCode,
   humanizeThrownError,
+  isSessionExpiredError,
   parseApiErrorBody,
   toMartApiError,
 } from './apiErrors';
+export {
+  AUTH_NOTICE_KEY,
+  IDLE_LOGOUT_MS,
+  authNoticeMessage,
+  consumeAuthNotice,
+  setAuthNotice,
+} from './authSession';
+export type { AuthNotice } from './authSession';
 export { MartAppProvider, useDataPort, useSyncStatus } from './context';
 export { AppShell } from './components/AppShell';
 export type { AppShellProps } from './components/AppShell';

@@ -4,6 +4,7 @@ import { MartLoader } from '../components/MartLoader';
 import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
 import { useDataPort } from '../context';
 import { formatDateDisplay, formatDateTimeDisplay } from '../dateFormat';
+import { saleLinePaidRate } from '../salesNet';
 import type { MartSaleEditLog, MartSaleRow } from '../types';
 
 type SalesSortKey = 'invoice' | 'customer' | 'type' | 'amount' | 'pay' | 'when' | 'sync';
@@ -585,7 +586,7 @@ export function SalesPage(): JSX.Element {
                           {meta ? <div className="mart-muted">{meta}</div> : null}
                         </td>
                         <td>{line.quantity}</td>
-                        <td>{money(line.unitPrice)}</td>
+                        <td>{money(saleLinePaidRate(line))}</td>
                         <td>{money(line.netAmount)}</td>
                       </tr>
                     );

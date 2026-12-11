@@ -66,7 +66,11 @@ export {
 } from './stockCatalogCache';
 export type { StockCatalogPersist } from './stockCatalogCache';
 export { createStockCatalogIdbPersist } from './stockCatalogIdb';
-export { enrichSalesWithNet } from './salesNet';
+export {
+  enrichSaleLinesWithPaidAmounts,
+  enrichSalesWithNet,
+  saleLinePaidRate,
+} from './salesNet';
 export { matchesCustomerSearch, rankCustomerMatch } from './customerSearch';
 export type { CustomerSearchFields } from './customerSearch';
 export { buildWebReceiptHtml, buildSampleReceiptHtml, printWebReceipt } from './printReceipt';

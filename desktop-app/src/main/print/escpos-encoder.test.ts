@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { EscPosEncoder } from './escpos-encoder';
 
 describe('EscPosEncoder', () => {
-  it('starts with ESC @ init', () => {
+  it('starts with ESC @ init and darker density (ESC 7)', () => {
     const buf = new EscPosEncoder(80).build();
     expect(buf[0]).toBe(0x1b);
     expect(buf[1]).toBe(0x40);
+    // ESC 7 7 140 1 — dark preset
+    expect(buf.includes(Buffer.from([0x1b, 0x37, 7, 140, 1]))).toBe(true);
   });
 
   it('uses 32 columns for 58mm and 48 for 80mm', () => {

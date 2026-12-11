@@ -1563,6 +1563,21 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "StorefrontImageStatus": {
+        "dataType": "refEnum",
+        "enums": ["PENDING","RESOLVED","EMPTY"],
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "StorefrontCatalogProduct": {
+        "dataType": "refAlias",
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"categorySlug":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"searchAliases":{"dataType":"array","array":{"dataType":"string"},"required":true},"imageSource":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"imageStatus":{"dataType":"union","subSchemas":[{"ref":"StorefrontImageStatus"},{"dataType":"enum","enums":[null]}],"required":true},"imageUrl":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"availableStock":{"dataType":"double","required":true},"saleRate":{"dataType":"double","required":true},"mrp":{"dataType":"double","required":true},"baseBarcode":{"dataType":"string","required":true},"unit":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"size":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"subCategory":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"category":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"brand":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"name":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CartValidateResult": {
+        "dataType": "refAlias",
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"lines":{"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"reason":{"dataType":"string"},"ok":{"dataType":"boolean","required":true},"lineTotal":{"dataType":"double","required":true},"mrp":{"dataType":"double","required":true},"unitPrice":{"dataType":"double","required":true},"availableStock":{"dataType":"double","required":true},"requestedQty":{"dataType":"double","required":true},"name":{"dataType":"string","required":true},"productId":{"dataType":"string","required":true}}},"required":true},"grandTotal":{"dataType":"double","required":true},"subtotal":{"dataType":"double","required":true},"deliveryCharge":{"dataType":"double","required":true},"ok":{"dataType":"boolean","required":true}},"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "Coupon": {
         "dataType": "refObject",
         "properties": {
@@ -1582,6 +1597,16 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "EcommerceFulfillmentType": {
+        "dataType": "refEnum",
+        "enums": ["DELIVERY","PICKUP"],
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "EcommerceOrderItemSnapshot": {
+        "dataType": "refAlias",
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"allocations":{"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"quantity":{"dataType":"double","required":true},"lotId":{"dataType":"string","required":true}}}},"lineTotal":{"dataType":"double","required":true},"unitPrice":{"dataType":"double","required":true},"quantity":{"dataType":"double","required":true},"name":{"dataType":"string","required":true},"productId":{"dataType":"string","required":true}},"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "EcommerceOrderStatus": {
         "dataType": "refEnum",
         "enums": ["PLACED","CONFIRMED","PACKED","OUT_FOR_DELIVERY","DELIVERED","CANCELLED"],
@@ -1592,12 +1617,14 @@ const models: TsoaRoute.Models = {
         "properties": {
             "id": {"dataType":"string","required":true},
             "tenantId": {"dataType":"string","required":true},
+            "facilityId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "fulfillmentType": {"ref":"EcommerceFulfillmentType","required":true},
             "customerId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "customerName": {"dataType":"string","required":true},
             "customerMobile": {"dataType":"string","required":true},
             "shippingAddress": {"dataType":"string","required":true},
             "pincode": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "items": {"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"lineTotal":{"dataType":"double","required":true},"unitPrice":{"dataType":"double","required":true},"quantity":{"dataType":"double","required":true},"name":{"dataType":"string","required":true},"productId":{"dataType":"string","required":true}}},"required":true},
+            "items": {"dataType":"array","array":{"dataType":"refAlias","ref":"EcommerceOrderItemSnapshot"},"required":true},
             "subtotal": {"dataType":"double","required":true},
             "discountTotal": {"dataType":"double","required":true},
             "deliveryCharge": {"dataType":"double","required":true},
@@ -1605,8 +1632,29 @@ const models: TsoaRoute.Models = {
             "couponCode": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "paymentChannel": {"ref":"PaymentChannel","required":true},
             "status": {"ref":"EcommerceOrderStatus","required":true},
+            "orderInvoiceId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "createdAt": {"dataType":"datetime","required":true},
             "updatedAt": {"dataType":"datetime","required":true},
+            "lineItems": {"dataType":"array","array":{"dataType":"refObject","ref":"EcommerceOrderItem"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "EcommerceOrderItem": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "orderId": {"dataType":"string","required":true},
+            "productId": {"dataType":"string","required":true},
+            "lotId": {"dataType":"string","required":true},
+            "name": {"dataType":"string","required":true},
+            "quantity": {"dataType":"double","required":true},
+            "unitPrice": {"dataType":"double","required":true},
+            "lineTotal": {"dataType":"double","required":true},
+            "createdAt": {"dataType":"datetime","required":true},
+            "order": {"ref":"EcommerceOrder","required":true},
+            "product": {"ref":"Product","required":true},
+            "lot": {"ref":"ProductLot","required":true},
         },
         "additionalProperties": false,
     },
@@ -1698,6 +1746,11 @@ const models: TsoaRoute.Models = {
             "updatedAt": {"dataType":"datetime","required":true},
         },
         "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "EnrichImagesResult": {
+        "dataType": "refAlias",
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"errors":{"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"message":{"dataType":"string","required":true},"productId":{"dataType":"string","required":true}}},"required":true},"skipped":{"dataType":"double","required":true},"empty":{"dataType":"double","required":true},"resolved":{"dataType":"double","required":true},"scanned":{"dataType":"double","required":true}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ProductLotResponseDto": {
@@ -3806,6 +3859,72 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsEcommerceController_catalog: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                facilityId: {"in":"query","name":"facilityId","required":true,"dataType":"string"},
+                category: {"in":"query","name":"category","dataType":"string"},
+                q: {"in":"query","name":"q","dataType":"string"},
+        };
+        app.get('/api/v1/ecommerce/catalog',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(EcommerceController)),
+            ...(fetchMiddlewares<RequestHandler>(EcommerceController.prototype.catalog)),
+
+            async function EcommerceController_catalog(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsEcommerceController_catalog, request, response });
+
+                const controller = new EcommerceController();
+
+              await templateService.apiHandler({
+                methodName: 'catalog',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsEcommerceController_validateCart: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"items":{"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"quantity":{"dataType":"double","required":true},"productId":{"dataType":"string","required":true}}},"required":true},"facilityId":{"dataType":"string","required":true}}},
+        };
+        app.post('/api/v1/ecommerce/cart/validate',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(EcommerceController)),
+            ...(fetchMiddlewares<RequestHandler>(EcommerceController.prototype.validateCart)),
+
+            async function EcommerceController_validateCart(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsEcommerceController_validateCart, request, response });
+
+                const controller = new EcommerceController();
+
+              await templateService.apiHandler({
+                methodName: 'validateCart',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsEcommerceController_coupons: Record<string, TsoaRoute.ParameterSchema> = {
                 tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
         };
@@ -3871,6 +3990,8 @@ export function RegisterRoutes(app: Router) {
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsEcommerceController_orders: Record<string, TsoaRoute.ParameterSchema> = {
                 tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                facilityId: {"in":"query","name":"facilityId","dataType":"string"},
+                status: {"in":"query","name":"status","ref":"EcommerceOrderStatus"},
         };
         app.get('/api/v1/ecommerce/orders',
             authenticateMiddleware([{"tenantHeader":[]}]),
@@ -3900,9 +4021,41 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsEcommerceController_getOrder: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                orderId: {"in":"path","name":"orderId","required":true,"dataType":"string"},
+        };
+        app.get('/api/v1/ecommerce/orders/:orderId',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(EcommerceController)),
+            ...(fetchMiddlewares<RequestHandler>(EcommerceController.prototype.getOrder)),
+
+            async function EcommerceController_getOrder(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsEcommerceController_getOrder, request, response });
+
+                const controller = new EcommerceController();
+
+              await templateService.apiHandler({
+                methodName: 'getOrder',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsEcommerceController_placeOrder: Record<string, TsoaRoute.ParameterSchema> = {
                 tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
-                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"items":{"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"unitPrice":{"dataType":"double","required":true},"quantity":{"dataType":"double","required":true},"name":{"dataType":"string","required":true},"productId":{"dataType":"string","required":true}}},"required":true},"paymentChannel":{"ref":"PaymentChannel"},"couponCode":{"dataType":"string"},"pincode":{"dataType":"string"},"shippingAddress":{"dataType":"string","required":true},"customerMobile":{"dataType":"string","required":true},"customerName":{"dataType":"string","required":true},"customerId":{"dataType":"string"}}},
+                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"items":{"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"unitPrice":{"dataType":"double"},"name":{"dataType":"string"},"quantity":{"dataType":"double","required":true},"productId":{"dataType":"string","required":true}}},"required":true},"paymentChannel":{"ref":"PaymentChannel"},"couponCode":{"dataType":"string"},"pincode":{"dataType":"string"},"shippingAddress":{"dataType":"string","required":true},"customerMobile":{"dataType":"string","required":true},"customerName":{"dataType":"string","required":true},"customerId":{"dataType":"string"},"fulfillmentType":{"ref":"EcommerceFulfillmentType"},"facilityId":{"dataType":"string","required":true}}},
         };
         app.post('/api/v1/ecommerce/orders',
             authenticateMiddleware([{"tenantHeader":[]}]),
@@ -4304,6 +4457,38 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'listSessions',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_enrichImages: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","dataType":"nestedObjectLiteral","nestedProperties":{"force":{"dataType":"boolean"},"productIds":{"dataType":"array","array":{"dataType":"string"}},"limit":{"dataType":"double"}}},
+        };
+        app.post('/api/v1/catalog/enrich-images',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.enrichImages)),
+
+            async function CatalogController_enrichImages(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_enrichImages, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'enrichImages',
                 controller,
                 response,
                 next,

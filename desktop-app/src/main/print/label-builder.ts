@@ -195,7 +195,14 @@ export function buildLabelHtml(
 <style>
   @page { size: ${width}mm ${height}mm; margin: 0; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #111; }
+  body {
+    margin: 0;
+    font-family: Arial, Helvetica, sans-serif;
+    color: #000;
+    font-weight: 600;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
   .label {
     width: ${width}mm;
     height: ${height}mm;
@@ -204,10 +211,11 @@ export function buildLabelHtml(
     page-break-after: always;
     border: 0;
   }
-  .shop { font-size: 8px; color: #444; }
-  .name { font-size: 11px; font-weight: 700; line-height: 1.15; margin-top: 1px; }
-  .meta { font-size: 9px; color: #333; }
-  .price { font-size: 10px; font-weight: 700; margin-top: 2px; }
+  /* Pure black only — gray text prints too light on thermal labels */
+  .shop { font-size: 9px; color: #000; font-weight: 600; }
+  .name { font-size: 11px; font-weight: 700; line-height: 1.15; margin-top: 1px; color: #000; }
+  .meta { font-size: 9px; color: #000; font-weight: 600; }
+  .price { font-size: 10px; font-weight: 700; margin-top: 2px; color: #000; }
   .bc { margin-top: 2px; }
   .bc svg { width: 100%; height: auto; max-height: 14mm; display: block; }
 </style>

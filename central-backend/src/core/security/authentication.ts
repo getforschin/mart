@@ -98,6 +98,20 @@ function authenticateBearer(
   return payload;
 }
 
+/** Read catalog / validate cart / place or track order without JWT (tenant header only). */
+function isPublicStorefrontPath(method: string, path: string): boolean {
+  const m = method.toUpperCase();
+  const p = path.split('?')[0] || '';
+  if (!p.includes('/api/v1/ecommerce')) return false;
+  if (m === 'GET' && (p.includes('/ecommerce/catalog') || /\/ecommerce\/orders\/[^/]+$/.test(p))) {
+    return true;
+  }
+  if (m === 'POST' && (p.includes('/ecommerce/cart/validate') || /\/ecommerce\/orders\/?$/.test(p))) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * tenantHeader is the primary TSOA scheme used by controllers.
  * Hardened behavior:
@@ -141,6 +155,15 @@ export function expressAuthentication(
         request.method === 'GET' &&
         (path.includes('/barcode/resolve') || path.includes('/api/v1/barcode/'))
       ) {
+        request.authMethod = 'legacy';
+        return Promise.resolve({ tenantId });
+      }
+
+      // Public Q-commerce read + cart validate + place (SPA embeds tenant; place still
+      // preferred with device key when AUTH_REQUIRE_TOKEN + SYNC_DEVICE_KEY are set).
+      const publicStorefront =
+        (process.env.PUBLIC_STOREFRONT_API ?? 'true').toLowerCase() !== 'false';
+      if (publicStorefront && isPublicStorefrontPath(request.method, path)) {
         request.authMethod = 'legacy';
         return Promise.resolve({ tenantId });
       }

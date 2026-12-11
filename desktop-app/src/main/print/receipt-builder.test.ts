@@ -150,8 +150,9 @@ describe('receipt-builder', () => {
       expect(html).toContain('INV-100');
       expect(html).toContain('Milk 1L');
       expect(html).toContain(templateId);
-      expect(html).toContain('border-left: 2px solid #222');
-      expect(html).toContain('border-right: 2px solid #222');
+      expect(html).toContain('border-left: 2px solid #000');
+      expect(html).toContain('border-right: 2px solid #000');
+      expect(html).toContain('color: #000');
       if (templateId === 'upi-fast-pay') {
         expect(html).toContain('CNP Mart');
         expect(html).toContain('shop@upi');

@@ -23,6 +23,24 @@ export class EscPosEncoder {
     // Balanced left margin so text doesn't hug the cutter edge (GS L).
     const marginDots = this.columns <= 32 ? 12 : 18;
     this.chunks.push(Buffer.from([GS, 0x4c, marginDots & 0xff, (marginDots >> 8) & 0xff]));
+    // Darker heat for common Chinese ESC/POS printers (Xprinter / Rongta / similar).
+    // ESC 7 n1 n2 n3 — heating dots, heating time, heating interval.
+    this.density('dark');
+    return this;
+  }
+
+  /**
+   * Print darkness via ESC 7 (widely supported on 58/80mm retail thermals).
+   * Higher heating time + lower interval → darker text.
+   */
+  density(level: 'normal' | 'dark' | 'darker' = 'dark'): this {
+    const presets = {
+      normal: [7, 80, 2] as const,
+      dark: [7, 140, 1] as const,
+      darker: [9, 180, 0] as const,
+    };
+    const [n1, n2, n3] = presets[level];
+    this.chunks.push(Buffer.from([ESC, 0x37, n1, n2, n3]));
     return this;
   }
 

@@ -4,6 +4,10 @@ import {
   type BarcodeLookupResult,
 } from '../core/services/barcode-lookup.service';
 import { erpService } from '../core/services/erp.service';
+import {
+  imageEnrichmentService,
+  type EnrichImagesResult,
+} from '../core/services/image-enrichment.service';
 import { Product, ProductKind, UserRole } from '../models';
 
 interface ProductBody {
@@ -131,5 +135,23 @@ export class CatalogController extends Controller {
   @Security('tenantHeader')
   public async listSessions(@Query() tenantId: string) {
     return erpService.listSessions(tenantId);
+  }
+
+  /**
+   * Admin-triggerable image waterfall for ecommerce SKUs missing packshots.
+   * Tier 1: barcode / Open Food Facts; Tier 2: Serper/Brave; Tier 3: EMPTY meta.
+   */
+  @Post('enrich-images')
+  @Security('tenantHeader')
+  public async enrichImages(
+    @Query() tenantId: string,
+    @Body()
+    body?: {
+      limit?: number;
+      productIds?: string[];
+      force?: boolean;
+    },
+  ): Promise<EnrichImagesResult> {
+    return imageEnrichmentService.enrichMissingImages(tenantId, body);
   }
 }

@@ -2347,26 +2347,33 @@ export class ErpService {
     });
   }
 
-  // ---------- eComm ----------
-  /** Coupons paused — keep API shape, return nothing. */
-  async listCoupons(_tenantId: string): Promise<Coupon[]> {
-    return [];
+  // ---------- eComm (delegates to ecommerce.service — stock-safe path) ----------
+  async listCoupons(tenantId: string): Promise<Coupon[]> {
+    const { ecommerceService } = await import('./ecommerce.service');
+    return ecommerceService.listCoupons(tenantId);
   }
 
   async upsertCoupon(
-    _tenantId: string,
-    _payload: Partial<Coupon> & { code: string; title: string },
+    tenantId: string,
+    payload: Partial<Coupon> & { code: string; title: string },
   ): Promise<Coupon> {
-    throw Object.assign(new Error('Coupons are temporarily disabled'), { status: 410 });
+    const { ecommerceService } = await import('./ecommerce.service');
+    return ecommerceService.upsertCoupon(tenantId, payload);
   }
 
   async listEcommerceOrders(tenantId: string): Promise<EcommerceOrder[]> {
-    return getDataSource().getRepository(EcommerceOrder).find({ where: { tenantId }, order: { createdAt: 'DESC' } });
+    const { ecommerceService } = await import('./ecommerce.service');
+    return ecommerceService.listOrders(tenantId);
   }
 
+  /**
+   * @deprecated Prefer ecommerceService.placeOrder with facilityId.
+   * Seed / legacy callers without facilityId fail closed (no silent oversell).
+   */
   async placeEcommerceOrder(
     tenantId: string,
     payload: {
+      facilityId?: string;
       customerId?: string;
       customerName: string;
       customerMobile: string;
@@ -2374,42 +2381,36 @@ export class ErpService {
       pincode?: string;
       couponCode?: string;
       paymentChannel?: PaymentChannel;
-      items: Array<{ productId: string; name: string; quantity: number; unitPrice: number }>;
+      items: Array<{ productId: string; name?: string; quantity: number; unitPrice?: number }>;
     },
   ): Promise<EcommerceOrder> {
-    const repo = getDataSource().getRepository(EcommerceOrder);
-    const items = payload.items.map((i) => ({ ...i, lineTotal: i.quantity * i.unitPrice }));
-    const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
-    // Coupons paused — ignore couponCode and apply no coupon discount.
-    const discountTotal = 0;
-    const deliveryCharge = subtotal >= 499 ? 0 : 40;
-    const grandTotal = Math.max(0, subtotal - discountTotal + deliveryCharge);
-    return repo.save(
-      repo.create({
-        tenantId,
-        customerId: payload.customerId ?? null,
-        customerName: payload.customerName,
-        customerMobile: payload.customerMobile,
-        shippingAddress: payload.shippingAddress,
-        pincode: payload.pincode ?? null,
-        items,
-        subtotal,
-        discountTotal,
-        deliveryCharge,
-        grandTotal,
-        couponCode: null,
-        paymentChannel: payload.paymentChannel ?? PaymentChannel.UPI,
-        status: EcommerceOrderStatus.PLACED,
-      }),
-    );
+    const { ecommerceService } = await import('./ecommerce.service');
+    if (!payload.facilityId) {
+      throw Object.assign(
+        new Error('facilityId is required to place an ecommerce order (stock-scoped)'),
+        { status: 400 },
+      );
+    }
+    return ecommerceService.placeOrder(tenantId, {
+      facilityId: payload.facilityId,
+      customerId: payload.customerId,
+      customerName: payload.customerName,
+      customerMobile: payload.customerMobile,
+      shippingAddress: payload.shippingAddress,
+      pincode: payload.pincode,
+      couponCode: payload.couponCode,
+      paymentChannel: payload.paymentChannel,
+      items: payload.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+    });
   }
 
-  async updateEcommerceOrderStatus(tenantId: string, id: string, status: EcommerceOrderStatus): Promise<EcommerceOrder> {
-    const repo = getDataSource().getRepository(EcommerceOrder);
-    const order = await repo.findOne({ where: { id, tenantId } });
-    if (!order) throw Object.assign(new Error('Order not found'), { status: 404 });
-    order.status = status;
-    return repo.save(order);
+  async updateEcommerceOrderStatus(
+    tenantId: string,
+    id: string,
+    status: EcommerceOrderStatus,
+  ): Promise<EcommerceOrder> {
+    const { ecommerceService } = await import('./ecommerce.service');
+    return ecommerceService.updateStatus(tenantId, id, status);
   }
 
   // ---------- Expenses ----------

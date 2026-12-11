@@ -184,16 +184,19 @@ export function buildWebReceiptHtml(
   html, body { margin: 0; padding: 0; background: #fff; }
   body {
     font-family: "Courier New", Courier, monospace;
-    font-size: ${compact ? 10 : 12}px;
-    color: #111;
+    font-size: ${compact ? 11 : 12}px;
+    font-weight: 600;
+    color: #000;
     width: ${width}mm;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .ticket {
     width: ${width}mm;
     min-height: 40mm;
     padding: 3.5mm 4.5mm;
-    border-left: 2px solid #222;
-    border-right: 2px solid #222;
+    border-left: 2px solid #000;
+    border-right: 2px solid #000;
     background: #fff;
   }
   .ticket-inner {
@@ -201,25 +204,27 @@ export function buildWebReceiptHtml(
     max-width: ${contentWidth}mm;
     margin: 0 auto;
   }
-  h1 { font-size: ${compact ? 13 : 16}px; margin: 0 0 4px; text-align: center; }
-  .meta, .muted { color: #444; font-size: ${compact ? 9 : 11}px; }
+  h1 { font-size: ${compact ? 14 : 16}px; font-weight: 700; margin: 0 0 4px; text-align: center; color: #000; }
+  /* Pure black only — gray (#444/#666) dithers faint on thermal printers */
+  .meta, .muted { color: #000; font-size: ${compact ? 10 : 11}px; font-weight: 600; }
   .center { text-align: center; }
   table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-  th, td { padding: 2px 0; vertical-align: top; }
-  th { border-bottom: 1px dashed #333; text-align: left; font-size: ${compact ? 9 : 11}px; }
+  th, td { padding: 2px 0; vertical-align: top; color: #000; }
+  th { border-bottom: 1px dashed #000; text-align: left; font-size: ${compact ? 10 : 11}px; font-weight: 700; }
   .num { text-align: right; white-space: nowrap; }
-  .totals { margin-top: 6px; border-top: 1px dashed #333; padding-top: 6px; }
-  .totals div { display: flex; justify-content: space-between; margin: 2px 0; gap: 8px; }
-  .totals .pay { font-size: ${compact ? 12 : 14}px; font-weight: bold; margin-top: 6px; }
+  .totals { margin-top: 6px; border-top: 1px dashed #000; padding-top: 6px; }
+  .totals div { display: flex; justify-content: space-between; margin: 2px 0; gap: 8px; color: #000; }
+  .totals .pay { font-size: ${compact ? 13 : 14}px; font-weight: 700; margin-top: 6px; }
   .upi { margin-top: 8px; text-align: center; }
-  .upi-rule { border-top: 1px dashed #333; margin: 6px 0; }
+  .upi-rule { border-top: 1px dashed #000; margin: 6px 0; }
   .upi-brand {
     font-size: ${compact ? 12 : 14}px;
     font-weight: 700;
     letter-spacing: 0.02em;
     margin-bottom: 2px;
+    color: #000;
   }
-  .upi-title { font-size: ${compact ? 10 : 11}px; margin-bottom: 4px; }
+  .upi-title { font-size: ${compact ? 11 : 11}px; margin-bottom: 4px; color: #000; font-weight: 600; }
   .qr-wrap {
     display: flex;
     justify-content: center;
@@ -227,23 +232,27 @@ export function buildWebReceiptHtml(
   }
   .qr-wrap svg { display: block; }
   .upi-amount {
-    font-size: ${compact ? 13 : 16}px;
+    font-size: ${compact ? 14 : 16}px;
     font-weight: 700;
     margin: 2px 0 4px;
+    color: #000;
   }
   .badge {
     display: inline-block;
-    font-size: 9px;
-    border: 1px solid #999;
+    font-size: 10px;
+    border: 1px solid #000;
     padding: 1px 4px;
     margin-bottom: 4px;
+    color: #000;
+    font-weight: 600;
   }
   .qr-missing {
     margin: 6px auto;
     padding: 8px;
-    border: 1px dashed #999;
+    border: 1px dashed #000;
     font-size: 10px;
-    color: #666;
+    color: #000;
+    font-weight: 600;
     max-width: 42mm;
   }
 </style>

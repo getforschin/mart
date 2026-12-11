@@ -154,6 +154,27 @@ export enum EcommerceOrderStatus {
   CANCELLED = 'CANCELLED',
 }
 
+/** Delivery vs counter pickup for Q-commerce orders. */
+export enum EcommerceFulfillmentType {
+  DELIVERY = 'DELIVERY',
+  PICKUP = 'PICKUP',
+}
+
+/** Storefront image enrichment state (meta join, not POS master). */
+export enum StorefrontImageStatus {
+  PENDING = 'PENDING',
+  RESOLVED = 'RESOLVED',
+  EMPTY = 'EMPTY',
+}
+
+export enum StorefrontImageSource {
+  PRODUCT = 'PRODUCT',
+  OPEN_FOOD_FACTS = 'OPEN_FOOD_FACTS',
+  UPCITEMDB = 'UPCITEMDB',
+  WEB_SEARCH = 'WEB_SEARCH',
+  MANUAL = 'MANUAL',
+}
+
 export enum SmsChannel {
   SMS = 'SMS',
   WHATSAPP = 'WHATSAPP',

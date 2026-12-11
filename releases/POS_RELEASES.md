@@ -68,6 +68,20 @@ npm run pos:release:win:pack
 - Set `PUBLIC_API_BASE_URL` to the public API origin.
 - Set `RELEASE_PUBLISH_SECRET` (or reuse `IMPORT_SECRET`).
 - Without a volume, files live under the container working directory and are lost on redeploy — use a volume in production.
+- **Space:** each Setup + portable is ~160 MB. Keep only the latest build.
+  - After API deploy: `RELEASE_PUBLISH_SECRET=… npm run pos:release:prune` (dry-run), then `… --apply`.
+  - Publish already runs prune after upload.
+  - Emergency (Railway shell on the API service):
+
+```bash
+cd "${POS_RELEASES_DIR:-/data/pos-releases}"
+ls -lh
+# Keep current OTA version only (example: 1.6.0). Adjust the version.
+rm -f CNP-Mart-POS-v1.4.0-* CNP-Mart-POS-v1.5.0-* \
+  CNP-Mart-POS-Installation-Guide-v1.5.0.pdf \
+  CNP-Mart-POS-Feature-Guide-v1.5.0.pdf
+ls -lh
+```
 
 ## Code signing (ops follow-up)
 

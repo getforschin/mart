@@ -1897,8 +1897,22 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "files": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "filesWithSizes": {"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"bytes":{"dataType":"double","required":true},"name":{"dataType":"string","required":true}}}},
             "releasesDir": {"dataType":"string","required":true},
             "manifest": {"ref":"PosReleaseManifest","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PruneReleaseFilesResponse": {
+        "dataType": "refObject",
+        "properties": {
+            "ok": {"dataType":"enum","enums":[true],"required":true},
+            "dryRun": {"dataType":"boolean","required":true},
+            "kept": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "deleted": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "freedBytes": {"dataType":"double","required":true},
+            "files": {"dataType":"array","array":{"dataType":"string"},"required":true},
         },
         "additionalProperties": false,
     },
@@ -4713,6 +4727,38 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'listFiles',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 200,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsAdminReleaseController_pruneFiles: Record<string, TsoaRoute.ParameterSchema> = {
+                releaseSecret: {"in":"header","name":"x-release-secret","dataType":"string"},
+                importSecret: {"in":"header","name":"x-import-secret","dataType":"string"},
+                dryRun: {"in":"query","name":"dryRun","dataType":"boolean"},
+        };
+        app.post('/api/v1/admin/releases/prune',
+            ...(fetchMiddlewares<RequestHandler>(AdminReleaseController)),
+            ...(fetchMiddlewares<RequestHandler>(AdminReleaseController.prototype.pruneFiles)),
+
+            async function AdminReleaseController_pruneFiles(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsAdminReleaseController_pruneFiles, request, response });
+
+                const controller = new AdminReleaseController();
+
+              await templateService.apiHandler({
+                methodName: 'pruneFiles',
                 controller,
                 response,
                 next,

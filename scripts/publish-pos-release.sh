@@ -112,6 +112,14 @@ curl -fsS --connect-timeout 30 --max-time 120 \
   "$API_BASE/api/v1/admin/releases/manifest"
 
 echo
+echo "▶ Pruning older release files on volume (keep latest only)"
+curl -fsS --connect-timeout 30 --max-time 120 \
+  -X POST \
+  -H "x-release-secret: $SECRET" \
+  "$API_BASE/api/v1/admin/releases/prune" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(f"  deleted {len(d.get(\"deleted\",[]))} files, freed {d.get(\"freedBytes\",0)/1024/1024:.1f} MB")' \
+  || echo "  (prune skipped — deploy API with /admin/releases/prune first)"
+
+echo
 echo "✓ Published. Check:"
 echo "  $API_BASE/api/v1/pos/releases/latest"
 echo "  $API_BASE/pos-releases/latest.yml"

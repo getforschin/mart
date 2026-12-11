@@ -119,6 +119,29 @@ async function bootstrap(): Promise<void> {
     },
   );
 
+  app.delete(
+    '/api/v1/admin/releases/files/:filename',
+    (req: Request, res: Response, next: NextFunction) => {
+      void (async () => {
+        try {
+          const secretHeader =
+            (typeof req.headers['x-release-secret'] === 'string'
+              ? req.headers['x-release-secret']
+              : undefined) ??
+            (typeof req.headers['x-import-secret'] === 'string'
+              ? req.headers['x-import-secret']
+              : undefined);
+          posReleaseService.assertPublishSecret(secretHeader);
+          const filename = String(req.params.filename ?? '');
+          const result = posReleaseService.deleteFile(filename);
+          res.status(200).json({ ok: true, deleted: result.deleted, bytes: result.bytes });
+        } catch (error) {
+          next(error);
+        }
+      })();
+    },
+  );
+
   app.use((req: Request, res: Response, next: NextFunction) => {
     const start = Date.now();
     res.on('finish', () => {

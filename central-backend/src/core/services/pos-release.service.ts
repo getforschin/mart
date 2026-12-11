@@ -109,6 +109,127 @@ export class PosReleaseService {
       .sort();
   }
 
+  listFilesWithSizes(): Array<{ name: string; bytes: number }> {
+    const dir = this.ensureReleasesDir();
+    return this.listFiles().map((name) => ({
+      name,
+      bytes: fs.statSync(path.join(dir, name)).size,
+    }));
+  }
+
+  /**
+   * Keep only artifacts needed for the current manifest + electron-updater feed.
+   * Deletes older Setup/portable/PDF/blockmap copies that fill the Railway volume.
+   */
+  pruneToLatest(options?: { dryRun?: boolean }): {
+    kept: string[];
+    deleted: string[];
+    freedBytes: number;
+    dryRun: boolean;
+  } {
+    const dryRun = Boolean(options?.dryRun);
+    const dir = this.ensureReleasesDir();
+    const keep = this.collectKeepFilenames();
+    const deleted: string[] = [];
+    let freedBytes = 0;
+
+    for (const name of this.listFiles()) {
+      if (keep.has(name)) continue;
+      // Never delete in-progress chunk/upload temps from a concurrent publish.
+      if (name.endsWith('.uploading') || name.endsWith('.assembling') || /\.part\d{4}$/.test(name)) {
+        continue;
+      }
+      const full = path.join(dir, name);
+      const bytes = fs.statSync(full).size;
+      if (!dryRun) {
+        fs.rmSync(full, { force: true });
+      }
+      deleted.push(name);
+      freedBytes += bytes;
+    }
+
+    return {
+      kept: [...keep].sort(),
+      deleted: deleted.sort(),
+      freedBytes,
+      dryRun,
+    };
+  }
+
+  deleteFile(filename: string): { deleted: string; bytes: number } {
+    const safe = this.sanitizeFilename(filename);
+    if (safe === MANIFEST_NAME) {
+      throw createAppError('Cannot delete manifest.json', 400, 'RELEASE_DELETE_FORBIDDEN');
+    }
+    const full = path.join(this.ensureReleasesDir(), safe);
+    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) {
+      throw createAppError(`File not found: ${safe}`, 404, 'RELEASE_FILE_NOT_FOUND');
+    }
+    const bytes = fs.statSync(full).size;
+    fs.rmSync(full, { force: true });
+    return { deleted: safe, bytes };
+  }
+
+  private collectKeepFilenames(): Set<string> {
+    const keep = new Set<string>([MANIFEST_NAME, 'latest.yml', 'README.txt', 'VERSION.txt']);
+    const addRel = (rel: string | null | undefined) => {
+      if (!rel) return;
+      let bare = rel;
+      try {
+        bare = rel.includes('://') ? path.basename(new URL(rel).pathname) : path.basename(rel);
+      } catch {
+        bare = path.basename(rel);
+      }
+      if (!bare) return;
+      keep.add(bare);
+      if (bare.endsWith('.exe')) {
+        keep.add(`${bare}.blockmap`);
+      }
+    };
+
+    const manifest = this.readManifest();
+    let otaVersion: string | null = null;
+
+    // Prefer on-disk latest.yml (OTA source of truth) over a stale Admin manifest.
+    const ymlPath = path.join(this.getReleasesDir(), 'latest.yml');
+    if (fs.existsSync(ymlPath)) {
+      try {
+        const text = fs.readFileSync(ymlPath, 'utf8');
+        const versionMatch = text.match(/^\s*version:\s*['"]?([^\s'"]+)/m);
+        if (versionMatch?.[1]) otaVersion = versionMatch[1];
+        const pathMatch = text.match(/^\s*path:\s*['"]?([^\s'"]+)/m);
+        const urlMatches = [...text.matchAll(/^\s*-\s*url:\s*['"]?([^\s'"]+)/gm)];
+        if (pathMatch?.[1]) addRel(pathMatch[1]);
+        for (const m of urlMatches) addRel(m[1]);
+      } catch {
+        // ignore unreadable feed
+      }
+    }
+
+    const activeVersion = otaVersion || manifest.version;
+    const sameVersion = (rel: string | null | undefined): boolean => {
+      if (!rel || !activeVersion) return true;
+      return rel.includes(`v${activeVersion}`) || !/v\d+\.\d+\.\d+/.test(rel);
+    };
+
+    if (sameVersion(manifest.downloads.setupExe)) addRel(manifest.downloads.setupExe);
+    if (sameVersion(manifest.downloads.portableExe)) addRel(manifest.downloads.portableExe);
+    if (sameVersion(manifest.downloads.pdfGuide)) addRel(manifest.downloads.pdfGuide);
+    if (sameVersion(manifest.downloads.featuresPdf)) addRel(manifest.downloads.featuresPdf);
+    addRel(manifest.downloads.readme);
+    addRel(manifest.downloads.latestYml);
+
+    // Keep any same-version artifacts already on disk (portable/PDF even if manifest is stale).
+    if (activeVersion) {
+      const needle = `v${activeVersion}`;
+      for (const name of this.listFiles()) {
+        if (name.includes(needle)) keep.add(name);
+      }
+    }
+
+    return keep;
+  }
+
   saveUploadedFile(filename: string, buffer: Buffer): string {
     const safe = this.sanitizeFilename(filename);
     const dir = this.ensureReleasesDir();

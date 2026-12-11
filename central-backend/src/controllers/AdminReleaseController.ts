@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Post, Route, SuccessResponse, Tags } from 'tsoa';
+import { Body, Controller, Get, Header, Post, Query, Route, SuccessResponse, Tags } from 'tsoa';
 import {
   posReleaseService,
   type PosReleaseManifest,
@@ -35,8 +35,18 @@ interface PublishManifestResponse {
 
 interface ListReleaseFilesResponse {
   files: string[];
+  filesWithSizes?: Array<{ name: string; bytes: number }>;
   releasesDir: string;
   manifest: PosReleaseManifest;
+}
+
+interface PruneReleaseFilesResponse {
+  ok: true;
+  dryRun: boolean;
+  kept: string[];
+  deleted: string[];
+  freedBytes: number;
+  files: string[];
 }
 
 @Route('api/v1/admin/releases')
@@ -107,8 +117,33 @@ export class AdminReleaseController extends Controller {
     this.setStatus(200);
     return {
       files: posReleaseService.listFiles(),
+      filesWithSizes: posReleaseService.listFilesWithSizes(),
       releasesDir: posReleaseService.getReleasesDir(),
       manifest: posReleaseService.readManifest(),
+    };
+  }
+
+  /**
+   * Delete every release artifact except the current latest (manifest + latest.yml).
+   * Use this when the Railway POS volume is nearly full from old Setup/portable EXEs.
+   */
+  @Post('prune')
+  @SuccessResponse(200, 'Old release files pruned')
+  public async pruneFiles(
+    @Header('x-release-secret') releaseSecret?: string,
+    @Header('x-import-secret') importSecret?: string,
+    @Query() dryRun?: boolean,
+  ): Promise<PruneReleaseFilesResponse> {
+    posReleaseService.assertPublishSecret(releaseSecret ?? importSecret);
+    const result = posReleaseService.pruneToLatest({ dryRun: Boolean(dryRun) });
+    this.setStatus(200);
+    return {
+      ok: true,
+      dryRun: result.dryRun,
+      kept: result.kept,
+      deleted: result.deleted,
+      freedBytes: result.freedBytes,
+      files: posReleaseService.listFiles(),
     };
   }
 }

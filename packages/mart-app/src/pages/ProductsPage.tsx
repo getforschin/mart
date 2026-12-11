@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { displayCatalogField, displayProductName, getMartLocale, useTranslation } from '@mart/i18n';
 import { humanizeThrownError } from '../apiErrors';
 import { MartLoader } from '../components/MartLoader';
 import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
@@ -41,6 +42,8 @@ function kindLabel(kind: string | undefined): string {
 }
 
 export function ProductsPage(): JSX.Element {
+  const { t } = useTranslation();
+  const locale = getMartLocale();
   const port = useDataPort();
   const [allRows, setAllRows] = useState<MartProduct[]>([]);
   const [view, setView] = useState<ViewMode>('catalog');
@@ -120,7 +123,7 @@ export function ProductsPage(): JSX.Element {
     const list = allRows.filter((row) => {
       if (kindFilter !== 'all' && (row.productKind ?? 'STANDARD') !== kindFilter) return false;
       const fields = {
-        name: `${row.name} ${row.category ?? ''}`,
+        name: `${row.name} ${row.nameHi ?? ''} ${row.category ?? ''} ${row.categoryHi ?? ''} ${row.brand ?? ''} ${row.brandHi ?? ''}`,
         kind: kindLabel(row.productKind),
         sku: row.sku,
         barcode: row.baseBarcode,
@@ -295,7 +298,7 @@ export function ProductsPage(): JSX.Element {
     <div className="mart-page mod-page mart-page--fill">
       <div className="mod-head">
         <div className="mod-head__title">
-          <h2>Products</h2>
+          <h2>{t('products.title')}</h2>
           <span className="mod-pill">
             {stats.total} · {stats.standard} std · {stats.bulk} bulk · {stats.pack} pack
           </span>
@@ -484,7 +487,7 @@ export function ProductsPage(): JSX.Element {
               className="mart-input mod-toolbar__search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search any column — name, SKU, barcode, brand…"
+              placeholder={t('stock.searchPlaceholder')}
               aria-label="Search products"
             />
             <select
@@ -625,12 +628,14 @@ export function ProductsPage(): JSX.Element {
                     rows.map((row) => (
                       <tr key={row.id}>
                         <td data-label="Name" data-span="">
-                          {row.name}
+                          {displayProductName(row, locale)}
                         </td>
                         <td data-label="Kind">{kindLabel(row.productKind)}</td>
                         <td data-label="SKU">{row.sku}</td>
                         <td data-label="Barcode">{row.baseBarcode}</td>
-                        <td data-label="Unit">{row.unit ?? '—'}</td>
+                        <td data-label="Unit">
+                          {displayCatalogField(row.unit, row.unitHi, locale) || '—'}
+                        </td>
                         <td data-label="Recipe">
                           {row.productKind === 'PACK'
                             ? `${
@@ -640,7 +645,9 @@ export function ProductsPage(): JSX.Element {
                               } · ${row.packInputQtyPerOutput ?? '?'} kg +${row.packWastagePercent ?? 0}%`
                             : '—'}
                         </td>
-                        <td data-label="Brand">{row.brand ?? '—'}</td>
+                        <td data-label="Brand">
+                          {displayCatalogField(row.brand, row.brandHi, locale) || '—'}
+                        </td>
                         <td data-label="Last invoice" className={!row.lastSoldAt ? 'mart-muted' : undefined}>
                           {formatLastInvoice(row.lastSoldAt)}
                         </td>

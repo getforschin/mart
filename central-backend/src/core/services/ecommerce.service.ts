@@ -26,11 +26,19 @@ function num(value: unknown): number {
 export type StorefrontCatalogProduct = {
   id: string;
   name: string;
+  nameHi: string | null;
   brand: string | null;
+  brandHi: string | null;
   category: string | null;
+  categoryHi: string | null;
   subCategory: string | null;
+  subCategoryHi: string | null;
   size: string | null;
+  sizeHi: string | null;
   unit: string | null;
+  unitHi: string | null;
+  company: string | null;
+  companyHi: string | null;
   baseBarcode: string;
   mrp: number;
   saleRate: number;
@@ -171,11 +179,19 @@ export class EcommerceService {
       return {
         id: p.id,
         name: p.name,
+        nameHi: p.nameHi ?? null,
         brand: p.brand ?? p.company ?? null,
+        brandHi: p.brandHi ?? null,
         category: p.category,
+        categoryHi: p.categoryHi ?? null,
         subCategory: p.subCategory,
+        subCategoryHi: p.subCategoryHi ?? null,
         size: p.size,
+        sizeHi: p.sizeHi ?? null,
         unit: p.unit,
+        unitHi: p.unitHi ?? null,
+        company: p.company ?? null,
+        companyHi: p.companyHi ?? null,
         baseBarcode: p.baseBarcode,
         mrp: num(p.mrp),
         saleRate: num(p.saleRate),

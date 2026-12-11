@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  LanguageSwitcher,
+  setMartLocale,
+  useTranslation,
+  writeCachedLocale,
+  type MartLocale,
+} from '@mart/i18n';
+import {
   applyCachedAppearance,
   applyColorScheme,
   normalizeColorScheme,
+  normalizeUiLocale,
   readCachedAppearance,
+  readCachedAppearanceLocale,
   resolveAppearanceTenantKey,
   writeCachedAppearance,
   type MartColorScheme,
@@ -134,11 +143,18 @@ export function AppShell({
   const [returnModule, setReturnModule] = useState<MartModule>(bootBackground);
   const [session, setSession] = useState<MartSessionInfo | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const { t } = useTranslation();
+  const moduleLabel = useCallback(
+    (id: MartModule): string => t(`modules.${id}`, { defaultValue: MODULE_LABELS[id] }),
+    [t],
+  );
+
   const [colorScheme, setColorScheme] = useState<MartColorScheme>(() => {
     const key = resolveTenantKey(null);
     return applyCachedAppearance(key);
   });
   const [themeBusy, setThemeBusy] = useState(false);
+  const [, setLocaleTick] = useState(0);
 
   const moduleRef = useRef(module);
   const billingOpenRef = useRef(billingOpen);
@@ -210,6 +226,10 @@ export function AppShell({
       applyColorScheme(cached);
       setColorScheme(cached);
     }
+    const cachedLocale = readCachedAppearanceLocale(tenantKey);
+    if (cachedLocale) {
+      void setMartLocale(cachedLocale, { scopeKey: tenantKey });
+    }
 
     if (!port.getAppearanceSettings) return;
 
@@ -219,9 +239,14 @@ export function AppShell({
       .then((settings) => {
         if (cancelled) return;
         const next = normalizeColorScheme(settings.colorScheme);
-        writeCachedAppearance(tenantKey, next);
+        const locale = normalizeUiLocale(settings.locale);
+        writeCachedAppearance(tenantKey, next, locale);
+        writeCachedLocale(locale, tenantKey);
         applyColorScheme(next);
         setColorScheme(next);
+        void setMartLocale(locale, { scopeKey: tenantKey, persist: true }).then(() => {
+          setLocaleTick((n) => n + 1);
+        });
       })
       .catch(() => {
         /* keep cached / default */
@@ -243,7 +268,7 @@ export function AppShell({
     try {
       const saved = await port.updateAppearanceSettings({ colorScheme: next });
       const confirmed = normalizeColorScheme(saved.colorScheme);
-      writeCachedAppearance(tenantKey, confirmed);
+      writeCachedAppearance(tenantKey, confirmed, normalizeUiLocale(saved.locale));
       applyColorScheme(confirmed);
       setColorScheme(confirmed);
     } catch {
@@ -252,6 +277,27 @@ export function AppShell({
       setThemeBusy(false);
     }
   }, [colorScheme, port, session]);
+
+  const onLocaleChange = useCallback(
+    async (locale: MartLocale) => {
+      const tenantKey = resolveTenantKey(session);
+      writeCachedAppearance(tenantKey, colorScheme, locale);
+      writeCachedLocale(locale, tenantKey);
+      setLocaleTick((n) => n + 1);
+      if (!port.updateAppearanceSettings) return;
+      try {
+        const saved = await port.updateAppearanceSettings({ locale });
+        const confirmed = normalizeUiLocale(saved.locale);
+        writeCachedAppearance(tenantKey, normalizeColorScheme(saved.colorScheme), confirmed);
+        writeCachedLocale(confirmed, tenantKey);
+        await setMartLocale(confirmed, { scopeKey: tenantKey });
+        setLocaleTick((n) => n + 1);
+      } catch {
+        /* local already updated */
+      }
+    },
+    [colorScheme, port, session],
+  );
 
   const navItems = NAV_ORDER.filter((id) => isNavAllowed(id));
 
@@ -367,7 +413,7 @@ export function AppShell({
 
   useEffect(() => {
     if (!syncUrl || typeof document === 'undefined') return;
-    const label = billingOpen ? MODULE_LABELS.billing : MODULE_LABELS[module];
+    const label = billingOpen ? moduleLabel('billing') : moduleLabel(module);
     document.title = `${label} · ${brand}`;
   }, [syncUrl, module, brand, billingOpen]);
 
@@ -496,9 +542,9 @@ export function AppShell({
               >
                 <NavIcon module={id} />
                 <span>
-                  {MODULE_LABELS[id]}
+                  {moduleLabel(id)}
                   {id === 'billing' ? (
-                    <span className="mart-nav__hint"> {BILLING_BTN_HINT.closeOverlay}</span>
+                    <span className="mart-nav__hint"> {t('shell.closeOverlay')}</span>
                   ) : null}
                 </span>
               </button>
@@ -533,7 +579,7 @@ export function AppShell({
                 </button>
               ) : null}
               <div>
-                <strong>{MODULE_LABELS[module]}</strong>
+                <strong>{moduleLabel(module)}</strong>
                 {session ? (
                   <span>
                     {syncUrl ? `${pathForModule(module)} · ` : ''}
@@ -545,6 +591,7 @@ export function AppShell({
               </div>
             </div>
             <div className="mart-topbar__right">
+              <LanguageSwitcher compact={mobileFirst} onLocaleChange={onLocaleChange} />
               <ThemeToggle
                 colorScheme={colorScheme}
                 onToggle={() => {
@@ -556,7 +603,7 @@ export function AppShell({
               <SyncStatusHeader compact={mobileFirst} />
               {onLogout ? (
                 <button type="button" className="mart-btn mart-btn--ghost" onClick={onLogout}>
-                  Logout
+                  {t('common.logout')}
                 </button>
               ) : null}
             </div>
@@ -574,7 +621,7 @@ export function AppShell({
         </div>
 
         {mobileFirst ? (
-          <nav className="mart-bottom-nav" aria-label="Primary">
+          <nav className="mart-bottom-nav" aria-label={t('shell.primaryNav')}>
             {MOBILE_PRIMARY.map((id) => (
               <button
                 key={id}
@@ -591,12 +638,12 @@ export function AppShell({
                 onClick={() => go(id)}
               >
                 <NavIcon module={id} />
-                <span className="mart-bottom-nav__label">{MODULE_LABELS[id].split(' ')[0]}</span>
+                <span className="mart-bottom-nav__label">{moduleLabel(id).split(' ')[0]}</span>
               </button>
             ))}
             <button type="button" onClick={() => setMenuOpen(true)}>
               <NavIcon module="more" />
-              <span className="mart-bottom-nav__label">More</span>
+              <span className="mart-bottom-nav__label">{t('common.more')}</span>
             </button>
           </nav>
         ) : null}
@@ -606,7 +653,7 @@ export function AppShell({
             className={`mart-billing-overlay${billingOpen ? ' is-open' : ''}`}
             role="dialog"
             aria-modal={billingOpen}
-            aria-label={MODULE_LABELS.billing}
+            aria-label={moduleLabel('billing')}
             aria-hidden={!billingOpen}
           >
             <header className="mart-billing-overlay__bar mart-topbar mart-topbar--billing">
@@ -616,11 +663,12 @@ export function AppShell({
                   className="mart-btn mart-btn--ghost mart-btn--sm mart-billing-overlay__close"
                   onClick={() => closeBilling()}
                 >
-                  Close · {BILLING_BTN_HINT.closeOverlay}
+                  {t('common.close')} · {BILLING_BTN_HINT.closeOverlay}
                 </button>
-                <strong className="mart-billing-overlay__title">{MODULE_LABELS.billing}</strong>
+                <strong className="mart-billing-overlay__title">{moduleLabel('billing')}</strong>
               </div>
               <div className="mart-topbar__right">
+                <LanguageSwitcher compact onLocaleChange={onLocaleChange} />
                 <ThemeToggle
                   colorScheme={colorScheme}
                   onToggle={() => {
@@ -632,7 +680,7 @@ export function AppShell({
                 <SyncStatusHeader compact />
                 {onLogout ? (
                   <button type="button" className="mart-btn mart-btn--ghost" onClick={onLogout}>
-                    Logout
+                    {t('common.logout')}
                   </button>
                 ) : null}
               </div>

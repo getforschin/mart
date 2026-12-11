@@ -1106,7 +1106,6 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                   <th>Item</th>
                   <th>Company</th>
                   <th>Size</th>
-                  <th>Batch</th>
                   <th>{BILLING_QTY_HEADER}</th>
                   <th>MRP</th>
                   <th>Sale</th>
@@ -1119,7 +1118,7 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
               <tbody>
                 {billing.cartItems.length === 0 ? (
                   <tr>
-                    <td colSpan={13} className="empty-row">
+                    <td colSpan={12} className="empty-row">
                       {billing.saleType === SaleType.RETURN
                         ? 'Search invoice, customer, or sold product to build the refund'
                         : 'Scan barcode or type a product name to begin billing'}
@@ -1147,7 +1146,6 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
                       </td>
                       <td>{item.company}</td>
                       <td>{item.size}</td>
-                      <td>{item.batchNumber}</td>
                       <td>
                         <div
                           className="qty-stepper"

@@ -1,0 +1,6 @@
+3237	Food & Grocery
+2237	General
+1480	Personal Care
+834	Home Care
+622	Household & Kitchen
+331	Apparel & Footwear

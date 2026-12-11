@@ -97,7 +97,6 @@ export function InventoryPage({ session }: InventoryPageProps): JSX.Element {
               <th>Item</th>
               <th>Where seen</th>
               <th>Company</th>
-              <th>Batch</th>
               <th>MRP</th>
               <th>Sale</th>
               <th>Qty</th>
@@ -107,7 +106,7 @@ export function InventoryPage({ session }: InventoryPageProps): JSX.Element {
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={10} className="empty-row">
+                <td colSpan={9} className="empty-row">
                   No inventory rows found
                 </td>
               </tr>
@@ -119,7 +118,6 @@ export function InventoryPage({ session }: InventoryPageProps): JSX.Element {
                   <td>{row.productName}</td>
                   <td>{row.aisleShelfLocation?.trim() ? row.aisleShelfLocation : '—'}</td>
                   <td>{row.company || '—'}</td>
-                  <td>{row.batchNumber}</td>
                   <td>₹{row.mrp.toFixed(2)}</td>
                   <td>₹{(row.saleRate || row.mrp).toFixed(2)}</td>
                   <td>

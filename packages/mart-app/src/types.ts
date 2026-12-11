@@ -252,13 +252,25 @@ export interface MartSupplier {
 export interface MartProduct {
   id: string;
   name: string;
+  nameHi?: string | null;
   sku: string;
   baseBarcode: string;
   brand: string | null;
+  brandHi?: string | null;
   category: string | null;
+  categoryHi?: string | null;
   subCategory?: string | null;
+  subCategoryHi?: string | null;
+  company?: string | null;
+  companyHi?: string | null;
   size?: string | null;
+  sizeHi?: string | null;
+  color?: string | null;
+  colorHi?: string | null;
   unit?: string | null;
+  unitHi?: string | null;
+  description?: string | null;
+  descriptionHi?: string | null;
   hsnCode: string | null;
   gstPercent?: number;
   /** Current catalog MRP (latest purchase) — prefills Purchases. */
@@ -281,8 +293,9 @@ export interface MartStockRow {
   lotId: string;
   productId: string;
   productName: string;
+  productNameHi?: string | null;
   sku: string;
-  batchNumber: string;
+  batchNumber?: string;
   mrp: number;
   saleRate: number;
   costPrice: number;
@@ -292,7 +305,14 @@ export interface MartStockRow {
   expiryDate: string;
   aisleShelfLocation: string | null;
   productKind?: MartProductKind;
+  category?: string | null;
+  categoryHi?: string | null;
+  brand?: string | null;
+  brandHi?: string | null;
+  company?: string | null;
+  companyHi?: string | null;
   unit?: string | null;
+  unitHi?: string | null;
   /** Last completed sale invoice date for this product (ISO). Null = never billed. */
   lastSoldAt: string | null;
 }
@@ -519,7 +539,7 @@ export interface MartStocktakeSession {
 export interface MartExpiryAlert {
   lotId: string;
   productName: string;
-  batchNumber: string;
+  batchNumber?: string;
   expiryDate: string;
   daysUntilExpiry: number;
   quantityOnHand: number;
@@ -585,7 +605,7 @@ export interface MartLocationStockRow {
   productName: string;
   sku: string;
   lotBarcode: string;
-  batchNumber: string;
+  batchNumber?: string;
   mrp: number;
   /** Lot / catalog sell price (falls back to MRP when unset). */
   saleRate: number;
@@ -639,7 +659,7 @@ export interface CreateSaleInput {
 export interface MartBarcodeLot {
   id: string;
   productId: string;
-  batchNumber: string;
+  batchNumber?: string;
   costPrice: number;
   mrp: number;
   saleRate?: number;
@@ -658,6 +678,7 @@ export interface MartBarcodeResolution {
   resolutionType: 'SINGLE_LOT' | 'MULTI_MRP_SELECTION' | 'COMPOSITE_LOT_DIRECT';
   productId: string;
   productName: string;
+  productNameHi?: string | null;
   productSku: string;
   suggestedLot: MartBarcodeLot | null;
   candidateLots: MartBarcodeLot[];
@@ -687,6 +708,7 @@ export interface MartBarcodeLookup {
 export interface MartProductSearchHit {
   productId: string;
   productName: string;
+  productNameHi?: string | null;
   productSku: string;
   baseBarcode: string;
   quantityOnHand: number;
@@ -709,7 +731,7 @@ export interface MartReturnableLineHit {
   baseBarcode: string;
   company: string;
   size: string;
-  batchNumber: string;
+  batchNumber?: string;
   mrp: number;
   unitPrice: number;
   discountPercent: number;

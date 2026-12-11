@@ -17,16 +17,12 @@ import {
   saveBillingDraft,
   type BillingDraftRecord,
 } from '../billingDrafts';
+import { displayProductName, getMartLocale, useTranslation } from '@mart/i18n';
 import {
   BILLING_BTN_HINT,
-  BILLING_DISC_HEADER,
   BILLING_MOBILE_LABEL_HINT,
-  BILLING_MOBILE_PLACEHOLDER,
-  BILLING_NAME_PLACEHOLDER,
-  BILLING_QTY_HEADER,
   BILLING_SHORTCUT_BAR,
   BILLING_SHORTCUT_HELP_LINES,
-  billingScanPlaceholder,
   formatShortcutBarItem,
 } from '../billingShortcuts';
 import { useDataPort } from '../context';
@@ -55,6 +51,7 @@ interface CartLine {
   lotId: string;
   barcode: string;
   productName: string;
+  productNameHi?: string | null;
   productSku: string;
   company: string;
   size: string;
@@ -169,7 +166,12 @@ function stockRowToLot(row: MartStockRow): MartBarcodeLot {
 /** Build a barcode resolution from cached stock rows — avoids a network round-trip. */
 function resolutionFromStockRows(
   rows: MartStockRow[],
-  meta?: { productName?: string; productSku?: string; productId?: string },
+  meta?: {
+    productName?: string;
+    productNameHi?: string | null;
+    productSku?: string;
+    productId?: string;
+  },
 ): MartBarcodeResolution | null {
   const inStock = rows.filter((r) => r.quantityOnHand > 0);
   if (inStock.length === 0) return null;
@@ -189,6 +191,7 @@ function resolutionFromStockRows(
     resolutionType: multi ? 'MULTI_MRP_SELECTION' : 'SINGLE_LOT',
     productId,
     productName: meta?.productName ?? productLots[0].productName,
+    productNameHi: meta?.productNameHi ?? productLots[0].productNameHi ?? null,
     productSku: meta?.productSku ?? productLots[0].sku,
     suggestedLot: candidates[0],
     candidateLots: candidates,
@@ -210,6 +213,8 @@ function matchStockByBarcode(rows: MartStockRow[], barcode: string): MartStockRo
  * POS-parity billing: mobile card layout + desktop register layout (table + side summary).
  */
 export function BillingPage(): JSX.Element {
+  const { t } = useTranslation();
+  const locale = getMartLocale();
   const surfaceActive = useBillingSurfaceActive();
   const port = useDataPort();
   const { amend, remark, setRemark, clearAmend, returnSession, clearReturn } = useBillingAmend();
@@ -782,7 +787,10 @@ export function BillingPage(): JSX.Element {
           if (privileged && e.detail >= 2) e.preventDefault();
         }}
       >
-        {line.productName}
+        {displayProductName(
+          { productName: line.productName, productNameHi: line.productNameHi },
+          locale,
+        )}
       </span>
     );
   };
@@ -829,6 +837,7 @@ export function BillingPage(): JSX.Element {
           lotId: lot.id,
           barcode,
           productName: resolution.productName,
+          productNameHi: resolution.productNameHi ?? null,
           productSku: resolution.productSku,
           company: lot.company ?? '',
           size: lot.size ?? '',
@@ -1099,6 +1108,7 @@ export function BillingPage(): JSX.Element {
         {
           productId: hit.productId,
           productName: hit.productName,
+          productNameHi: hit.productNameHi,
           productSku: hit.productSku,
         },
       );
@@ -1113,6 +1123,7 @@ export function BillingPage(): JSX.Element {
           {
             ...resolution,
             productName: hit.productName,
+            productNameHi: hit.productNameHi ?? resolution.productNameHi,
             productSku: hit.productSku,
             productId: hit.productId,
           },
@@ -1133,6 +1144,7 @@ export function BillingPage(): JSX.Element {
           {
             productId: hit.productId,
             productName: hit.productName,
+            productNameHi: hit.productNameHi,
             productSku: hit.productSku,
           },
         );
@@ -1873,12 +1885,13 @@ export function BillingPage(): JSX.Element {
       <div className="pos-reg__customer-fields">
         <label className="pos-reg__customer-mobile">
           <span className="pos-reg__customer-label">
-            Mobile <span className="pos-reg__shortcut-hint">{BILLING_MOBILE_LABEL_HINT}</span>
+            {t('billing.mobileLabel')}{' '}
+            <span className="pos-reg__shortcut-hint">{BILLING_MOBILE_LABEL_HINT}</span>
           </span>
           <input
             ref={customerMobileRef}
             value={customerMobile}
-            placeholder={BILLING_MOBILE_PLACEHOLDER}
+            placeholder={t('billing.mobilePlaceholder')}
             inputMode="numeric"
             autoComplete="off"
             role="combobox"
@@ -1891,11 +1904,11 @@ export function BillingPage(): JSX.Element {
           />
         </label>
         <label className="pos-reg__customer-name">
-          <span className="pos-reg__customer-label">Name</span>
+          <span className="pos-reg__customer-label">{t('billing.nameLabel')}</span>
           <input
             ref={customerNameRef}
             value={customerName}
-            placeholder={BILLING_NAME_PLACEHOLDER}
+            placeholder={t('billing.namePlaceholder')}
             autoComplete="off"
             role="combobox"
             aria-autocomplete="list"
@@ -1970,7 +1983,7 @@ export function BillingPage(): JSX.Element {
                   })
                 }
               >
-                Add new customer
+                {t('billing.addCustomer')}
                 {customerMobile || customerName
                   ? ` — ${[customerName.trim(), customerMobile].filter(Boolean).join(' · ')}`
                   : ''}
@@ -1988,7 +2001,9 @@ export function BillingPage(): JSX.Element {
         <input
           ref={scanRef}
           value={scanInput}
-          placeholder={billingScanPlaceholder(saleType === 'RETURN')}
+          placeholder={
+            saleType === 'RETURN' ? t('billing.scanPlaceholderReturn') : t('billing.scanPlaceholder')
+          }
           autoComplete="off"
           disabled={processing}
           role="combobox"
@@ -2043,7 +2058,12 @@ export function BillingPage(): JSX.Element {
                   onMouseEnter={() => setSuggestIndex(index)}
                   onMouseDown={() => void pickProductHit(hit)}
                 >
-                  <strong>{hit.productName}</strong>
+                  <strong>
+                    {displayProductName(
+                      { productName: hit.productName, productNameHi: hit.productNameHi },
+                      locale,
+                    )}
+                  </strong>
                   <span>
                     Qty {hit.quantityOnHand}
                     {' · '}
@@ -2143,7 +2163,7 @@ export function BillingPage(): JSX.Element {
             <dd>₹{totals.roundOff.toFixed(2)}</dd>
           </div>
           <div className="pos-reg__totals-net">
-            <dt>Net Payable</dt>
+            <dt>{t('billing.netPayable')}</dt>
             <dd>₹{totals.netPay.toFixed(2)}</dd>
           </div>
         </dl>
@@ -2212,7 +2232,7 @@ export function BillingPage(): JSX.Element {
               disabled={processing || cart.length === 0}
               onClick={() => void completeSale({ print: true })}
             >
-              {processing ? 'Saving…' : 'Save & Print'}
+              {processing ? t('common.loading') : t('billing.savePrint')}
               <small>{BILLING_BTN_HINT.savePrint}</small>
             </button>
             <button
@@ -2305,14 +2325,14 @@ export function BillingPage(): JSX.Element {
       )}
 
       <section className="pos-reg__toolbar">
-        <div className="pos-reg__sale-types" role="tablist" aria-label="Sale type">
+        <div className="pos-reg__sale-types" role="tablist" aria-label={t('billing.saleType')}>
           {(
             [
-              ['CASH_SALE', 'Cash Sale', 'Cash'],
-              ['CREDIT_SALE', 'Credit Sale', 'Credit'],
-              ['RETURN', 'Return / Credit Note', 'Return'],
+              ['CASH_SALE', 'billing.cashSale', 'billing.cashShort'],
+              ['CREDIT_SALE', 'billing.creditSale', 'billing.creditShort'],
+              ['RETURN', 'billing.return', 'billing.returnShort'],
             ] as const
-          ).map(([type, label, shortLabel]) => (
+          ).map(([type, labelKey, shortKey]) => (
             <button
               key={type}
               type="button"
@@ -2333,8 +2353,8 @@ export function BillingPage(): JSX.Element {
                 if (type === 'CASH_SALE' && paymentChannel === 'CREDIT') setPaymentChannel('CASH');
               }}
             >
-              <span className="pos-reg__sale-label--full">{label}</span>
-              <span className="pos-reg__sale-label--short">{shortLabel}</span>
+              <span className="pos-reg__sale-label--full">{t(labelKey)}</span>
+              <span className="pos-reg__sale-label--short">{t(shortKey)}</span>
             </button>
           ))}
         </div>
@@ -2351,9 +2371,7 @@ export function BillingPage(): JSX.Element {
           <div className="pos-reg__cards">
             {cart.length === 0 ? (
               <p className="pos-reg__empty">
-                {saleType === 'RETURN'
-                  ? 'Search invoice, customer, or sold product to build the refund'
-                  : 'Scan barcode or type a product name to begin billing'}
+                {saleType === 'RETURN' ? t('billing.cartEmptyReturn') : t('billing.cartEmpty')}
               </p>
             ) : (
               cart.map((line, index) => (
@@ -2370,10 +2388,7 @@ export function BillingPage(): JSX.Element {
                     <span>{index + 1}</span>
                     <div>
                       <strong>{renderItemName(line)}</strong>
-                      <small>
-                        {line.barcode || line.productSku}
-                        {line.batchNumber ? ` · ${line.batchNumber}` : ''}
-                      </small>
+                      <small>{line.barcode || line.productSku}</small>
                     </div>
                     <button
                       type="button"
@@ -2386,7 +2401,7 @@ export function BillingPage(): JSX.Element {
                   </header>
                   <div className="pos-reg__card-grid">
                     <label className="pos-reg__qty-field">
-                      {BILLING_QTY_HEADER}
+                      {t('billing.qty')}
                       <div className="pos-reg__stepper">
                         <input
                           type="text"
@@ -2397,7 +2412,7 @@ export function BillingPage(): JSX.Element {
                           onChange={(e) => onQtyFieldChange(line.lineId, e.target.value)}
                           onBlur={() => onQtyFieldBlur(line.lineId)}
                           onClick={(e) => e.stopPropagation()}
-                          aria-label="Quantity"
+                          aria-label={t('billing.qty')}
                         />
                         <button
                           type="button"
@@ -2445,7 +2460,7 @@ export function BillingPage(): JSX.Element {
                       />
                     </label>
                     <label>
-                      {BILLING_DISC_HEADER}
+                      {t('billing.disc')}
                       <input
                         type="text"
                         inputMode="decimal"
@@ -2477,11 +2492,10 @@ export function BillingPage(): JSX.Element {
                   <th>Item</th>
                   <th>Company</th>
                   <th>Size</th>
-                  <th>Batch</th>
-                  <th>{BILLING_QTY_HEADER}</th>
+                  <th>{t('billing.qty')}</th>
                   <th>MRP</th>
                   <th>Sale</th>
-                  <th>{BILLING_DISC_HEADER}</th>
+                  <th>{t('billing.disc')}</th>
                   <th>Disc</th>
                   <th>Net</th>
                   <th></th>
@@ -2490,7 +2504,7 @@ export function BillingPage(): JSX.Element {
               <tbody>
                 {cart.length === 0 ? (
                   <tr>
-                    <td colSpan={13} className="pos-reg__empty-row">
+                    <td colSpan={12} className="pos-reg__empty-row">
                       {saleType === 'RETURN'
                         ? 'Search invoice, customer, or sold product to build the refund'
                         : 'Scan barcode or type a product name to begin billing'}
@@ -2510,7 +2524,6 @@ export function BillingPage(): JSX.Element {
                       <td>{renderItemName(line)}</td>
                       <td>{line.company || '—'}</td>
                       <td>{line.size || '—'}</td>
-                      <td>{line.batchNumber || '—'}</td>
                       <td>
                         <div
                           className="pos-reg__stepper pos-reg__stepper--compact"
@@ -2651,7 +2664,7 @@ export function BillingPage(): JSX.Element {
                   disabled={processing || cart.length === 0}
                   onClick={() => void completeSale({ print: true })}
                 >
-                  {processing ? 'Saving…' : 'Save & Print'}
+                  {processing ? t('common.loading') : t('billing.savePrint')}
                 </button>
                 <button
                   type="button"

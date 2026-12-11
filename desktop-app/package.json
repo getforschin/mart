@@ -35,6 +35,7 @@
   "devDependencies": {
     "@electron/rebuild": "^3.7.1",
     "@mart/app": "file:../packages/mart-app",
+    "@mart/i18n": "file:../packages/mart-i18n",
     "@types/bcryptjs": "^2.4.6",
     "@types/better-sqlite3": "^7.6.11",
     "@types/qrcode": "^1.5.5",

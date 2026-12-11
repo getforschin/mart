@@ -325,9 +325,13 @@ export class ErpService {
         qb.andWhere(
           `(
             LOWER(p.name) LIKE :${key}
+            OR LOWER(COALESCE(p.nameHi, '')) LIKE :${key}
             OR LOWER(COALESCE(p.brand, '')) LIKE :${key}
+            OR LOWER(COALESCE(p.brandHi, '')) LIKE :${key}
             OR LOWER(COALESCE(p.company, '')) LIKE :${key}
+            OR LOWER(COALESCE(p.companyHi, '')) LIKE :${key}
             OR LOWER(COALESCE(p.category, '')) LIKE :${key}
+            OR LOWER(COALESCE(p.categoryHi, '')) LIKE :${key}
             OR LOWER(COALESCE(p.baseBarcode, '')) LIKE :${key}
             OR LOWER(COALESCE(p.sku, '')) LIKE :${key}
           )`,
@@ -399,16 +403,25 @@ export class ErpService {
 
     Object.assign(product, {
       name: payload.name,
+      nameHi: payload.nameHi !== undefined ? payload.nameHi : product.nameHi ?? null,
       sku: payload.sku,
       baseBarcode: payload.baseBarcode,
       company: payload.company ?? product.company ?? null,
+      companyHi: payload.companyHi !== undefined ? payload.companyHi : product.companyHi ?? null,
       size: payload.size ?? product.size ?? null,
+      sizeHi: payload.sizeHi !== undefined ? payload.sizeHi : product.sizeHi ?? null,
       color: payload.color ?? product.color ?? null,
+      colorHi: payload.colorHi !== undefined ? payload.colorHi : product.colorHi ?? null,
       hsnCode: payload.hsnCode ?? product.hsnCode ?? null,
       category: payload.category ?? product.category ?? null,
+      categoryHi: payload.categoryHi !== undefined ? payload.categoryHi : product.categoryHi ?? null,
       brand: payload.brand ?? product.brand ?? null,
+      brandHi: payload.brandHi !== undefined ? payload.brandHi : product.brandHi ?? null,
       subCategory: payload.subCategory ?? product.subCategory ?? null,
+      subCategoryHi:
+        payload.subCategoryHi !== undefined ? payload.subCategoryHi : product.subCategoryHi ?? null,
       unit: payload.unit ?? product.unit ?? (productKind === ProductKind.BULK ? 'KG' : 'PCS'),
+      unitHi: payload.unitHi !== undefined ? payload.unitHi : product.unitHi ?? null,
       gstPercent: payload.gstPercent ?? product.gstPercent ?? 0,
       saleRate: payload.saleRate ?? product.saleRate ?? 0,
       mrp: payload.mrp ?? product.mrp ?? 0,
@@ -416,6 +429,8 @@ export class ErpService {
       minStock: payload.minStock ?? product.minStock ?? 0,
       maxStock: payload.maxStock ?? product.maxStock ?? 0,
       description: payload.description ?? product.description ?? null,
+      descriptionHi:
+        payload.descriptionHi !== undefined ? payload.descriptionHi : product.descriptionHi ?? null,
       imageUrl: payload.imageUrl ?? product.imageUrl ?? null,
       showOnEcommerce: payload.showOnEcommerce ?? product.showOnEcommerce ?? false,
       productKind,
@@ -880,7 +895,6 @@ export class ErpService {
             lot = await manager.save(
               manager.create(ProductLot, {
                 productId: product.id,
-                batchNumber: `PUR-${saved.invoiceNumber ?? saved.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
                 costPrice: lineCost,
                 mrp: lineMrp,
                 manufactureDate: new Date(),
@@ -1055,7 +1069,7 @@ export class ErpService {
       quantityOnHand: num(s.quantityOnHand),
       aisleShelfLocation: s.aisleShelfLocation,
       lotId: s.lot.id,
-      batchNumber: s.lot.batchNumber,
+      batchNumber: '',
       mrp: num(s.lot.mrp),
       saleRate: num(s.lot.product.saleRate) > 0 ? num(s.lot.product.saleRate) : num(s.lot.mrp),
       costPrice: num(s.lot.costPrice),
@@ -1063,11 +1077,17 @@ export class ErpService {
       lotBarcode: s.lot.lotBarcode,
       productId: s.lot.product.id,
       productName: s.lot.product.name,
+      productNameHi: s.lot.product.nameHi ?? null,
       sku: s.lot.product.sku,
       productKind: s.lot.product.productKind,
       category: s.lot.product.category,
+      categoryHi: s.lot.product.categoryHi ?? null,
       brand: s.lot.product.brand,
+      brandHi: s.lot.product.brandHi ?? null,
+      company: s.lot.product.company,
+      companyHi: s.lot.product.companyHi ?? null,
       unit: s.lot.product.unit,
+      unitHi: s.lot.product.unitHi ?? null,
       minStock: s.lot.product.minStock,
       maxStock: s.lot.product.maxStock,
       lastSoldAt: lastSold.get(s.lot.product.id)?.toISOString() ?? null,
@@ -1440,7 +1460,6 @@ export class ErpService {
           lot = await manager.save(
             manager.create(ProductLot, {
               productId: out.product.id,
-              batchNumber: `PACK-${packingOrder.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
               costPrice: Number(unitCost.toFixed(2)),
               mrp: out.mrp,
               manufactureDate: new Date(),
@@ -1861,7 +1880,6 @@ export class ErpService {
             discountAmount,
             mrp: item.mrp ?? item.unitPrice,
             barcode: product?.baseBarcode ?? lot?.lotBarcode ?? null,
-            batchNumber: lot?.batchNumber ?? null,
           }),
         );
 
@@ -2075,7 +2093,7 @@ export class ErpService {
 
   /**
    * Stamp display fields onto each line from joined product/lot.
-   * Historical rows often have null barcode/batch on order_items.
+   * Historical rows often have null barcode on order_items.
    */
   private withSaleItemNames(sale: OrderInvoice): void {
     for (const item of sale.items ?? []) {
@@ -2090,9 +2108,7 @@ export class ErpService {
         named.product?.baseBarcode?.trim() ||
         named.lot?.lotBarcode?.trim() ||
         null;
-      const batchNumber =
-        named.batchNumber?.trim() || named.lot?.batchNumber?.trim() || null;
-      Object.assign(item, { productName: name, barcode, batchNumber });
+      Object.assign(item, { productName: name, barcode });
     }
   }
 
@@ -2257,7 +2273,6 @@ export class ErpService {
             discountAmount,
             mrp: item.mrp ?? item.unitPrice,
             barcode: item.barcode ?? null,
-            batchNumber: item.batchNumber ?? null,
           }),
         );
 

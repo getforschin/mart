@@ -84,11 +84,6 @@ export function buildTsplLabel(
     y += 22;
   }
 
-  if (fields.has('batch') && item.batchNumber) {
-    lines.push(`TEXT ${x},${y},"0",0,1,1,"${escapeTspl(`Bat:${truncate(item.batchNumber, 14)}`)}"`);
-    y += 20;
-  }
-
   if (fields.has('expiry') && item.expiryDate) {
     lines.push(`TEXT ${x},${y},"0",0,1,1,"${escapeTspl(`Exp:${formatExpiry(item.expiryDate)}`)}"`);
     y += 20;
@@ -169,10 +164,6 @@ export function buildLabelHtml(
       const name = fields.has('name')
         ? `<div class="name">${escapeHtml(truncate(it.productName, 36))}</div>`
         : '';
-      const batch =
-        fields.has('batch') && it.batchNumber
-          ? `<div class="meta">Bat: ${escapeHtml(it.batchNumber)}</div>`
-          : '';
       const exp =
         fields.has('expiry') && it.expiryDate
           ? `<div class="meta">Exp: ${escapeHtml(formatExpiry(it.expiryDate))}</div>`
@@ -183,7 +174,7 @@ export function buildLabelHtml(
       const price = prices.length ? `<div class="price">${escapeHtml(prices.join(' · '))}</div>` : '';
       const barcode = fields.has('barcode') ? `<div class="bc">${svg}</div>` : '';
 
-      cards.push(`<div class="label">${shop}${name}${batch}${exp}${price}${barcode}</div>`);
+      cards.push(`<div class="label">${shop}${name}${exp}${price}${barcode}</div>`);
     }
   }
 

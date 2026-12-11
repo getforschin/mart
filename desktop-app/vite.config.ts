@@ -18,6 +18,10 @@ export default defineConfig({
         find: '@mart/app',
         replacement: path.resolve(__dirname, '../packages/mart-app/src'),
       },
+      {
+        find: '@mart/i18n',
+        replacement: path.resolve(__dirname, '../packages/mart-i18n/src'),
+      },
     ],
   },
   build: {

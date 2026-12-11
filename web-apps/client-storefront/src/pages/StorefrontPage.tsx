@@ -1,4 +1,12 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  LanguageSwitcher,
+  displayCatalogField,
+  displayProductName,
+  getMartLocale,
+  useTranslation,
+  writeCachedLocale,
+} from '@mart/i18n';
 import { useCart } from '../hooks/useCart';
 import {
   checkoutCart,
@@ -15,8 +23,11 @@ function formatDateDisplay(value: string): string {
   return `${day} ${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(-2)}`;
 }
 
-function packLabel(p: StorefrontProduct): string {
-  const bits = [p.size, p.unit].filter(Boolean);
+function packLabel(p: StorefrontProduct, locale: 'en' | 'hi'): string {
+  const bits = [
+    displayCatalogField(p.size, p.sizeHi, locale),
+    displayCatalogField(p.unit, p.unitHi, locale),
+  ].filter(Boolean);
   return bits.length ? bits.join(' ') : '';
 }
 
@@ -32,6 +43,8 @@ function categoryTint(category: string | null): string {
 }
 
 export function StorefrontPage(): JSX.Element {
+  const { t } = useTranslation();
+  const locale = getMartLocale();
   const {
     items,
     totals,
@@ -45,6 +58,7 @@ export function StorefrontPage(): JSX.Element {
   } = useCart();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [, setLocaleTick] = useState(0);
   const [searchResults, setSearchResults] = useState<StorefrontProduct[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -137,14 +151,25 @@ export function StorefrontPage(): JSX.Element {
   return (
     <div className="storefront">
       <header className="storefront__header">
-        <p className="brand">CNP Mart</p>
-        <h1>Shop</h1>
-        <p>Search by name — same live stock as the store counter</p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+          <div>
+            <p className="brand">CNP Mart</p>
+            <h1>{t('storefront.shop')}</h1>
+            <p>{t('storefront.searchProducts')}</p>
+          </div>
+          <LanguageSwitcher
+            compact
+            onLocaleChange={async (next) => {
+              writeCachedLocale(next);
+              setLocaleTick((n) => n + 1);
+            }}
+          />
+        </div>
       </header>
 
       <div className="sticky-search">
         <label className="sr-only" htmlFor="product-search">
-          Search products by name
+          {t('storefront.searchProducts')}
         </label>
         <input
           id="product-search"
@@ -152,12 +177,12 @@ export function StorefrontPage(): JSX.Element {
           type="search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search rice, oil, biscuits…"
+          placeholder={t('storefront.searchProducts')}
           autoComplete="off"
           autoFocus
         />
         {searching ? (
-          <span className="search-hint">Searching catalog… (first load can take a few seconds)</span>
+          <span className="search-hint">{t('common.loading')}</span>
         ) : null}
       </div>
 
@@ -168,12 +193,15 @@ export function StorefrontPage(): JSX.Element {
       {searchQuery.trim().length >= 2 && (
         <section className="results-section" aria-live="polite">
           {!searching && searchResults.length === 0 && !searchError ? (
-            <p className="empty">No products match “{searchQuery.trim()}”.</p>
+            <p className="empty">{t('storefront.noMatch', { query: searchQuery.trim() })}</p>
           ) : (
             <div className="product-grid">
               {searchResults.map((product) => {
-                const pack = packLabel(product);
+                const pack = packLabel(product, locale);
+                const categoryLabel = displayCatalogField(product.category, product.categoryHi, locale);
                 const tint = categoryTint(product.category);
+                const title = displayProductName(product, locale);
+                const brandLabel = displayCatalogField(product.brand, product.brandHi, locale);
                 return (
                   <article key={product.id} className={`product-card ${tint}`}>
                     {product.imageUrl ? (
@@ -188,12 +216,12 @@ export function StorefrontPage(): JSX.Element {
                       />
                     ) : (
                       <div className="product-card__typo" aria-hidden>
-                        <span>{product.category ?? 'CNP'}</span>
+                        <span>{categoryLabel || 'CNP'}</span>
                       </div>
                     )}
                     <div className="product-card__body">
-                      <h3>{product.name}</h3>
-                      {product.brand ? <p className="meta">{product.brand}</p> : null}
+                      <h3>{title}</h3>
+                      {brandLabel ? <p className="meta">{brandLabel}</p> : null}
                       {pack ? <p className="meta">{pack}</p> : null}
                       <div className="product-card__row">
                         <div className="price">
@@ -209,10 +237,10 @@ export function StorefrontPage(): JSX.Element {
                           onClick={() => void handleAddProduct(product)}
                         >
                           {product.inStock === false
-                            ? 'Out of Stock'
+                            ? t('storefront.outOfStock')
                             : addingId === product.id
                               ? '…'
-                              : 'ADD'}
+                              : t('storefront.addToCart')}
                         </button>
                       </div>
                     </div>
@@ -225,20 +253,20 @@ export function StorefrontPage(): JSX.Element {
       )}
 
       {searchQuery.trim().length < 2 && (
-        <p className="empty hint">Type at least 2 letters to find items by name or brand.</p>
+        <p className="empty hint">{t('storefront.typeHint')}</p>
       )}
 
       <details className="barcode-details">
-        <summary>Have a barcode?</summary>
+        <summary>{t('storefront.haveBarcode')}</summary>
         <form className="scan-section" onSubmit={handleScanSubmit}>
           <input
             ref={barcodeRef}
             type="text"
             value={barcodeInput}
             onChange={(e) => setBarcodeInput(e.target.value)}
-            placeholder="Scan or enter barcode…"
+            placeholder={t('storefront.barcodePlaceholder')}
           />
-          <button type="submit">Add</button>
+          <button type="submit">{t('storefront.add')}</button>
         </form>
       </details>
 

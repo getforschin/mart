@@ -412,7 +412,7 @@ export function PackingPage(): JSX.Element {
                     <option value="">Auto — oldest lot first (FIFO)</option>
                     {bulkLots.map((s) => (
                       <option key={s.lotId} value={s.lotId}>
-                        {s.lotBarcode || s.batchNumber} · {s.quantityOnHand} {bulkUnit} · cost{' '}
+                        {s.lotBarcode || 'Lot'} · {s.quantityOnHand} {bulkUnit} · cost{' '}
                         {money(s.costPrice)}
                       </option>
                     ))}
@@ -453,7 +453,7 @@ export function PackingPage(): JSX.Element {
                   {selectedLot?.lotBarcode ? (
                     <p className="pack-lotcard__meta">
                       Lot {selectedLot.lotBarcode}
-                      {selectedLot.batchNumber ? ` · batch ${selectedLot.batchNumber}` : ''}
+                      {selectedLot.lotBarcode ? ` · ${selectedLot.lotBarcode}` : ''}
                     </p>
                   ) : null}
                 </div>

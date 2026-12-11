@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from '@mart/i18n';
 import { useBillingAmend } from '../billingAmendContext';
 import { MartLoader } from '../components/MartLoader';
 import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
@@ -114,6 +115,7 @@ function fromCustomer(row: MartCustomer): CustomerFormState {
 }
 
 export function CustomersPage(): JSX.Element {
+  const { t } = useTranslation();
   const port = useDataPort();
   const { startAmend, startReturn } = useBillingAmend();
   const [allRows, setAllRows] = useState<MartCustomer[]>([]);
@@ -407,7 +409,7 @@ export function CustomersPage(): JSX.Element {
   return (
     <div className="mart-page cust-page mart-page--fill">
       <div className="mart-page-head cust-hero">
-        <h2>Customers</h2>
+        <h2>{t('customers.title')}</h2>
         <span className="sales-pill">
           {loading ? (
             <MartLoader variant="inline" label="Loading…" />
@@ -921,12 +923,11 @@ export function CustomersPage(): JSX.Element {
                         </thead>
                         <tbody>
                           {(invoiceDetail.items ?? []).map((line) => {
-                            const meta = [line.batchNumber, line.barcode].filter(Boolean).join(' · ');
                             return (
                               <tr key={line.lineId}>
                                 <td>
                                   <div>{line.productName || line.productId.slice(0, 8)}</div>
-                                  {meta ? <div className="mart-muted">{meta}</div> : null}
+                                  {line.barcode ? <div className="mart-muted">{line.barcode}</div> : null}
                                 </td>
                                 <td>{line.quantity}</td>
                                 <td>{money(saleLinePaidRate(line))}</td>

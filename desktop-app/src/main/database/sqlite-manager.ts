@@ -182,13 +182,20 @@ const SCHEMA_DDL = `
     id TEXT PRIMARY KEY NOT NULL,
     product_id TEXT NOT NULL,
     product_name TEXT NOT NULL,
+    product_name_hi TEXT NOT NULL DEFAULT '',
     product_sku TEXT NOT NULL,
     base_barcode TEXT NOT NULL,
     company TEXT NOT NULL DEFAULT '',
+    company_hi TEXT NOT NULL DEFAULT '',
     size TEXT NOT NULL DEFAULT '',
     color TEXT NOT NULL DEFAULT '',
     hsn_code TEXT NOT NULL DEFAULT '',
-    batch_number TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    category_hi TEXT NOT NULL DEFAULT '',
+    brand TEXT NOT NULL DEFAULT '',
+    brand_hi TEXT NOT NULL DEFAULT '',
+    unit TEXT NOT NULL DEFAULT '',
+    unit_hi TEXT NOT NULL DEFAULT '',
     cost_price REAL NOT NULL,
     mrp REAL NOT NULL,
     sale_rate REAL NOT NULL,
@@ -290,7 +297,6 @@ const SCHEMA_DDL = `
     size TEXT NOT NULL DEFAULT '',
     color TEXT NOT NULL DEFAULT '',
     hsn_code TEXT NOT NULL DEFAULT '',
-    batch_number TEXT NOT NULL DEFAULT '',
     serial_number TEXT NOT NULL DEFAULT '',
     price_type TEXT NOT NULL DEFAULT 'MRP',
     box_qty INTEGER NOT NULL DEFAULT 0,
@@ -330,10 +336,18 @@ function columnExists(db: Database.Database, table: string, column: string): boo
 function runMigrations(db: Database.Database): void {
   const migrations: Array<{ table: string; column: string; ddl: string }> = [
     { table: 'product_lots_local', column: 'company', ddl: 'ALTER TABLE product_lots_local ADD COLUMN company TEXT NOT NULL DEFAULT \'\'' },
+    { table: 'product_lots_local', column: 'company_hi', ddl: 'ALTER TABLE product_lots_local ADD COLUMN company_hi TEXT NOT NULL DEFAULT \'\'' },
     { table: 'product_lots_local', column: 'size', ddl: 'ALTER TABLE product_lots_local ADD COLUMN size TEXT NOT NULL DEFAULT \'\'' },
     { table: 'product_lots_local', column: 'color', ddl: 'ALTER TABLE product_lots_local ADD COLUMN color TEXT NOT NULL DEFAULT \'\'' },
     { table: 'product_lots_local', column: 'hsn_code', ddl: 'ALTER TABLE product_lots_local ADD COLUMN hsn_code TEXT NOT NULL DEFAULT \'\'' },
     { table: 'product_lots_local', column: 'sale_rate', ddl: 'ALTER TABLE product_lots_local ADD COLUMN sale_rate REAL NOT NULL DEFAULT 0' },
+    { table: 'product_lots_local', column: 'product_name_hi', ddl: 'ALTER TABLE product_lots_local ADD COLUMN product_name_hi TEXT NOT NULL DEFAULT \'\'' },
+    { table: 'product_lots_local', column: 'category', ddl: 'ALTER TABLE product_lots_local ADD COLUMN category TEXT NOT NULL DEFAULT \'\'' },
+    { table: 'product_lots_local', column: 'category_hi', ddl: 'ALTER TABLE product_lots_local ADD COLUMN category_hi TEXT NOT NULL DEFAULT \'\'' },
+    { table: 'product_lots_local', column: 'brand', ddl: 'ALTER TABLE product_lots_local ADD COLUMN brand TEXT NOT NULL DEFAULT \'\'' },
+    { table: 'product_lots_local', column: 'brand_hi', ddl: 'ALTER TABLE product_lots_local ADD COLUMN brand_hi TEXT NOT NULL DEFAULT \'\'' },
+    { table: 'product_lots_local', column: 'unit', ddl: 'ALTER TABLE product_lots_local ADD COLUMN unit TEXT NOT NULL DEFAULT \'\'' },
+    { table: 'product_lots_local', column: 'unit_hi', ddl: 'ALTER TABLE product_lots_local ADD COLUMN unit_hi TEXT NOT NULL DEFAULT \'\'' },
     { table: 'order_invoices_local', column: 'invoice_number', ddl: 'ALTER TABLE order_invoices_local ADD COLUMN invoice_number TEXT NOT NULL DEFAULT \'\'' },
     { table: 'order_invoices_local', column: 'cashier_name', ddl: 'ALTER TABLE order_invoices_local ADD COLUMN cashier_name TEXT NOT NULL DEFAULT \'\'' },
     { table: 'order_invoices_local', column: 'sale_type', ddl: 'ALTER TABLE order_invoices_local ADD COLUMN sale_type TEXT NOT NULL DEFAULT \'CASH_SALE\'' },
@@ -442,6 +456,21 @@ function runMigrations(db: Database.Database): void {
         logger.exception('db', 'Migration failed', error, {
           table: migration.table,
           column: migration.column,
+        });
+        throw error;
+      }
+    }
+  }
+
+  for (const table of ['product_lots_local', 'order_items_local'] as const) {
+    if (columnExists(db, table, 'batch_number')) {
+      try {
+        db.exec(`ALTER TABLE ${table} DROP COLUMN batch_number`);
+        logger.info('db', 'Migration applied', { table, column: 'DROP batch_number' });
+      } catch (error) {
+        logger.exception('db', 'Migration failed', error, {
+          table,
+          column: 'DROP batch_number',
         });
         throw error;
       }
@@ -668,7 +697,6 @@ function seedSampleInventory(db: Database.Database): void {
       size: '1L',
       color: '',
       hsn_code: '0401',
-      batch_number: 'BATCH-2026-01',
       cost_price: 42.0,
       mrp: 62.0,
       sale_rate: 62.0,
@@ -689,7 +717,6 @@ function seedSampleInventory(db: Database.Database): void {
       size: '1L',
       color: '',
       hsn_code: '0401',
-      batch_number: 'BATCH-2026-03',
       cost_price: 44.0,
       mrp: 68.0,
       sale_rate: 68.0,
@@ -710,7 +737,6 @@ function seedSampleInventory(db: Database.Database): void {
       size: '5kg',
       color: '',
       hsn_code: '1006',
-      batch_number: 'BATCH-RICE-01',
       cost_price: 380.0,
       mrp: 499.0,
       sale_rate: 499.0,
@@ -726,11 +752,11 @@ function seedSampleInventory(db: Database.Database): void {
   const insertLot = db.prepare(`
     INSERT INTO product_lots_local (
       id, product_id, product_name, product_sku, base_barcode, company, size, color, hsn_code,
-      batch_number, cost_price, mrp, sale_rate, manufacture_date, expiry_date, lot_barcode,
+      cost_price, mrp, sale_rate, manufacture_date, expiry_date, lot_barcode,
       quantity_on_hand, aisle_shelf_location, facility_id
     ) VALUES (
       @id, @product_id, @product_name, @product_sku, @base_barcode, @company, @size, @color, @hsn_code,
-      @batch_number, @cost_price, @mrp, @sale_rate, @manufacture_date, @expiry_date, @lot_barcode,
+      @cost_price, @mrp, @sale_rate, @manufacture_date, @expiry_date, @lot_barcode,
       @quantity_on_hand, @aisle_shelf_location, @facility_id
     )
   `);

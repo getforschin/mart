@@ -578,12 +578,11 @@ export function SalesPage(): JSX.Element {
                 </thead>
                 <tbody>
                   {(detail.items ?? []).map((line) => {
-                    const meta = [line.batchNumber, line.barcode].filter(Boolean).join(' · ');
                     return (
                       <tr key={line.lineId}>
                         <td>
                           <div>{line.productName || line.productId.slice(0, 8)}</div>
-                          {meta ? <div className="mart-muted">{meta}</div> : null}
+                          {line.barcode ? <div className="mart-muted">{line.barcode}</div> : null}
                         </td>
                         <td>{line.quantity}</td>
                         <td>{money(saleLinePaidRate(line))}</td>

@@ -36,9 +36,6 @@ export class OrderItem {
   @Column({ type: 'varchar', length: 64, nullable: true })
   barcode!: string | null;
 
-  @Column({ type: 'varchar', length: 64, nullable: true })
-  batchNumber!: string | null;
-
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
   mrp!: number;
 

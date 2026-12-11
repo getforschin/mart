@@ -246,10 +246,11 @@ export interface DataPort {
   }): Promise<MartReceiptPrintSettings>;
   listReceiptPrintTemplates?(): Promise<MartReceiptTemplateMeta[]>;
 
-  /** Tenant light/dark appearance (persists across login for this client). */
+  /** Tenant light/dark + locale (persists across login for this client). */
   getAppearanceSettings?(): Promise<MartAppearanceSettings>;
   updateAppearanceSettings?(input: {
-    colorScheme: MartColorScheme;
+    colorScheme?: MartColorScheme;
+    locale?: 'en' | 'hi';
   }): Promise<MartAppearanceSettings>;
 
   /** Support tickets (online admin only). */

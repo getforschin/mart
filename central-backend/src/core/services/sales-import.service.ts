@@ -224,7 +224,6 @@ export class SalesImportService {
             lotRepo.create({
               id: lotId,
               productId,
-              batchNumber: `HIST-${hist}`,
               costPrice: 0,
               mrp,
               manufactureDate: now,
@@ -311,7 +310,6 @@ export class SalesImportService {
               quantity: qty,
               unitPrice,
               barcode: barcode || null,
-              batchNumber: null,
               mrp,
               discountPercent: 0,
               discountAmount: 0,

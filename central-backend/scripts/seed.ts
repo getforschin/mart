@@ -356,7 +356,6 @@ async function seed(): Promise<void> {
       {
         id: DEMO_IDS.lotMilkNearId,
         productId: DEMO_IDS.productMilkId,
-        batchNumber: 'BATCH-2026-01',
         costPrice: 42,
         mrp: 62,
         manufactureDate: now,
@@ -367,7 +366,6 @@ async function seed(): Promise<void> {
       {
         id: DEMO_IDS.lotMilkFarId,
         productId: DEMO_IDS.productMilkId,
-        batchNumber: 'BATCH-2026-03',
         costPrice: 44,
         mrp: 68,
         manufactureDate: now,
@@ -378,7 +376,6 @@ async function seed(): Promise<void> {
       {
         id: DEMO_IDS.lotRiceId,
         productId: DEMO_IDS.productRiceId,
-        batchNumber: 'BATCH-RICE-01',
         costPrice: 380,
         mrp: 499,
         manufactureDate: now,
@@ -389,7 +386,6 @@ async function seed(): Promise<void> {
       {
         id: DEMO_IDS.lotOilId,
         productId: DEMO_IDS.productOilId,
-        batchNumber: 'BATCH-OIL-01',
         costPrice: 110,
         mrp: 145,
         manufactureDate: now,
@@ -400,7 +396,6 @@ async function seed(): Promise<void> {
       {
         id: DEMO_IDS.lotSoapId,
         productId: DEMO_IDS.productSoapId,
-        batchNumber: 'BATCH-SOAP-01',
         costPrice: 35,
         mrp: 55,
         manufactureDate: now,
@@ -411,7 +406,6 @@ async function seed(): Promise<void> {
       {
         id: DEMO_IDS.lotBreadId,
         productId: DEMO_IDS.productBreadId,
-        batchNumber: 'BATCH-BREAD-01',
         costPrice: 28,
         mrp: 42,
         manufactureDate: now,

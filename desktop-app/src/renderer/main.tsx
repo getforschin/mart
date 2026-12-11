@@ -1,7 +1,10 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { initMartI18n } from '@mart/i18n';
 import App from './App';
 import './styles/global.css';
+
+initMartI18n();
 
 const rootElement = document.getElementById('root');
 

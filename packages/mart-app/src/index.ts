@@ -98,9 +98,23 @@ export {
   applyColorScheme,
   mergeAppearanceSettings,
   normalizeColorScheme,
+  normalizeUiLocale,
   readCachedAppearance,
+  readCachedAppearanceLocale,
   resolveAppearanceTenantKey,
   writeCachedAppearance,
 } from './appearance';
-export type { MartAppearanceSettings, MartColorScheme } from './appearance';
+export type { MartAppearanceSettings, MartColorScheme, MartUiLocale } from './appearance';
 export * from './types';
+
+export {
+  initMartI18n,
+  setMartLocale,
+  getMartLocale,
+  LanguageSwitcher,
+  displayProductName,
+  displayCatalogField,
+  catalogSearchBlob,
+  useTranslation,
+} from '@mart/i18n';
+export type { MartLocale } from '@mart/i18n';

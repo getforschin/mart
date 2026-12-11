@@ -23,6 +23,7 @@
     "backend:install": "npm install --prefix central-backend",
     "backend:build": "npm run build --prefix central-backend",
     "backend:seed": "npm run seed --prefix central-backend",
+    "translate:catalog": "npm run translate:catalog --prefix central-backend",
     "import:stock": "python3 scripts/import-stock-sheet.py",
     "import:stock:railway": "python3 scripts/import-stock-sheet.py --railway",
     "import:stock:railway-api": "python3 scripts/push-stock-to-railway.py",

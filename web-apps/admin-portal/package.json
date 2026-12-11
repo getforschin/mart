@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@mart/app": "file:../../packages/mart-app",
+    "@mart/i18n": "file:../../packages/mart-i18n",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.26.2",

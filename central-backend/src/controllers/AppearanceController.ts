@@ -15,11 +15,13 @@ import { createAppError } from '../core/interceptors/error-handler.middleware';
 import {
   appearanceService,
   type AppearanceColorScheme,
+  type AppearanceLocale,
   type AppearanceSettingsDto,
 } from '../core/services/appearance.service';
 
 interface UpdateAppearanceBody {
   colorScheme?: AppearanceColorScheme;
+  locale?: AppearanceLocale;
 }
 
 function actorFromRequest(req: ExpressRequest): { userId: string; role: string; tenantId: string } {

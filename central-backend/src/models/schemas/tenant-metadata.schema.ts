@@ -17,11 +17,16 @@ export class TenantThemeVariables {
   fontFamily!: string;
 }
 
-/** UI appearance (light/dark) — shared by admin web + POS for the tenant. */
+/** UI appearance (light/dark + locale) — shared by admin web + POS for the tenant. */
 export class TenantAppearanceSettings {
   @IsOptional()
   @IsString()
   colorScheme?: 'light' | 'dark';
+
+  /** UI language preference. Default en when unset. */
+  @IsOptional()
+  @IsString()
+  locale?: 'en' | 'hi';
 
   @IsOptional()
   @IsString()

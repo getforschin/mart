@@ -14,7 +14,6 @@ import { LotInventoryStock } from './lot-inventory-stock.entity';
 import { OrderItem } from './order-item.entity';
 
 @Entity('product_lots')
-@Index('idx_product_lots_batch_number', ['batchNumber'])
 @Index('idx_product_lots_expiry_date', ['expiryDate'])
 @Index('idx_product_lots_product_id', ['productId'])
 export class ProductLot {
@@ -23,9 +22,6 @@ export class ProductLot {
 
   @Column({ type: 'uuid' })
   productId!: string;
-
-  @Column({ type: 'varchar', length: 128 })
-  batchNumber!: string;
 
   @Column({ type: 'decimal', precision: 12, scale: 2 })
   costPrice!: number;

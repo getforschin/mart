@@ -36,6 +36,10 @@ export class Product {
   @Column({ type: 'varchar', length: 512 })
   name!: string;
 
+  /** Hindi display name (Gemini batch / manual). Falls back to `name` in UI. */
+  @Column({ type: 'varchar', length: 512, nullable: true })
+  nameHi!: string | null;
+
   /** STANDARD = normal SKU; BULK = warehouse raw; PACK = sellable pack with recipe. */
   @Column({ type: 'enum', enum: ProductKind, default: ProductKind.STANDARD })
   productKind!: ProductKind;
@@ -55,11 +59,20 @@ export class Product {
   @Column({ type: 'varchar', length: 128, nullable: true })
   company!: string | null;
 
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  companyHi!: string | null;
+
   @Column({ type: 'varchar', length: 32, nullable: true })
   size!: string | null;
 
   @Column({ type: 'varchar', length: 32, nullable: true })
+  sizeHi!: string | null;
+
+  @Column({ type: 'varchar', length: 32, nullable: true })
   color!: string | null;
+
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  colorHi!: string | null;
 
   @Column({ type: 'varchar', length: 16, nullable: true })
   hsnCode!: string | null;
@@ -68,13 +81,25 @@ export class Product {
   category!: string | null;
 
   @Column({ type: 'varchar', length: 128, nullable: true })
+  categoryHi!: string | null;
+
+  @Column({ type: 'varchar', length: 128, nullable: true })
   brand!: string | null;
+
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  brandHi!: string | null;
 
   @Column({ type: 'varchar', length: 128, nullable: true })
   subCategory!: string | null;
 
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  subCategoryHi!: string | null;
+
   @Column({ type: 'varchar', length: 32, nullable: true })
   unit!: string | null;
+
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  unitHi!: string | null;
 
   @Column({ type: 'decimal', precision: 5, scale: 2, default: 0 })
   gstPercent!: number;
@@ -96,6 +121,13 @@ export class Product {
 
   @Column({ type: 'text', nullable: true })
   description!: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  descriptionHi!: string | null;
+
+  /** Last successful Gemini (or manual) Hindi fill for catalog locale fields. */
+  @Column({ type: 'timestamptz', nullable: true })
+  localeTranslatedAt!: Date | null;
 
   @Column({ type: 'varchar', length: 512, nullable: true })
   imageUrl!: string | null;

@@ -103,13 +103,21 @@ export interface LocalProductLot {
   id: string;
   productId: string;
   productName: string;
+  productNameHi?: string;
   productSku: string;
   baseBarcode: string;
   company: string;
+  companyHi?: string;
   size: string;
   color: string;
   hsnCode: string;
-  batchNumber: string;
+  category?: string;
+  categoryHi?: string;
+  brand?: string;
+  brandHi?: string;
+  unit?: string;
+  unitHi?: string;
+  batchNumber?: string;
   costPrice: number;
   mrp: number;
   saleRate: number;
@@ -145,7 +153,7 @@ export interface CartLineItem {
   size: string;
   color: string;
   hsnCode: string;
-  batchNumber: string;
+  batchNumber?: string;
   serialNumber: string;
   priceType: string;
   boxQty: number;
@@ -328,6 +336,7 @@ export interface LoginRequest {
 export interface ProductSearchHit {
   productId: string;
   productName: string;
+  productNameHi?: string;
   productSku: string;
   baseBarcode: string;
   company: string;
@@ -350,7 +359,7 @@ export interface ReturnableLineHit {
   baseBarcode: string;
   company: string;
   size: string;
-  batchNumber: string;
+  batchNumber?: string;
   mrp: number;
   unitPrice: number;
   discountPercent: number;

@@ -112,8 +112,8 @@ export function buildWebReceiptHtml(
           : '';
       const detail = compact
         ? ''
-        : item.batchNumber || item.barcode
-          ? `<div class="muted">${escapeHtml(item.batchNumber || item.barcode || '')}</div>`
+        : item.barcode
+          ? `<div class="muted">${escapeHtml(item.barcode)}</div>`
           : '';
       return `<tr>
         <td>${name}${detail}${disc}</td>

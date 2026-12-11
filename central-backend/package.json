@@ -8,6 +8,7 @@
     "start": "node dist/server.js",
     "dev": "npm run build && ts-node-dev --respawn --transpile-only src/server.ts",
     "seed": "ts-node --transpile-only scripts/seed.ts",
+    "translate:catalog": "ts-node --transpile-only scripts/translate-catalog-hi.ts",
     "setup": "npm install && npm run build && npm run seed",
     "test": "vitest run",
     "test:watch": "vitest",

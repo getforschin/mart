@@ -39,6 +39,118 @@ export function discountPercentFromMrpSale(mrp: number, saleRate: number): numbe
   return round2(Math.max(0, Math.min(100, ((base - sale) / base) * 100)));
 }
 
+export interface ReturnLinePricingInput {
+  mrp: number;
+  unitPrice: number;
+  quantitySold: number;
+  discountPercent?: number;
+  discountAmount?: number;
+  netAmount?: number;
+}
+
+/**
+ * Build return cart pricing from a sold line.
+ * Prefer stored paid amount (net / line discount) over raw MRP.
+ */
+export function resolveReturnLinePricing(input: ReturnLinePricingInput): {
+  mrp: number;
+  unitPrice: number;
+  discountPercent: number;
+} {
+  const mrp = Number(input.mrp) > 0 ? Number(input.mrp) : Number(input.unitPrice) || 0;
+  const qty = Math.max(1, Number(input.quantitySold) || 1);
+  const explicitPercent = Number(input.discountPercent) || 0;
+  if (explicitPercent > 0) {
+    return { mrp, unitPrice: mrp, discountPercent: round2(explicitPercent) };
+  }
+
+  const discountAmount = Number(input.discountAmount) || 0;
+  if (discountAmount > 0) {
+    const paidUnit = round2(Math.max(0, mrp * qty - discountAmount) / qty);
+    return {
+      mrp,
+      unitPrice: mrp,
+      discountPercent: discountPercentFromMrpSale(mrp, paidUnit),
+    };
+  }
+
+  const netAmount = Number(input.netAmount);
+  if (Number.isFinite(netAmount) && netAmount > 0) {
+    const paidUnit = round2(netAmount / qty);
+    const inferred = discountPercentFromMrpSale(mrp, paidUnit);
+    if (inferred > 0) {
+      return { mrp, unitPrice: mrp, discountPercent: inferred };
+    }
+  }
+
+  const fromUnit = discountPercentFromMrpSale(mrp, Number(input.unitPrice) || 0);
+  return { mrp, unitPrice: mrp, discountPercent: fromUnit };
+}
+
+/**
+ * For legacy invoices that stored MRP lines + header discountTotal only,
+ * allocate invoice discount by line gross so returns refund the paid price.
+ */
+export function allocateInvoiceDiscountToLine(args: {
+  unitPrice: number;
+  quantity: number;
+  mrp?: number;
+  discountPercent?: number;
+  discountAmount?: number;
+  netAmount?: number;
+  invoiceGross: number;
+  invoiceDiscountTotal: number;
+}): { discountPercent: number; discountAmount: number; netAmount: number } {
+  const qty = Math.max(0, Number(args.quantity) || 0);
+  const unitPrice = Number(args.unitPrice) || 0;
+  const lineGross = round2(unitPrice * qty);
+  const mrp = Number(args.mrp) > 0 ? Number(args.mrp) : unitPrice;
+  const explicitPercent = Number(args.discountPercent) || 0;
+  const explicitAmount = Number(args.discountAmount) || 0;
+  const storedNet = Number(args.netAmount);
+
+  const hasLineDiscount =
+    explicitPercent > 0 ||
+    explicitAmount > 0 ||
+    (Number.isFinite(storedNet) && storedNet > 0 && storedNet < lineGross - 0.009);
+
+  if (hasLineDiscount) {
+    const discountAmount =
+      explicitAmount > 0
+        ? round2(explicitAmount)
+        : explicitPercent > 0
+          ? lineDiscountAmount(unitPrice, qty, explicitPercent)
+          : round2(Math.max(0, lineGross - storedNet));
+    const netAmount =
+      Number.isFinite(storedNet) && storedNet > 0
+        ? round2(storedNet)
+        : round2(Math.max(0, lineGross - discountAmount));
+    const discountPercent =
+      explicitPercent > 0
+        ? round2(explicitPercent)
+        : discountPercentFromMrpSale(mrp, qty > 0 ? netAmount / qty : 0);
+    return { discountPercent, discountAmount, netAmount };
+  }
+
+  const invoiceGross = Number(args.invoiceGross) || 0;
+  const invoiceDiscount = Number(args.invoiceDiscountTotal) || 0;
+  if (invoiceDiscount > 0 && invoiceGross > 0 && lineGross > 0) {
+    const discountAmount = round2(invoiceDiscount * (lineGross / invoiceGross));
+    const netAmount = round2(Math.max(0, lineGross - discountAmount));
+    return {
+      discountPercent: discountPercentFromMrpSale(mrp, qty > 0 ? netAmount / qty : 0),
+      discountAmount,
+      netAmount,
+    };
+  }
+
+  return {
+    discountPercent: 0,
+    discountAmount: 0,
+    netAmount: Number.isFinite(storedNet) && storedNet > 0 ? round2(storedNet) : lineGross,
+  };
+}
+
 export function lineDiscountAmount(unitPrice: number, quantity: number, discountPercent: number): number {
   const lineSale = round2(unitPrice * quantity);
   return round2((lineSale * Math.max(0, Math.min(100, discountPercent || 0))) / 100);

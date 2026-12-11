@@ -630,6 +630,9 @@ export interface CreateSaleInput {
     lotId: string;
     quantity: number;
     unitPrice: number;
+    mrp?: number;
+    discountPercent?: number;
+    discountAmount?: number;
   }>;
 }
 
@@ -710,6 +713,8 @@ export interface MartReturnableLineHit {
   mrp: number;
   unitPrice: number;
   discountPercent: number;
+  discountAmount?: number;
+  netAmount?: number;
   quantitySold: number;
   quantityReturned: number;
   quantityReturnable: number;

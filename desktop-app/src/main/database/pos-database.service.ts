@@ -1,7 +1,12 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDatabase } from './sqlite-manager';
 import { AuthService } from './auth.service';
-import { computeChangeDue, computeInvoiceTotals as computeTotals } from '../../shared/billing-math';
+import {
+  allocateInvoiceDiscountToLine,
+  computeChangeDue,
+  computeInvoiceTotals as computeTotals,
+  round2,
+} from '../../shared/billing-math';
 import { generateInternalEan13 } from '../../shared/barcode-utils';
 import { matchesCustomerSearch, rankCustomerMatch } from '../../shared/customer-search';
 import { matchesItemSearch, parseItemSearchQuery } from '../../shared/item-search';
@@ -2372,6 +2377,7 @@ export class PosDatabaseService {
                 o.customer_mobile,
                 o.customer_payload,
                 o.final_payable AS invoice_total,
+                o.discount_total AS invoice_discount_total,
                 o.created_at AS sold_at,
                 i.id AS order_item_id,
                 i.product_id,
@@ -2380,13 +2386,20 @@ export class PosDatabaseService {
                 i.unit_price,
                 i.mrp,
                 i.discount_percent,
+                i.discount_amount,
+                i.net_amount,
                 i.barcode,
                 i.batch_number,
                 i.company,
                 i.size,
                 COALESCE(l.product_name, '') AS product_name,
                 COALESCE(l.product_sku, '') AS product_sku,
-                COALESCE(NULLIF(l.base_barcode, ''), NULLIF(i.barcode, ''), '') AS base_barcode
+                COALESCE(NULLIF(l.base_barcode, ''), NULLIF(i.barcode, ''), '') AS base_barcode,
+                (
+                  SELECT COALESCE(SUM(oi2.unit_price * oi2.quantity), 0)
+                  FROM order_items_local oi2
+                  WHERE oi2.order_id = o.id
+                ) AS invoice_gross
          FROM order_items_local i
          JOIN order_invoices_local o ON o.id = i.order_id
          LEFT JOIN product_lots_local l ON l.id = i.lot_id
@@ -2433,6 +2446,16 @@ export class PosDatabaseService {
       const unitPrice = Number(row.unit_price ?? 0);
       const mrp = Number(row.mrp ?? 0);
       const qtySold = Number(row.qty_sold ?? 0);
+      const priced = allocateInvoiceDiscountToLine({
+        unitPrice,
+        quantity: qtySold,
+        mrp,
+        discountPercent: Number(row.discount_percent ?? 0),
+        discountAmount: Number(row.discount_amount ?? 0),
+        netAmount: Number(row.net_amount ?? 0),
+        invoiceGross: Number(row.invoice_gross ?? 0),
+        invoiceDiscountTotal: Number(row.invoice_discount_total ?? 0),
+      });
 
       let payload: Record<string, string> = {};
       try {
@@ -2453,7 +2476,7 @@ export class PosDatabaseService {
         sku: productSku,
         barcode: baseBarcode,
         company: company || customerMobile,
-        prices: [mrp, unitPrice].filter((n) => Number.isFinite(n) && n > 0),
+        prices: [mrp, unitPrice, priced.netAmount].filter((n) => Number.isFinite(n) && n > 0),
       });
       const matchesBill =
         customerName.toLowerCase().includes(qLower) ||
@@ -2468,6 +2491,12 @@ export class PosDatabaseService {
       const existing = aggregated.get(aggKey);
       if (existing) {
         existing.quantitySold += qtySold;
+        if (existing.netAmount != null) {
+          existing.netAmount = round2(Number(existing.netAmount) + priced.netAmount);
+        }
+        if (existing.discountAmount != null) {
+          existing.discountAmount = round2(Number(existing.discountAmount) + priced.discountAmount);
+        }
         continue;
       }
 
@@ -2485,7 +2514,9 @@ export class PosDatabaseService {
         batchNumber: String(row.batch_number ?? ''),
         mrp,
         unitPrice,
-        discountPercent: Number(row.discount_percent ?? 0),
+        discountPercent: priced.discountPercent,
+        discountAmount: priced.discountAmount,
+        netAmount: priced.netAmount,
         quantitySold: qtySold,
         quantityReturned: 0,
         quantityReturnable: 0,
@@ -2494,7 +2525,7 @@ export class PosDatabaseService {
         customerId: payload.id ? String(payload.id) : null,
         invoiceTotal: Number(row.invoice_total ?? 0),
         soldAt: String(row.sold_at ?? ''),
-        prices: [mrp, unitPrice].filter((n) => Number.isFinite(n) && n > 0),
+        prices: [mrp, unitPrice, priced.netAmount].filter((n) => Number.isFinite(n) && n > 0),
       });
     }
 

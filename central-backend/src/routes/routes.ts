@@ -6,8 +6,6 @@ import {  fetchMiddlewares, ExpressTemplateService } from '@tsoa/runtime';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { WhatsAppController } from './../controllers/WhatsAppController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-import { VoiceBillingController } from './../controllers/VoiceBillingController';
-// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { SyncController } from './../controllers/SyncController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { SupportController } from './../controllers/SupportController';
@@ -110,50 +108,6 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "VoiceBillingToolName": {
-        "dataType": "refAlias",
-        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["billing_new_bill"]},{"dataType":"enum","enums":["billing_get_cart"]},{"dataType":"enum","enums":["billing_clear_cart"]},{"dataType":"enum","enums":["billing_set_sale_type"]},{"dataType":"enum","enums":["customer_search"]},{"dataType":"enum","enums":["customer_select"]},{"dataType":"enum","enums":["customer_create"]},{"dataType":"enum","enums":["customer_clear"]},{"dataType":"enum","enums":["barcode_resolve"]},{"dataType":"enum","enums":["billing_search_products"]},{"dataType":"enum","enums":["billing_select_product"]},{"dataType":"enum","enums":["billing_pick_lot"]},{"dataType":"enum","enums":["billing_set_line_qty"]},{"dataType":"enum","enums":["billing_remove_line"]},{"dataType":"enum","enums":["billing_set_payment_channel"]},{"dataType":"enum","enums":["billing_set_amount_tendered"]},{"dataType":"enum","enums":["billing_preview_totals"]},{"dataType":"enum","enums":["billing_save_sale"]}],"validators":{}},
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "Record_string.unknown_": {
-        "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{},"additionalProperties":{"dataType":"any"},"validators":{}},
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "VoiceToolResult": {
-        "dataType": "refObject",
-        "properties": {
-            "ok": {"dataType":"boolean","required":true},
-            "tool": {"dataType":"union","subSchemas":[{"ref":"VoiceBillingToolName"},{"dataType":"enum","enums":["list_tools"]},{"dataType":"enum","enums":["create_session"]}],"required":true},
-            "sessionId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "speakHint": {"dataType":"string","required":true},
-            "nextAction": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "data": {"ref":"Record_string.unknown_","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "CreateVoiceSessionBody": {
-        "dataType": "refObject",
-        "properties": {
-            "facilityId": {"dataType":"string","required":true},
-            "cashierId": {"dataType":"string"},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "InvokeVoiceToolBody": {
-        "dataType": "refObject",
-        "properties": {
-            "sessionId": {"dataType":"string"},
-            "tool": {"ref":"VoiceBillingToolName","required":true},
-            "args": {"ref":"Record_string.unknown_"},
-            "facilityId": {"dataType":"string"},
-            "cashierId": {"dataType":"string"},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "SyncResultStatus": {
         "dataType": "refEnum",
         "enums": ["ACCEPTED","DUPLICATE","REJECTED"],
@@ -180,6 +134,11 @@ const models: TsoaRoute.Models = {
             "results": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncEventResultDto"},"required":true},
         },
         "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "Record_string.unknown_": {
+        "dataType": "refAlias",
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{},"additionalProperties":{"dataType":"any"},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ApiErrorResponse": {
@@ -1219,7 +1178,8 @@ const models: TsoaRoute.Models = {
             "discountTotal": {"dataType":"double"},
             "saleType": {"dataType":"string"},
             "returnOfInvoiceId": {"dataType":"string"},
-            "items": {"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"unitPrice":{"dataType":"double","required":true},"quantity":{"dataType":"double","required":true},"lotId":{"dataType":"string","required":true},"productId":{"dataType":"string","required":true}}},"required":true},
+            "amountTendered": {"dataType":"double"},
+            "items": {"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"discountAmount":{"dataType":"double"},"discountPercent":{"dataType":"double"},"mrp":{"dataType":"double"},"unitPrice":{"dataType":"double","required":true},"quantity":{"dataType":"double","required":true},"lotId":{"dataType":"string","required":true},"productId":{"dataType":"string","required":true}}},"required":true},
         },
         "additionalProperties": false,
     },
@@ -2283,101 +2243,6 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'cancelBroadcast',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVoiceBillingController_listTools: Record<string, TsoaRoute.ParameterSchema> = {
-                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
-        };
-        app.get('/api/v1/voice-billing/tools',
-            authenticateMiddleware([{"tenantHeader":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VoiceBillingController)),
-            ...(fetchMiddlewares<RequestHandler>(VoiceBillingController.prototype.listTools)),
-
-            async function VoiceBillingController_listTools(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVoiceBillingController_listTools, request, response });
-
-                const controller = new VoiceBillingController();
-
-              await templateService.apiHandler({
-                methodName: 'listTools',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVoiceBillingController_createSession: Record<string, TsoaRoute.ParameterSchema> = {
-                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
-                body: {"in":"body","name":"body","required":true,"ref":"CreateVoiceSessionBody"},
-        };
-        app.post('/api/v1/voice-billing/session',
-            authenticateMiddleware([{"tenantHeader":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VoiceBillingController)),
-            ...(fetchMiddlewares<RequestHandler>(VoiceBillingController.prototype.createSession)),
-
-            async function VoiceBillingController_createSession(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVoiceBillingController_createSession, request, response });
-
-                const controller = new VoiceBillingController();
-
-              await templateService.apiHandler({
-                methodName: 'createSession',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: 201,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVoiceBillingController_invoke: Record<string, TsoaRoute.ParameterSchema> = {
-                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
-                body: {"in":"body","name":"body","required":true,"ref":"InvokeVoiceToolBody"},
-        };
-        app.post('/api/v1/voice-billing/invoke',
-            authenticateMiddleware([{"tenantHeader":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VoiceBillingController)),
-            ...(fetchMiddlewares<RequestHandler>(VoiceBillingController.prototype.invoke)),
-
-            async function VoiceBillingController_invoke(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVoiceBillingController_invoke, request, response });
-
-                const controller = new VoiceBillingController();
-
-              await templateService.apiHandler({
-                methodName: 'invoke',
                 controller,
                 response,
                 next,

@@ -25,7 +25,16 @@ interface SaleBody {
   discountTotal?: number;
   saleType?: string;
   returnOfInvoiceId?: string;
-  items: Array<{ productId: string; lotId: string; quantity: number; unitPrice: number }>;
+  amountTendered?: number;
+  items: Array<{
+    productId: string;
+    lotId: string;
+    quantity: number;
+    unitPrice: number;
+    mrp?: number;
+    discountPercent?: number;
+    discountAmount?: number;
+  }>;
 }
 
 interface AmendSaleBody {

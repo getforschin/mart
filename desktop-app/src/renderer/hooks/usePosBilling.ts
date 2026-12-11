@@ -5,6 +5,7 @@ import {
   computeChangeDue,
   discountPercentFromMrpSale,
   recalcLineNet,
+  resolveReturnLinePricing,
   round2,
 } from '../../shared/billing-math';
 import {
@@ -353,17 +354,20 @@ export function usePosBilling(session: PosSession) {
       }
     }
 
-    const mrp = hit.mrp > 0 ? hit.mrp : hit.unitPrice;
-    const discountPercent =
-      hit.discountPercent > 0
-        ? hit.discountPercent
-        : discountPercentFromMrpSale(mrp, hit.unitPrice);
+    const priced = resolveReturnLinePricing({
+      mrp: hit.mrp,
+      unitPrice: hit.unitPrice,
+      quantitySold: hit.quantitySold,
+      discountPercent: hit.discountPercent,
+      discountAmount: hit.discountAmount,
+      netAmount: hit.netAmount,
+    });
 
     setCartItems((prev) => {
       const existing = prev.find(
         (item) =>
           item.lotId === hit.lotId &&
-          item.unitPrice === hit.unitPrice &&
+          item.unitPrice === priced.unitPrice &&
           item.maxQuantity != null,
       );
       if (existing) {
@@ -395,12 +399,12 @@ export function usePosBilling(session: PosSession) {
         quantity: 1,
         maxQuantity: hit.quantityReturnable,
         purchaseRate: 0,
-        mrp,
-        unitPrice: mrp,
-        discountPercent,
+        mrp: priced.mrp,
+        unitPrice: priced.unitPrice,
+        discountPercent: priced.discountPercent,
         discountAmount: 0,
         calculatedTax: 0,
-        netAmount: mrp,
+        netAmount: priced.mrp,
         expiryDate: '',
       });
       setSelectedLineId(line.lineId);

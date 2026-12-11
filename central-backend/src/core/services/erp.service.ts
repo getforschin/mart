@@ -58,7 +58,7 @@ import {
   shouldPostSchedule,
 } from './purchase-finance';
 import { assertFacilityInTenant } from '../security/facility-scope';
-import { stockDeltaForSaleType } from './billing-math';
+import { lineDiscountAmount, round2, stockDeltaForSaleType } from './billing-math';
 
 function num(value: unknown): number {
   return Number(value ?? 0);
@@ -1783,7 +1783,16 @@ export class ErpService {
       discountTotal?: number;
       saleType?: string;
       returnOfInvoiceId?: string;
-      items: Array<{ productId: string; lotId: string; quantity: number; unitPrice: number }>;
+      amountTendered?: number;
+      items: Array<{
+        productId: string;
+        lotId: string;
+        quantity: number;
+        unitPrice: number;
+        mrp?: number;
+        discountPercent?: number;
+        discountAmount?: number;
+      }>;
     },
   ): Promise<OrderInvoice> {
     await assertFacilityInTenant(tenantId, payload.facilityId);
@@ -1800,7 +1809,11 @@ export class ErpService {
       const invoiceNumber = this.buildDatetimeInvoiceNumber();
       let subtotal = 0;
       let taxTotal = 0;
+      let lineDiscountSum = 0;
       const orderItems: OrderItem[] = [];
+      const hasLineDiscounts = payload.items.some(
+        (item) => (item.discountAmount ?? 0) > 0 || (item.discountPercent ?? 0) > 0,
+      );
 
       for (const item of payload.items) {
         const stock = await manager.findOne(LotInventoryStock, {
@@ -1821,10 +1834,16 @@ export class ErpService {
         await manager.save(stock);
 
         // Tax-off policy for this cycle: prices are final; GST breakup deferred.
-        const net = item.unitPrice * item.quantity;
+        const discountPercent = item.discountPercent ?? 0;
+        const discountAmount =
+          item.discountAmount != null && item.discountAmount > 0
+            ? round2(item.discountAmount)
+            : lineDiscountAmount(item.unitPrice, item.quantity, discountPercent);
+        const net = round2(item.unitPrice * item.quantity - discountAmount);
         const tax = 0;
         subtotal += net;
         taxTotal += tax;
+        lineDiscountSum = round2(lineDiscountSum + discountAmount);
         const [product, lot] = await Promise.all([
           manager.findOne(Product, { where: { id: item.productId } }),
           manager.findOne(ProductLot, { where: { id: item.lotId } }),
@@ -1838,9 +1857,9 @@ export class ErpService {
             unitPrice: item.unitPrice,
             calculatedTax: tax,
             netAmount: net,
-            discountPercent: 0,
-            discountAmount: 0,
-            mrp: item.unitPrice,
+            discountPercent,
+            discountAmount,
+            mrp: item.mrp ?? item.unitPrice,
             barcode: product?.baseBarcode ?? lot?.lotBarcode ?? null,
             batchNumber: lot?.batchNumber ?? null,
           }),
@@ -1860,8 +1879,16 @@ export class ErpService {
         );
       }
 
-      const discountTotal = payload.discountTotal ?? 0;
-      const finalPayable = Math.max(0, subtotal + taxTotal - discountTotal);
+      const headerDiscount = payload.discountTotal ?? 0;
+      // Legacy clients put all discount in header with undiscounted line nets.
+      // New clients send per-line discounts; don't subtract the same amount twice.
+      const billDiscount = hasLineDiscounts
+        ? round2(Math.max(0, headerDiscount - lineDiscountSum))
+        : headerDiscount;
+      const discountTotal = hasLineDiscounts
+        ? round2(lineDiscountSum + billDiscount)
+        : headerDiscount;
+      const finalPayable = Math.max(0, subtotal + taxTotal - billDiscount);
       const paymentChannel =
         saleType === 'CREDIT_SALE' ? PaymentChannel.CREDIT : payload.paymentChannel;
 
@@ -1924,6 +1951,7 @@ export class ErpService {
         taxableValue: subtotal,
         grossSale: subtotal + taxTotal,
         finalPayable,
+        amountTendered: payload.amountTendered ?? 0,
         paymentChannel,
         originSource: payload.originSource,
         isSynced: true,

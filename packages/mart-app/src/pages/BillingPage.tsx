@@ -914,7 +914,14 @@ export function BillingPage(): JSX.Element {
     const discountPercent =
       hit.discountPercent > 0
         ? hit.discountPercent
-        : discountPercentFromMrpSale(mrp, hit.unitPrice);
+        : hit.netAmount != null && hit.netAmount > 0 && hit.quantitySold > 0
+          ? discountPercentFromMrpSale(mrp, hit.netAmount / hit.quantitySold)
+          : hit.discountAmount != null && hit.discountAmount > 0 && hit.quantitySold > 0
+            ? discountPercentFromMrpSale(
+                mrp,
+                Math.max(0, mrp * hit.quantitySold - hit.discountAmount) / hit.quantitySold,
+              )
+            : discountPercentFromMrpSale(mrp, hit.unitPrice);
 
     setCart((prev) => {
       const existing = prev.find(
@@ -1662,7 +1669,8 @@ export function BillingPage(): JSX.Element {
           paymentChannel: saleType === 'CREDIT_SALE' ? 'CREDIT' : paymentChannel,
           saleType,
           returnOfInvoiceId: saleType === 'RETURN' ? returnOfInvoiceId ?? undefined : undefined,
-          discountTotal: totals.discountAmount,
+          // Line discounts are sent on items; keep header at 0 to avoid double-counting.
+          discountTotal: 0,
           amountTendered:
             paymentChannel === 'CASH' &&
             saleType !== 'CREDIT_SALE' &&
@@ -1675,6 +1683,9 @@ export function BillingPage(): JSX.Element {
             lotId: line.lotId,
             quantity: line.quantity,
             unitPrice: line.unitPrice,
+            mrp: line.mrp,
+            discountPercent: line.discountPercent,
+            discountAmount: line.discountAmount,
           })),
         });
         setMessage(

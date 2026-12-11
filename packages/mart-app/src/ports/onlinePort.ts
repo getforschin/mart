@@ -1053,6 +1053,9 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
             lotId: i.lotId,
             quantity: i.quantity,
             unitPrice: i.unitPrice,
+            mrp: i.mrp,
+            discountPercent: i.discountPercent,
+            discountAmount: i.discountAmount,
           })),
         }),
       });
@@ -1171,6 +1174,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       const hits: MartReturnableLineHit[] = [];
       const qLower = trimmed.toLowerCase();
       const qDigits = trimmed.replace(/\D/g, '');
+      const round2 = (n: number) => Math.round(n * 100) / 100;
       for (const sale of sales) {
         if (sale.saleType === 'RETURN') continue;
         if (sale.status && !['COMPLETED', 'RETURNED'].includes(sale.status)) continue;
@@ -1178,7 +1182,13 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
         const customerMobile = sale.customerMobile ?? '';
         const invoiceNumber = sale.invoiceNumber ?? '';
         const invoiceDigits = invoiceNumber.replace(/\D/g, '');
-        for (const item of sale.items ?? []) {
+        const saleItems = sale.items ?? [];
+        const invoiceGross = saleItems.reduce(
+          (sum, line) => sum + Number(line.unitPrice || 0) * Number(line.quantity || 0),
+          0,
+        );
+        const invoiceDiscountTotal = Number(sale.discountTotal) || 0;
+        for (const item of saleItems) {
           const product = nameByProduct.get(item.productId);
           const lot = stockByLot.get(item.lotId);
           const productName = item.productName || product?.name || 'Item';
@@ -1187,12 +1197,34 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
           const company = lot?.productName ? '' : '';
           const unitPrice = item.unitPrice;
           const mrp = item.mrp ?? unitPrice;
+          const lineGross = round2(unitPrice * item.quantity);
+          const explicitPercent = Number(item.discountPercent) || 0;
+          const explicitAmount = Number(item.discountAmount) || 0;
+          const storedNet = Number(item.netAmount);
+          const hasLineDiscount =
+            explicitPercent > 0 ||
+            explicitAmount > 0 ||
+            (Number.isFinite(storedNet) && storedNet > 0 && storedNet < lineGross - 0.009);
+          let discountPercent = explicitPercent;
+          let discountAmount = explicitAmount;
+          let netAmount =
+            Number.isFinite(storedNet) && storedNet > 0 ? storedNet : lineGross;
+          // Legacy bills: MRP on lines + header discount only → allocate paid amount.
+          if (!hasLineDiscount && invoiceDiscountTotal > 0 && invoiceGross > 0 && lineGross > 0) {
+            discountAmount = round2(invoiceDiscountTotal * (lineGross / invoiceGross));
+            netAmount = round2(Math.max(0, lineGross - discountAmount));
+            const paidUnit = item.quantity > 0 ? netAmount / item.quantity : 0;
+            discountPercent =
+              mrp > 0 && paidUnit > 0 && paidUnit < mrp
+                ? round2(Math.max(0, Math.min(100, ((mrp - paidUnit) / mrp) * 100)))
+                : 0;
+          }
           const matchesProduct = matchesItemSearch(trimmed, {
             name: productName,
             sku: productSku,
             barcode: baseBarcode,
             company: customerName,
-            prices: [mrp, unitPrice].filter((n) => Number.isFinite(n) && n > 0),
+            prices: [mrp, unitPrice, netAmount].filter((n) => Number.isFinite(n) && n > 0),
           });
           const matchesBill =
             customerName.toLowerCase().includes(qLower) ||
@@ -1233,7 +1265,9 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
             batchNumber: item.batchNumber ?? lot?.batchNumber ?? '',
             mrp,
             unitPrice,
-            discountPercent: item.discountPercent ?? 0,
+            discountPercent,
+            discountAmount,
+            netAmount,
             quantitySold: item.quantity,
             quantityReturned: returnedForThis,
             quantityReturnable,

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allocateInvoiceDiscountToLine,
   computeChangeDue,
   computeInvoiceTotals,
   discountPercentFromMrpSale,
   lineDiscountAmount,
   recalcLineNet,
+  resolveReturnLinePricing,
   stockDeltaForSaleType,
 } from './billing-math';
 
@@ -52,5 +54,29 @@ describe('billing-math', () => {
   it('returns signed stock delta by sale type', () => {
     expect(stockDeltaForSaleType('CASH_SALE', 3)).toBe(-3);
     expect(stockDeltaForSaleType('RETURN', 3)).toBe(3);
+  });
+
+  it('refunds paid sale rate instead of MRP for legacy header-discount bills', () => {
+    const allocated = allocateInvoiceDiscountToLine({
+      unitPrice: 400,
+      quantity: 1,
+      mrp: 400,
+      discountPercent: 0,
+      discountAmount: 0,
+      netAmount: 400,
+      invoiceGross: 400,
+      invoiceDiscountTotal: 161,
+    });
+    expect(allocated.netAmount).toBe(239);
+    const priced = resolveReturnLinePricing({
+      mrp: 400,
+      unitPrice: 400,
+      quantitySold: 1,
+      discountPercent: allocated.discountPercent,
+      discountAmount: allocated.discountAmount,
+      netAmount: allocated.netAmount,
+    });
+    expect(priced.discountPercent).toBeGreaterThan(40);
+    expect(Math.round(400 * (1 - priced.discountPercent / 100))).toBe(239);
   });
 });

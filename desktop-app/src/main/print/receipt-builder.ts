@@ -8,6 +8,21 @@ import { InvoiceStatus, PaymentChannel } from '../../shared/types';
 import { EscPosEncoder } from './escpos-encoder';
 import { qrPayloadToSvg } from './qr-svg';
 
+export const RECEIPT_FOOTER_TEXT = 'Thankyou!! Visit Again...';
+
+/**
+ * Bill number for the printed slip: the date is already printed, so drop the
+ * date part of "DDMMYYYY-0001" (and "INV-YYYYMMDD-HHmmss-SSS"). Stored numbers are unchanged.
+ */
+export function shortInvoiceNumber(value: string): string {
+  const v = value.trim();
+  const daily = /^\d{8}-(\d+)$/.exec(v);
+  if (daily) return daily[1]!;
+  const stamped = /^INV-\d{8}-(\d{6}-\d{3})$/.exec(v);
+  if (stamped) return stamped[1]!;
+  return v;
+}
+
 export interface ReceiptRenderContext {
   invoice: LocalOrderInvoice;
   config: PosConfig;
@@ -23,7 +38,7 @@ export interface UpiPayInfo {
 }
 
 function money(value: number): string {
-  return `Rs ${value.toFixed(2)}`;
+  return `₹${value.toFixed(2)}`;
 }
 
 function shopTitle(ctx: ReceiptRenderContext): string {
@@ -65,58 +80,100 @@ function writeHeader(encoder: EscPosEncoder, ctx: ReceiptRenderContext, compact:
   if (profile.phone) encoder.textLine(`Ph: ${profile.phone}`);
   if (profile.gstin) encoder.textLine(`GSTIN: ${profile.gstin}`);
   if (profile.fssai) encoder.textLine(`FSSAI: ${profile.fssai}`);
-  encoder.line('-');
   encoder.align('left');
 }
 
-function writeMeta(encoder: EscPosEncoder, ctx: ReceiptRenderContext, compact: boolean): void {
+function writeMeta(encoder: EscPosEncoder, ctx: ReceiptRenderContext): void {
   const inv = ctx.invoice;
-  encoder.textLine(`Bill: ${inv.invoiceNumber}`);
+  encoder.textLine(`Bill: ${shortInvoiceNumber(inv.invoiceNumber)}`);
   encoder.textLine(`Date: ${formatWhen(inv.createdAt)}`);
-  if (!compact) {
-    encoder.textLine(`Cashier: ${inv.cashierName || '—'}`);
-    encoder.textLine(`Customer: ${inv.customerPayload?.name || 'Walk-in'}`);
-    encoder.textLine(`Type: ${inv.saleType} / ${inv.paymentChannel}`);
-  } else {
-    encoder.textLine(`${inv.saleType} · ${inv.customerPayload?.name || 'Walk-in'}`);
-  }
-  encoder.line('-');
-  encoder.itemRow('Item', 'Qty', 'Amt');
+  encoder.textLine(`Customer: ${inv.customerPayload?.name || 'Walk-in'}`);
+  if (inv.customerMobile) encoder.textLine(`Mobile: ${inv.customerMobile}`);
   encoder.line('-');
 }
 
-function writeItems(encoder: EscPosEncoder, ctx: ReceiptRenderContext, compact: boolean): void {
-  for (const item of ctx.invoice.items) {
-    encoder.itemRow(item.productName, String(item.quantity), money(item.netAmount));
-    if (!compact) {
-      const detail = [item.batchNumber || item.barcode, item.unitPrice ? `@ ${money(item.unitPrice)}` : '']
-        .filter(Boolean)
-        .join(' · ');
-      if (detail) {
-        encoder.align('left').textLine(`  ${detail}`);
-      }
-      if (item.discountAmount > 0) {
-        encoder.textLine(`  Disc ${item.discountPercent}% -${money(item.discountAmount)}`);
-      }
-    }
-  }
+function plain(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
+/** Total saved versus MRP across all lines. */
+export interface BillHtmlRow {
+  name: string;
+  qty: string;
+  mrp: string;
+  rate: string;
+  total: string;
+}
+
+/** Stack name above the numbers on narrow paper or when any figure is too wide to sit beside it. */
+export function shouldStackBillRows(rows: BillHtmlRow[], paperWidthMm: number): boolean {
+  if (paperWidthMm <= 58) return true;
+  return rows.some((r) => Math.max(r.mrp.length, r.rate.length, r.total.length) > 8);
+}
+
+export function renderBillRowsHtml(
+  rows: BillHtmlRow[],
+  stack: boolean,
+  esc: (value: string) => string,
+): string {
+  return rows
+    .map((r) =>
+      stack
+        ? `<tr><td class="stack-name" colspan="5">${esc(r.name)}</td></tr>
+      <tr class="stack-nums"><td></td><td class="num">${esc(r.qty)}</td><td class="num">${r.mrp}</td><td class="num">${r.rate}</td><td class="num">${r.total}</td></tr>`
+        : `<tr><td class="name">${esc(r.name)}</td><td class="num">${esc(r.qty)}</td><td class="num">${r.mrp}</td><td class="num">${r.rate}</td><td class="num">${r.total}</td></tr>`,
+    )
+    .join('');
+}
+
+export function totalSavings(items: LocalOrderInvoice['items']): number {
+  const saved = items.reduce((sum, item) => {
+    const rate = item.quantity > 0 ? item.netAmount / item.quantity : item.unitPrice;
+    return item.mrp > rate ? sum + (item.mrp - rate) * item.quantity : sum;
+  }, 0);
+  return Math.round(saved * 100) / 100;
+}
+
+function lineRate(item: { quantity: number; netAmount: number; unitPrice: number }): number {
+  return item.quantity > 0 ? item.netAmount / item.quantity : item.unitPrice;
+}
+
+function writeItems(encoder: EscPosEncoder, ctx: ReceiptRenderContext): void {
+  encoder.billTable(
+    ctx.invoice.items.map((item) => {
+      const rate = lineRate(item);
+      return {
+        name: item.productName,
+        qty: String(item.quantity),
+        mrp: plain(item.mrp > 0 ? item.mrp : rate),
+        rate: plain(rate),
+        total: plain(item.netAmount),
+      };
+    }),
+    { name: 'Item', qty: 'Qty', mrp: 'MRP', rate: 'Rate', total: 'Total' },
+  );
   encoder.line('-');
 }
 
 function writeTotals(encoder: EscPosEncoder, ctx: ReceiptRenderContext): void {
   const inv = ctx.invoice;
-  encoder.columnsLeftRight('Subtotal', money(inv.subtotal));
-  if (inv.discountTotal > 0) {
-    encoder.columnsLeftRight('Discount', `-${money(inv.discountTotal)}`);
-  }
+  const netQty = inv.items.reduce((sum, item) => sum + item.quantity, 0);
+  encoder.columnsLeftRight('Net Qty', String(netQty));
   if (Math.abs(inv.roundOff) > 0.001) {
     encoder.columnsLeftRight('Round off', money(inv.roundOff));
   }
-  encoder.bold(true).columnsLeftRight('TOTAL', money(inv.finalPayable)).bold(false);
+  encoder.bold(true).columnsLeftRight('Total', money(inv.finalPayable)).bold(false);
 
   if (inv.paymentChannel === PaymentChannel.CASH && inv.amountTendered > 0) {
     encoder.columnsLeftRight('Tendered', money(inv.amountTendered));
     encoder.columnsLeftRight('Change', money(inv.changeDue));
+  }
+
+  const saved = totalSavings(inv.items);
+  if (saved > 0) {
+    encoder.feed(1).align('center').bold(true);
+    encoder.textLine(`You have saved ${money(saved)}`);
+    encoder.bold(false).align('left');
   }
 }
 
@@ -127,11 +184,10 @@ function writeUpiQrBlock(encoder: EscPosEncoder, ctx: ReceiptRenderContext): voi
   encoder.feed(1).align('center').line('=');
   encoder.bold(true).textLine(`Pay ${info.payeeName}`).bold(false);
   encoder.textLine('Scan UPI QR');
-  encoder.qrcode(info.payload, ctx.settings.paperWidthMm === 58 ? 4 : 5);
+  encoder.qrcode(info.payload, 3);
   encoder.feed(1);
   encoder.bold(true).textLine(`Amount  ${money(Number(info.amount))}`).bold(false);
   encoder.textLine(`UPI  ${info.upiId}`);
-  encoder.textLine(`Bill  ${info.invoiceNumber}`);
   encoder.line('=');
 }
 
@@ -145,24 +201,17 @@ function writeFooter(
   }
 
   encoder.feed(1).align('center');
-  const footers =
-    ctx.settings.shopProfile.footerLines.length > 0
-      ? ctx.settings.shopProfile.footerLines
-      : ['Thank you'];
-  for (const line of footers) encoder.textLine(line);
+  encoder.textLine(RECEIPT_FOOTER_TEXT);
   encoder.align('left');
 }
 
 export function buildEscPosReceipt(ctx: ReceiptRenderContext): Buffer {
   const templateId = resolveTemplate(ctx.settings.templateId, ctx.settings.paperWidthMm);
-  const compact =
-    templateId === 'compact-58' ||
-    (ctx.settings.paperWidthMm === 58 && templateId !== 'upi-fast-pay');
   const encoder = new EscPosEncoder(ctx.settings.paperWidthMm);
 
   writeHeader(encoder, ctx, templateId === 'compact-58');
-  writeMeta(encoder, ctx, templateId === 'compact-58' || compact);
-  writeItems(encoder, ctx, templateId === 'compact-58');
+  writeMeta(encoder, ctx);
+  writeItems(encoder, ctx);
   writeTotals(encoder, ctx);
   writeFooter(encoder, ctx, { upiQr: templateId === 'upi-fast-pay' });
 
@@ -234,36 +283,29 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
   const upiInfo = showUpi ? buildUpiPayInfo(ctx) : null;
   const qrSvg =
     upiInfo != null
-      ? qrPayloadToSvg(upiInfo.payload, width === 58 ? 132 : 168)
+      ? qrPayloadToSvg(upiInfo.payload, width === 58 ? 90 : 110)
       : '';
 
   const addressHtml = (profile.addressLines.length ? profile.addressLines : [ctx.config.facilityName])
     .map((line) => `<div class="meta center">${escapeHtml(line)}</div>`)
     .join('');
 
-  const lines = inv.items
-    .map((item) => {
-      const disc =
-        !compact && item.discountAmount > 0
-          ? `<div class="muted">Disc ${item.discountPercent}% −₹${item.discountAmount.toFixed(2)}</div>`
-          : '';
-      const detail = compact
-        ? ''
-        : `<div class="muted">${escapeHtml(item.batchNumber || item.barcode)}</div>`;
-      return `<tr>
-        <td>${escapeHtml(item.productName)}${detail}${disc}</td>
-        <td class="num">${item.quantity}</td>
-        <td class="num">₹${item.netAmount.toFixed(2)}</td>
-      </tr>`;
-    })
-    .join('');
+  const billRows = inv.items.map((item) => {
+    const rate = item.quantity > 0 ? item.netAmount / item.quantity : item.unitPrice;
+    const mrp = item.mrp > 0 ? item.mrp : rate;
+    return {
+      name: item.productName,
+      qty: String(item.quantity),
+      mrp: mrp.toFixed(2),
+      rate: rate.toFixed(2),
+      total: item.netAmount.toFixed(2),
+    };
+  });
+  const lines = renderBillRowsHtml(billRows, shouldStackBillRows(billRows, width), escapeHtml);
+  const netQty = inv.items.reduce((sum, item) => sum + item.quantity, 0);
+  const saved = totalSavings(inv.items);
 
-  const footer = (profile.footerLines.length
-    ? profile.footerLines
-    : ['Thank you · Prices are final']
-  )
-    .map((line) => `<div class="center meta">${escapeHtml(line)}</div>`)
-    .join('');
+  const footer = `<div class="center meta">${escapeHtml(RECEIPT_FOOTER_TEXT)}</div>`;
 
   const upiBlock =
     showUpi && upiInfo
@@ -274,7 +316,6 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
           <div class="qr-wrap">${qrSvg}</div>
           <div class="upi-amount">₹${escapeHtml(upiInfo.amount)}</div>
           <div class="center meta">UPI: ${escapeHtml(upiInfo.upiId)}</div>
-          <div class="center muted">Bill ${escapeHtml(upiInfo.invoiceNumber)}</div>
           <div class="upi-rule"></div>
         </div>`
       : '';
@@ -316,11 +357,17 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
   .center { text-align: center; }
   table { width: 100%; border-collapse: collapse; margin-top: 6px; }
   th, td { padding: 2px 0; vertical-align: top; color: #000; }
+  .bill-table { table-layout: auto; }
+  .bill-table td.name { overflow-wrap: anywhere; word-break: break-word; width: 100%; }
+  .bill-table .num { padding-left: ${width === 58 ? 3 : 8}px; font-size: ${width === 58 || compact ? 9.5 : 11}px; }
+  .bill-table td.stack-name { padding-bottom: 0; overflow-wrap: anywhere; }
+  .bill-table tr.stack-nums td { padding-top: 0; }
   th { border-bottom: 1px dashed #000; text-align: left; font-size: ${compact ? 10 : 11}px; font-weight: 700; }
   .num { text-align: right; white-space: nowrap; }
   .totals { margin-top: 6px; border-top: 1px dashed #000; padding-top: 6px; }
   .totals div { display: flex; justify-content: space-between; margin: 2px 0; gap: 8px; color: #000; }
   .totals .pay { font-size: ${compact ? 13 : 14}px; font-weight: 700; margin-top: 6px; }
+  .saved { margin-top: 8px; font-size: ${compact ? 12 : 13}px; font-weight: 700; color: #000; }
   .upi { margin-top: 8px; text-align: center; }
   .upi-rule { border-top: 1px dashed #000; margin: 6px 0; }
   .upi-brand {
@@ -357,29 +404,26 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
 <body>
   <div class="ticket">
     <div class="ticket-inner">
-      <div class="center"><span class="badge">${escapeHtml(templateId)} · ${width}mm</span></div>
       <h1>${escapeHtml(title)}</h1>
       ${addressHtml}
       ${profile.phone ? `<div class="center meta">Ph: ${escapeHtml(profile.phone)}</div>` : ''}
       ${profile.gstin ? `<div class="center meta">GSTIN: ${escapeHtml(profile.gstin)}</div>` : ''}
       ${profile.fssai ? `<div class="center meta">FSSAI: ${escapeHtml(profile.fssai)}</div>` : ''}
-      <div class="center meta">${escapeHtml(inv.invoiceNumber)} · ${escapeHtml(formatWhen(inv.createdAt))}</div>
-      ${
-        compact
-          ? ''
-          : `<div class="meta">Cashier: ${escapeHtml(inv.cashierName || '—')}</div>
-             <div class="meta">Customer: ${escapeHtml(inv.customerPayload?.name || 'Walk-in')}</div>
-             <div class="meta">Type: ${escapeHtml(inv.saleType)} · ${escapeHtml(inv.paymentChannel)}</div>`
-      }
-      <table>
-        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Amt</th></tr></thead>
+      <div class="meta">Bill: ${escapeHtml(shortInvoiceNumber(inv.invoiceNumber))}</div>
+      <div class="meta">Date: ${escapeHtml(formatWhen(inv.createdAt))}</div>
+      <div class="meta">Customer: ${escapeHtml(inv.customerPayload?.name || 'Walk-in')}${inv.customerMobile ? ` · ${escapeHtml(inv.customerMobile)}` : ''}</div>
+      <table class="bill-table">
+        <thead><tr><th class="name">Item</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Total</th></tr></thead>
         <tbody>${lines}</tbody>
       </table>
       <div class="totals">
-        <div><span>Subtotal</span><span>₹${inv.subtotal.toFixed(2)}</span></div>
-        <div><span>Discount</span><span>−₹${inv.discountTotal.toFixed(2)}</span></div>
-        <div><span>Round off</span><span>₹${inv.roundOff.toFixed(2)}</span></div>
-        <div class="pay"><span>Payable</span><span>₹${inv.finalPayable.toFixed(2)}</span></div>
+        <div><span>Net Qty</span><span>${netQty}</span></div>
+        ${
+          Math.abs(inv.roundOff) > 0.001
+            ? `<div><span>Round off</span><span>₹${inv.roundOff.toFixed(2)}</span></div>`
+            : ''
+        }
+        <div class="pay"><span>Total</span><span>₹${inv.finalPayable.toFixed(2)}</span></div>
         ${
           inv.paymentChannel === PaymentChannel.CASH && inv.amountTendered > 0
             ? `<div><span>Tendered</span><span>₹${inv.amountTendered.toFixed(2)}</span></div>
@@ -387,6 +431,11 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
             : ''
         }
       </div>
+      ${
+        saved > 0
+          ? `<div class="center saved">You have saved ₹${saved.toFixed(2)}</div>`
+          : ''
+      }
       ${upiBlock}
       <div style="margin-top:10px">${footer}</div>
     </div>

@@ -7,6 +7,24 @@ const ESC = 0x1b;
 const GS = 0x1d;
 const LF = 0x0a;
 
+/** Code slot (ASCII '~') that holds the user-defined rupee glyph. */
+const RUPEE_SLOT = 0x7e;
+
+/** 12x24 rupee sign, column-major (3 bytes per column, MSB = top dot). */
+const RUPEE_GLYPH = [
+  0x06, 0x60, 0x00, 0x06, 0x60, 0x00, 0x06, 0x60, 0x00, 0x07, 0xff, 0xe0, 0x07, 0xff, 0xe0, 0x06,
+  0x62, 0x00, 0x06, 0x67, 0x00, 0x06, 0x67, 0x80, 0x06, 0x6c, 0xc0, 0x07, 0xf8, 0x60, 0x07, 0xf0,
+  0x20, 0x00, 0x00, 0x00,
+];
+
+export interface BillTableRow {
+  name: string;
+  qty: string;
+  mrp: string;
+  rate: string;
+  total: string;
+}
+
 export type EscAlign = 'left' | 'center' | 'right';
 
 export class EscPosEncoder {
@@ -26,7 +44,16 @@ export class EscPosEncoder {
     // Darker heat for common Chinese ESC/POS printers (Xprinter / Rongta / similar).
     // ESC 7 n1 n2 n3 — heating dots, heating time, heating interval.
     this.density('dark');
+    this.defineRupeeGlyph();
     return this;
+  }
+
+  /** ESC & — define the official rupee sign in a user-defined slot, then ESC % 1 to enable it. */
+  private defineRupeeGlyph(): void {
+    this.chunks.push(
+      Buffer.from([ESC, 0x26, 3, RUPEE_SLOT, RUPEE_SLOT, 12, ...RUPEE_GLYPH]),
+      Buffer.from([ESC, 0x25, 1]),
+    );
   }
 
   /**
@@ -101,6 +128,39 @@ export class EscPosEncoder {
     return this.textLine(`${n}${q}${a}`);
   }
 
+  /**
+   * Bill table: name | qty | MRP | rate | total. Number columns are sized to their widest
+   * value (plus one space gap) so digits never run together; long names wrap. When the numbers
+   * leave too little room for the name, the name gets its own lines above the numbers.
+   */
+  billTable(rows: BillTableRow[], header?: BillTableRow): this {
+    const all = header ? [header, ...rows] : rows;
+    const clean = all.map((r) => ({
+      name: sanitizeAscii(r.name),
+      cells: [r.qty, r.mrp, r.rate, r.total].map((c) => sanitizeAscii(c)),
+    }));
+    const widths = [0, 1, 2, 3].map(
+      (i) => Math.max(...clean.map((r) => r.cells[i]!.length)) + 1,
+    );
+    const numW = widths.reduce((a, b) => a + b, 0);
+    const nameW = this.columns - numW;
+    const stacked = nameW < 10;
+
+    clean.forEach((row, index) => {
+      if (header && index === 1) this.line('-');
+      const nums = row.cells.map((c, i) => c.padStart(widths[i]!, ' ')).join('');
+      if (stacked) {
+        for (const part of wrapWords(row.name, this.columns, 3)) this.textLine(part);
+        this.textLine(nums.padStart(this.columns, ' ').slice(-this.columns));
+      } else {
+        const parts = wrapWords(row.name, nameW, 3);
+        this.textLine(`${(parts[0] ?? '').padEnd(nameW, ' ')}${nums}`);
+        for (const extra of parts.slice(1)) this.textLine(extra);
+      }
+    });
+    return this;
+  }
+
   qrcode(data: string, moduleSize = 5): this {
     const payload = Buffer.from(data, 'utf8');
     const storeLen = payload.length + 3;
@@ -145,9 +205,10 @@ export class EscPosEncoder {
 
 function sanitizeAscii(value: string): string {
   return value
-    .replace(/₹/g, 'Rs ')
+    .replace(/~/g, '-')
+    .replace(/₹/g, String.fromCharCode(RUPEE_SLOT))
     .replace(/[^\x20-\x7E]/g, '?')
-    .replace(/\s+/g, ' ')
+    .replace(/[\t\r\n]+/g, ' ')
     .trimEnd();
 }
 
@@ -155,4 +216,20 @@ function truncate(value: string, max: number): string {
   if (value.length <= max) return value;
   if (max <= 1) return value.slice(0, max);
   return `${value.slice(0, max - 1)}.`;
+}
+
+function wrapWords(value: string, width: number, maxLines: number): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of value.split(' ').filter(Boolean)) {
+    const piece = word.length > width ? word.slice(0, width) : word;
+    if (!current) current = piece;
+    else if (current.length + 1 + piece.length <= width) current += ` ${piece}`;
+    else {
+      lines.push(current);
+      current = piece;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length ? lines.slice(0, maxLines) : [''];
 }

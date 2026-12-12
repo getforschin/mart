@@ -7,6 +7,50 @@ import {
 } from './receiptFormatTypes';
 import { qrPayloadToSvg } from './qrSvg';
 
+/**
+ * Bill number for the printed slip: the date is already printed, so drop the
+ * date part of "DDMMYYYY-0001" (and "INV-YYYYMMDD-HHmmss-SSS"). Stored numbers are unchanged.
+ */
+export function shortInvoiceNumber(value: string): string {
+  const v = value.trim();
+  const daily = /^\d{8}-(\d+)$/.exec(v);
+  if (daily) return daily[1]!;
+  const stamped = /^INV-\d{8}-(\d{6}-\d{3})$/.exec(v);
+  if (stamped) return stamped[1]!;
+  return v;
+}
+
+export interface BillHtmlRow {
+  name: string;
+  qty: string;
+  mrp: string;
+  rate: string;
+  total: string;
+}
+
+/** Stack name above the numbers on narrow paper or when any figure is too wide to sit beside it. */
+export function shouldStackBillRows(rows: BillHtmlRow[], paperWidthMm: number): boolean {
+  if (paperWidthMm <= 58) return true;
+  return rows.some((r) => Math.max(r.mrp.length, r.rate.length, r.total.length) > 8);
+}
+
+export function renderBillRowsHtml(
+  rows: BillHtmlRow[],
+  stack: boolean,
+  esc: (value: string) => string,
+): string {
+  return rows
+    .map((r) =>
+      stack
+        ? `<tr><td class="stack-name" colspan="5">${esc(r.name)}</td></tr>
+      <tr class="stack-nums"><td></td><td class="num">${esc(r.qty)}</td><td class="num">${r.mrp}</td><td class="num">${r.rate}</td><td class="num">${r.total}</td></tr>`
+        : `<tr><td class="name">${esc(r.name)}</td><td class="num">${esc(r.qty)}</td><td class="num">${r.mrp}</td><td class="num">${r.rate}</td><td class="num">${r.total}</td></tr>`,
+    )
+    .join('');
+}
+
+export const RECEIPT_FOOTER_TEXT = 'Thankyou!! Visit Again...';
+
 export interface PrintReceiptLine {
   productName: string;
   quantity: number;
@@ -79,15 +123,12 @@ export function buildWebReceiptHtml(
   const title = escapeHtml(
     profile.legalName.trim() || input.shopName?.trim() || 'CNP Mart',
   );
-  const invoice = escapeHtml(input.invoiceNumber?.trim() || '—');
+  const invoice = escapeHtml(shortInvoiceNumber(input.invoiceNumber?.trim() || '—'));
   const when = escapeHtml(formatWhen(input.createdAt));
   const customerName = input.customerName?.trim() || 'Walk-in';
   const customer = escapeHtml(
     [customerName, input.customerMobile?.trim()].filter(Boolean).join(' · '),
   );
-  const saleType = escapeHtml((input.saleType || 'CASH_SALE').replace(/_/g, ' '));
-  const pay = escapeHtml(input.paymentChannel || 'CASH');
-  const cashier = escapeHtml(input.cashierName?.trim() || '—');
 
   const addressHtml = (
     profile.addressLines.length
@@ -99,47 +140,37 @@ export function buildWebReceiptHtml(
     .map((line) => `<div class="meta center">${escapeHtml(line)}</div>`)
     .join('');
 
-  const rows = input.items
-    .map((item) => {
-      const name = escapeHtml(item.productName || 'Item');
-      const qty = Number(item.quantity) || 0;
-      const net = Number(item.netAmount) || 0;
-      const discAmt = Number(item.discountAmount) || 0;
-      const discPct = Number(item.discountPercent) || 0;
-      const disc =
-        !compact && discAmt > 0
-          ? `<div class="muted">Disc ${discPct}% −₹${discAmt.toFixed(2)}</div>`
-          : '';
-      const detail = compact
-        ? ''
-        : item.batchNumber || item.barcode
-          ? `<div class="muted">${escapeHtml(item.batchNumber || item.barcode || '')}</div>`
-          : '';
-      return `<tr>
-        <td>${name}${detail}${disc}</td>
-        <td class="num">${qty}</td>
-        <td class="num">₹${net.toFixed(2)}</td>
-      </tr>`;
-    })
-    .join('');
+  const billRows = input.items.map((item) => {
+    const qty = Number(item.quantity) || 0;
+    const net = Number(item.netAmount) || 0;
+    const rate = qty > 0 ? net / qty : 0;
+    const mrp = Number(item.mrp) > 0 ? Number(item.mrp) : rate;
+    return {
+      name: item.productName || 'Item',
+      qty: String(qty),
+      mrp: mrp.toFixed(2),
+      rate: rate.toFixed(2),
+      total: net.toFixed(2),
+    };
+  });
+  const rows = renderBillRowsHtml(billRows, shouldStackBillRows(billRows, width), escapeHtml);
+  const netQty = input.items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
 
-  const discount = Number(input.discountAmount) || 0;
+  const saved =
+    Math.round(
+      input.items.reduce((sum, item) => {
+        const qty = Number(item.quantity) || 0;
+        const rate = qty > 0 ? (Number(item.netAmount) || 0) / qty : 0;
+        const mrp = Number(item.mrp) || 0;
+        return mrp > rate ? sum + (mrp - rate) * qty : sum;
+      }, 0) * 100,
+    ) / 100;
+
   const roundOff = Number(input.roundOff) || 0;
   const netPay = Number(input.netPay) || 0;
-  const totalMrp = Number(input.totalMrp);
-  const subtotal =
-    Number.isFinite(Number(input.subtotal)) && Number(input.subtotal) > 0
-      ? Number(input.subtotal)
-      : Math.max(0, netPay - roundOff + discount);
   const autoPrint = options?.autoPrint !== false;
 
-  const footer = (
-    profile.footerLines.length
-      ? profile.footerLines
-      : ['Thank you · Prices are final']
-  )
-    .map((line) => `<div class="center meta">${escapeHtml(line)}</div>`)
-    .join('');
+  const footer = `<div class="center meta">${escapeHtml(RECEIPT_FOOTER_TEXT)}</div>`;
 
   const upiId = profile.upiId.trim();
   const payeeName = profile.legalName.trim() || input.shopName?.trim() || 'Mart';
@@ -153,7 +184,7 @@ export function buildWebReceiptHtml(
         })
       : null;
   const qrSvg =
-    upiPayload != null ? qrPayloadToSvg(upiPayload, width === 58 ? 132 : 168) : '';
+    upiPayload != null ? qrPayloadToSvg(upiPayload, width === 58 ? 90 : 110) : '';
 
   const upiBlock =
     showUpi && upiId
@@ -168,7 +199,6 @@ export function buildWebReceiptHtml(
           }
           <div class="upi-amount">₹${netPay.toFixed(2)}</div>
           <div class="center meta">UPI: ${escapeHtml(upiId)}</div>
-          <div class="center muted">Bill ${invoice}</div>
           <div class="upi-rule"></div>
         </div>`
       : '';
@@ -210,11 +240,17 @@ export function buildWebReceiptHtml(
   .center { text-align: center; }
   table { width: 100%; border-collapse: collapse; margin-top: 6px; }
   th, td { padding: 2px 0; vertical-align: top; color: #000; }
+  .bill-table { table-layout: auto; }
+  .bill-table td.name { overflow-wrap: anywhere; word-break: break-word; width: 100%; }
+  .bill-table .num { padding-left: ${width === 58 ? 3 : 8}px; font-size: ${width === 58 || compact ? 9.5 : 11}px; }
+  .bill-table td.stack-name { padding-bottom: 0; overflow-wrap: anywhere; }
+  .bill-table tr.stack-nums td { padding-top: 0; }
   th { border-bottom: 1px dashed #000; text-align: left; font-size: ${compact ? 10 : 11}px; font-weight: 700; }
   .num { text-align: right; white-space: nowrap; }
   .totals { margin-top: 6px; border-top: 1px dashed #000; padding-top: 6px; }
   .totals div { display: flex; justify-content: space-between; margin: 2px 0; gap: 8px; color: #000; }
   .totals .pay { font-size: ${compact ? 13 : 14}px; font-weight: 700; margin-top: 6px; }
+  .saved { margin-top: 8px; font-size: ${compact ? 12 : 13}px; font-weight: 700; color: #000; text-align: center; }
   .upi { margin-top: 8px; text-align: center; }
   .upi-rule { border-top: 1px dashed #000; margin: 6px 0; }
   .upi-brand {
@@ -260,35 +296,28 @@ export function buildWebReceiptHtml(
 <body>
   <div class="ticket">
     <div class="ticket-inner">
-      <div class="center"><span class="badge">${escapeHtml(templateId)} · ${width}mm</span></div>
       <h1>${title}</h1>
       ${addressHtml}
       ${profile.phone ? `<div class="center meta">Ph: ${escapeHtml(profile.phone)}</div>` : ''}
       ${profile.gstin ? `<div class="center meta">GSTIN: ${escapeHtml(profile.gstin)}</div>` : ''}
       ${profile.fssai ? `<div class="center meta">FSSAI: ${escapeHtml(profile.fssai)}</div>` : ''}
-      <div class="center meta">${invoice} · ${when}</div>
-      ${
-        compact
-          ? `<div class="meta">${saleType} · ${escapeHtml(customerName)}</div>`
-          : `<div class="meta">Cashier: ${cashier}</div>
-             <div class="meta">Customer: ${customer}</div>
-             <div class="meta">Type: ${saleType} · ${pay}</div>`
-      }
-      <table>
-        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Amt</th></tr></thead>
+      <div class="meta">Bill: ${invoice}</div>
+      <div class="meta">Date: ${when}</div>
+      <div class="meta">Customer: ${customer}</div>
+      <table class="bill-table">
+        <thead><tr><th class="name">Item</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Total</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       <div class="totals">
-        ${
-          Number.isFinite(totalMrp) && totalMrp > 0
-            ? `<div><span>MRP total</span><span>₹${totalMrp.toFixed(2)}</span></div>`
-            : ''
-        }
-        <div><span>Subtotal</span><span>₹${subtotal.toFixed(2)}</span></div>
-        ${discount > 0 ? `<div><span>Discount</span><span>−₹${discount.toFixed(2)}</span></div>` : ''}
+        <div><span>Net Qty</span><span>${netQty}</span></div>
         ${Math.abs(roundOff) >= 0.005 ? `<div><span>Round off</span><span>₹${roundOff.toFixed(2)}</span></div>` : ''}
-        <div class="pay"><span>Payable</span><span>₹${netPay.toFixed(2)}</span></div>
+        <div class="pay"><span>Total</span><span>₹${netPay.toFixed(2)}</span></div>
       </div>
+      ${
+        saved > 0
+          ? `<div class="center saved">You have saved ₹${saved.toFixed(2)}</div>`
+          : ''
+      }
       ${upiBlock}
       <div style="margin-top:10px">${footer}</div>
     </div>
@@ -373,12 +402,11 @@ export function buildSampleReceiptHtml(format: ReceiptFormatSettings): string {
       saleType: 'CASH_SALE',
       paymentChannel: 'UPI',
       items: [
-        { productName: 'Sample Item A', quantity: 2, netAmount: 80, mrp: 100, discountAmount: 20 },
+        { productName: 'Sample Item A', quantity: 2, netAmount: 80, mrp: 100 },
         { productName: 'Sample Item B', quantity: 1, netAmount: 45, mrp: 45 },
       ],
       totalMrp: 145,
       subtotal: 125,
-      discountAmount: 20,
       roundOff: 0,
       netPay: 125,
     },

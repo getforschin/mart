@@ -4,9 +4,7 @@ import { MartLoader } from '../components/MartLoader';
 import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
 import { useDataPort } from '../context';
 import { formatDateDisplay, formatDateTimeDisplay } from '../dateFormat';
-import { printWebReceipt } from '../printReceipt';
-import { DEFAULT_RECEIPT_FORMAT_SETTINGS, type ReceiptFormatSettings } from '../receiptFormatTypes';
-import { buildReceiptInputFromSale } from '../saleReceipt';
+import { printSavedSale } from '../printSavedSale';
 import { saleLinePaidRate } from '../salesNet';
 import type { MartSaleEditLog, MartSaleRow } from '../types';
 
@@ -181,15 +179,7 @@ export function SalesPage(): JSX.Element {
     setPrinting(true);
     setError(null);
     try {
-      let format: ReceiptFormatSettings = DEFAULT_RECEIPT_FORMAT_SETTINGS;
-      try {
-        if (port.getReceiptPrintSettings) format = await port.getReceiptPrintSettings();
-      } catch {
-        /* fall back to default format */
-      }
-      const session = await port.getSessionInfo().catch(() => null);
-      const shopName = format.shopProfile.legalName.trim() || session?.facilityName || 'CNP Mart';
-      const printed = printWebReceipt(buildReceiptInputFromSale(detail, shopName), format);
+      const printed = await printSavedSale(port, detail);
       if (!printed) setError('Could not open the print dialog — try Print again');
     } finally {
       setPrinting(false);

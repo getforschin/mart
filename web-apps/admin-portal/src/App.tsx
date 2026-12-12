@@ -2,7 +2,6 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import {
   AppShell,
   BrandMark,
-  LanguageSwitcher,
   MartAppProvider,
   MartLoader,
   applyCachedAppearance,
@@ -12,7 +11,6 @@ import {
   getAppBuildMeta,
   resolveAppearanceTenantKey,
   setAuthNotice,
-  useTranslation,
 } from '@mart/app';
 import '@mart/app/styles.css';
 import { DownloadsPage } from './pages/DownloadsPage';
@@ -85,7 +83,6 @@ function readStoredSession(): AuthSession | null {
 }
 
 export default function App(): JSX.Element {
-  const { t } = useTranslation();
   const [session, setSession] = useState<AuthSession | null>(() => readStoredSession());
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -103,7 +100,6 @@ export default function App(): JSX.Element {
     localStorage.removeItem('mart_token');
     localStorage.removeItem('mart_display_name');
     localStorage.removeItem('mart_role');
-    localStorage.removeItem('mart_user_id');
     localStorage.removeItem('mart_tenant_id');
     setSession(null);
   }, []);
@@ -136,7 +132,6 @@ export default function App(): JSX.Element {
       localStorage.setItem('mart_token', data.token);
       localStorage.setItem('mart_display_name', data.user.fullName);
       localStorage.setItem('mart_role', data.user.role);
-      localStorage.setItem('mart_user_id', data.user.id);
       localStorage.setItem('mart_tenant_id', data.user.tenantId);
       localStorage.setItem('mart_last_tenant_id', data.user.tenantId);
       applyCachedAppearance(data.user.tenantId);
@@ -190,13 +185,10 @@ export default function App(): JSX.Element {
               <BrandMark size={56} />
               <div>
                 <h1>CNP Mart</h1>
-                <p>{t('login.signInPrompt')}</p>
+                <p>Sign in with your operator account</p>
                 <p className="admin-login__build" title={`Build ${BUILD_META.version}`}>
                   {BUILD_META.label}
                 </p>
-                <div style={{ marginTop: 8 }}>
-                  <LanguageSwitcher />
-                </div>
               </div>
             </div>
             {sessionNotice ? (
@@ -205,7 +197,7 @@ export default function App(): JSX.Element {
               </div>
             ) : null}
             <label>
-              {t('login.username')}
+              Username or email
               <input
                 value={username}
                 onChange={(e) => {
@@ -218,7 +210,7 @@ export default function App(): JSX.Element {
               />
             </label>
             <label>
-              {t('login.password')}
+              Password
               <input
                 type="password"
                 value={password}
@@ -237,7 +229,7 @@ export default function App(): JSX.Element {
                   !
                 </span>
                 <div>
-                  <strong>{t('login.couldNotSignIn')}</strong>
+                  <strong>Couldn’t sign in</strong>
                   <p>{loginError}</p>
                 </div>
               </div>
@@ -245,10 +237,10 @@ export default function App(): JSX.Element {
             <button type="submit" disabled={loggingIn} className="admin-login__submit">
               {loggingIn ? (
                 <>
-                  <MartLoader variant="inline" label={t('login.signingIn')} />
+                  <MartLoader variant="inline" label="Signing in…" />
                 </>
               ) : (
-                t('login.signIn')
+                'Sign in'
               )}
             </button>
           </form>

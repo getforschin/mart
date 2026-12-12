@@ -224,9 +224,7 @@ export function filterStockRows(rows: MartStockRow[], query?: string): MartStock
   if (!q) return rows;
   return rows.filter((r) =>
     matchesItemSearch(q, {
-      name: [r.productName, r.productNameHi, r.brand, r.brandHi, r.category, r.categoryHi, r.company, r.companyHi]
-        .filter(Boolean)
-        .join(' '),
+      name: r.productName,
       sku: r.sku,
       barcode: r.lotBarcode,
       location: r.aisleShelfLocation ?? undefined,
@@ -248,7 +246,6 @@ export function aggregateProductsForBilling(
       byProduct.set(row.productId, {
         productId: row.productId,
         productName: row.productName,
-        productNameHi: row.productNameHi ?? null,
         productSku: row.sku,
         baseBarcode: row.lotBarcode,
         quantityOnHand: row.quantityOnHand,

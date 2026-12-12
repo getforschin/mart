@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { displayProductName, getMartLocale, useTranslation } from '@mart/i18n';
 import { MartLoader } from '../components/MartLoader';
 import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
 import { useDataPort } from '../context';
@@ -95,8 +94,6 @@ function statusClass(status: string): string {
 }
 
 export function StockPage(): JSX.Element {
-  const { t } = useTranslation();
-  const locale = getMartLocale();
   const port = useDataPort();
   const canCount = Boolean(port.startStocktake);
   const canTransfer = Boolean(port.createTransfer && port.listFacilities);
@@ -351,7 +348,7 @@ export function StockPage(): JSX.Element {
       const sale = sellPrice(row.mrp, row.saleRate);
       const fields = {
         product: `${row.productName} ${row.sku}`,
-        lot: `${row.lotBarcode ?? ''}`,
+        lot: `${row.lotBarcode} ${row.batchNumber}`,
         warehouse: String(row.warehouseQty),
         store: String(row.storeQty),
         total: String(row.totalQty),
@@ -394,7 +391,7 @@ export function StockPage(): JSX.Element {
         );
       }
       if (sortKey === 'lot') {
-        return compareSortable(a.lotBarcode || '', b.lotBarcode || '', sortDir);
+        return compareSortable(a.lotBarcode || a.batchNumber || '', b.lotBarcode || b.batchNumber || '', sortDir);
       }
       if (sortKey === 'location') {
         return compareSortable(placeLabel(a.warehouseQty, a.storeQty), placeLabel(b.warehouseQty, b.storeQty), sortDir);
@@ -408,7 +405,7 @@ export function StockPage(): JSX.Element {
       const sale = sellPrice(row.mrp, row.saleRate);
       const fields = {
         product: `${row.productName} ${row.sku}`,
-        lot: `${row.lotBarcode ?? ''}`,
+        lot: `${row.lotBarcode} ${row.batchNumber}`,
         warehouse: '',
         store: '',
         total: String(row.quantityOnHand),
@@ -447,7 +444,7 @@ export function StockPage(): JSX.Element {
         return compareSortable(String(a.expiryDate).slice(0, 10), String(b.expiryDate).slice(0, 10), sortDir);
       }
       if (sortKey === 'lot') {
-        return compareSortable(a.lotBarcode || '', b.lotBarcode || '', sortDir);
+        return compareSortable(a.lotBarcode || a.batchNumber || '', b.lotBarcode || b.batchNumber || '', sortDir);
       }
       if (sortKey === 'location') {
         return compareSortable(a.aisleShelfLocation ?? '', b.aisleShelfLocation ?? '', sortDir);
@@ -530,7 +527,7 @@ export function StockPage(): JSX.Element {
         return false;
       }
       if (!q) return true;
-      const hay = `${line.productName ?? ''} ${line.productId}`.toLowerCase();
+      const hay = `${line.productName ?? ''} ${line.batchNumber ?? ''} ${line.productId}`.toLowerCase();
       return hay.includes(q);
     });
   }, [stocktake, countQuery, countFilter]);
@@ -687,7 +684,7 @@ export function StockPage(): JSX.Element {
   return (
     <div className="mart-page stock-page mart-page--fill">
       <div className="mart-page-head stock-head">
-        <h2>{t('stock.title')}</h2>
+        <h2>Stock</h2>
         <div className="stock-search">
           {mode === 'browse' || mode === 'locations' ? (
             <>
@@ -697,7 +694,7 @@ export function StockPage(): JSX.Element {
                 onChange={(e) =>
                   mode === 'locations' ? setLocationQuery(e.target.value) : setQuery(e.target.value)
                 }
-                placeholder={t('stock.searchPlaceholder')}
+                placeholder="Search as you type — product, barcode, lot"
                 aria-label="Search stock"
               />
               {(mode === 'browse' ? query.trim() || hasColumnFilters : locationQuery.trim()) ? (
@@ -825,7 +822,7 @@ export function StockPage(): JSX.Element {
                 </strong>
                 <span className="mart-muted">
                   Warehouse {locationAction.row.warehouseQty} · Mart {locationAction.row.storeQty} · Lot{' '}
-                  {locationAction.row.lotBarcode || '—'}
+                  {locationAction.row.lotBarcode || locationAction.row.batchNumber}
                 </span>
               </div>
               <label className="stock-adjust__qty">
@@ -874,7 +871,9 @@ export function StockPage(): JSX.Element {
                 <strong>{selected.productName}</strong>
                 <span className="mart-muted">
                   Current system qty {selected.quantityOnHand}
-                  {selected.lotBarcode ? ` · ${selected.lotBarcode}` : ''}
+                  {selected.lotBarcode || selected.batchNumber
+                    ? ` · ${selected.lotBarcode || selected.batchNumber}`
+                    : ''}
                   {` · MRP ₹${selected.mrp.toFixed(2)} · Sell ₹${sellPrice(selected.mrp, selected.saleRate).toFixed(2)}`}
                 </span>
               </div>
@@ -1015,11 +1014,11 @@ export function StockPage(): JSX.Element {
                         <tr key={row.lotId}>
                           <td data-label="Product">
                             <div className="stock-name">
-                              {displayProductName(row, locale)}
+                              {row.productName}
                               {row.sku ? <span>{row.sku}</span> : null}
                             </div>
                           </td>
-                          <td data-label="Lot">{row.lotBarcode || '—'}</td>
+                          <td data-label="Lot">{row.lotBarcode || row.batchNumber || '—'}</td>
                           <td data-label="Place">
                             <span
                               className={`stock-place ${
@@ -1224,7 +1223,7 @@ export function StockPage(): JSX.Element {
               <div className="stock-adjust__copy">
                 <strong>{selected.productName}</strong>
                 <span className="mart-muted">
-                  Lot {selected.lotBarcode || '—'} · System qty{' '}
+                  Lot {selected.lotBarcode || selected.batchNumber || '—'} · System qty{' '}
                   {selected.quantityOnHand}
                   {' · MRP ₹'}
                   {selected.mrp.toFixed(2)}
@@ -1379,7 +1378,7 @@ export function StockPage(): JSX.Element {
                             {row.sku ? <span>{row.sku}</span> : null}
                           </div>
                         </td>
-                        <td>{row.lotBarcode || '—'}</td>
+                        <td>{row.lotBarcode || row.batchNumber || '—'}</td>
                         <td>{row.aisleShelfLocation?.trim() ? row.aisleShelfLocation : '—'}</td>
                         <td>{row.quantityOnHand}</td>
                         <td className={!row.lastSoldAt ? 'mart-muted' : undefined}>
@@ -1517,6 +1516,7 @@ export function StockPage(): JSX.Element {
                   <thead>
                     <tr>
                       <th>Product</th>
+                      <th>Batch</th>
                       <th>System qty</th>
                       <th>Shelf count</th>
                       <th>Difference</th>
@@ -1525,7 +1525,7 @@ export function StockPage(): JSX.Element {
                   <tbody>
                     {visibleLines.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="mart-muted">
+                        <td colSpan={5} className="mart-muted">
                           No items match this filter.
                         </td>
                       </tr>
@@ -1542,6 +1542,7 @@ export function StockPage(): JSX.Element {
                         return (
                           <tr key={line.id} className={rowClass}>
                             <td>{line.productName ?? line.productId}</td>
+                            <td>{line.batchNumber ?? '—'}</td>
                             <td>{line.expectedQty}</td>
                             <td>
                               {stocktake.status === 'IN_PROGRESS' ? (

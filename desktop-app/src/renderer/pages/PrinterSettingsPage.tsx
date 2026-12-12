@@ -1083,6 +1083,7 @@ export function PrinterSettingsPage(): JSX.Element {
                   <th />
                   <th>Product</th>
                   <th>Barcode</th>
+                  <th>Batch</th>
                   <th>MRP</th>
                   <th>Sale</th>
                   <th>Qty</th>
@@ -1093,7 +1094,7 @@ export function PrinterSettingsPage(): JSX.Element {
               <tbody>
                 {stockRows.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="empty-row">
+                    <td colSpan={9} className="empty-row">
                       No lots found
                     </td>
                   </tr>
@@ -1113,6 +1114,7 @@ export function PrinterSettingsPage(): JSX.Element {
                         </td>
                         <td>{row.productName}</td>
                         <td>{row.baseBarcode || row.lotBarcode || '—'}</td>
+                        <td>{row.batchNumber || '—'}</td>
                         <td>₹{row.mrp.toFixed(2)}</td>
                         <td>₹{(row.saleRate || row.mrp).toFixed(2)}</td>
                         <td>{row.quantityOnHand}</td>

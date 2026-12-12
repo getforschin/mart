@@ -1,18 +1,15 @@
-/** Tenant-scoped light/dark + locale preference (web + POS). */
+/** Tenant-scoped light/dark preference (web + POS). */
 
 export type MartColorScheme = 'light' | 'dark';
-export type MartUiLocale = 'en' | 'hi';
 
 export interface MartAppearanceSettings {
   colorScheme: MartColorScheme;
-  locale: MartUiLocale;
   updatedAt: string | null;
   updatedByUserId: string | null;
 }
 
 export const DEFAULT_APPEARANCE_SETTINGS: MartAppearanceSettings = {
   colorScheme: 'light',
-  locale: 'en',
   updatedAt: null,
   updatedByUserId: null,
 };
@@ -25,10 +22,6 @@ function storageKey(tenantKey: string): string {
 
 export function normalizeColorScheme(value: unknown): MartColorScheme {
   return value === 'dark' ? 'dark' : 'light';
-}
-
-export function normalizeUiLocale(value: unknown): MartUiLocale {
-  return value === 'hi' ? 'hi' : 'en';
 }
 
 export function readCachedAppearance(tenantKey: string): MartColorScheme | null {
@@ -47,21 +40,6 @@ export function readCachedAppearance(tenantKey: string): MartColorScheme | null 
   }
 }
 
-export function readCachedAppearanceLocale(tenantKey: string): MartUiLocale | null {
-  if (typeof localStorage === 'undefined') return null;
-  try {
-    const raw =
-      localStorage.getItem(storageKey(tenantKey)) ||
-      localStorage.getItem(`${STORAGE_PREFIX}:last`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { locale?: unknown };
-    if (parsed.locale === undefined) return null;
-    return normalizeUiLocale(parsed.locale);
-  } catch {
-    return null;
-  }
-}
-
 /** Resolve tenant key for cache before session is available. */
 export function resolveAppearanceTenantKey(): string {
   if (typeof localStorage === 'undefined') return 'default';
@@ -72,28 +50,10 @@ export function resolveAppearanceTenantKey(): string {
   );
 }
 
-export function writeCachedAppearance(
-  tenantKey: string,
-  colorScheme: MartColorScheme,
-  locale?: MartUiLocale,
-): void {
+export function writeCachedAppearance(tenantKey: string, colorScheme: MartColorScheme): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    let existingLocale: MartUiLocale | undefined;
-    try {
-      const prev = localStorage.getItem(storageKey(tenantKey));
-      if (prev) {
-        const parsed = JSON.parse(prev) as { locale?: unknown };
-        if (parsed.locale === 'hi' || parsed.locale === 'en') existingLocale = parsed.locale;
-      }
-    } catch {
-      /* ignore */
-    }
-    const payload = JSON.stringify({
-      colorScheme,
-      locale: locale ?? existingLocale ?? 'en',
-      updatedAt: new Date().toISOString(),
-    });
+    const payload = JSON.stringify({ colorScheme, updatedAt: new Date().toISOString() });
     localStorage.setItem(storageKey(tenantKey), payload);
     localStorage.setItem(`${STORAGE_PREFIX}:last`, payload);
     if (tenantKey && tenantKey !== 'default') {
@@ -126,7 +86,6 @@ export function mergeAppearanceSettings(
 ): MartAppearanceSettings {
   return {
     colorScheme: normalizeColorScheme(input?.colorScheme),
-    locale: normalizeUiLocale(input?.locale),
     updatedAt: input?.updatedAt?.trim() || null,
     updatedByUserId: input?.updatedByUserId?.trim() || null,
   };

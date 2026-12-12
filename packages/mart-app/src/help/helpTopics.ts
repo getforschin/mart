@@ -1,6 +1,5 @@
 import type { MartModule } from '../types';
 import { MODULE_LABELS } from '../types';
-import { HELP_TOPICS_HI } from './helpTopicsHi';
 
 export type HelpAudience = 'all' | 'offline' | 'online' | 'pos-printers';
 
@@ -272,7 +271,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     category: 'stock',
     module: 'stock',
     where: `Left menu → ${MODULE_LABELS.stock} → View stock`,
-    what: 'Browse quantity on hand by lot. Select one row to set the exact shelf quantity.',
+    what: 'Browse quantity on hand by lot/batch. Select one row to set the exact shelf quantity.',
     why: 'When one item is clearly wrong (theft, breakage, mis-count), fix it without running a full shop count.',
     how: [
       'Open Stock → View stock.',
@@ -280,7 +279,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Click the row → enter the real quantity → confirm.',
       'System qty updates for that lot.',
     ],
-    keywords: ['stock', 'quantity', 'lot', 'correct', 'adjust', 'on hand'],
+    keywords: ['stock', 'quantity', 'lot', 'batch', 'correct', 'adjust', 'on hand'],
   },
   {
     id: 'stock-count',
@@ -345,7 +344,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Follow the Action column (promote, discount, dispose).',
       'Update stock after you physically clear a lot.',
     ],
-    keywords: ['expiry', 'expire', 'fssai', 'near expiry', 'shelf life'],
+    keywords: ['expiry', 'expire', 'batch', 'fssai', 'near expiry', 'shelf life'],
   },
   {
     id: 'expenses',
@@ -507,13 +506,6 @@ export const HELP_TOPICS: HelpTopic[] = [
     keywords: ['help', 'guide', 'manual', 'how to', 'search', 'navigate', 'training'],
   },
 ];
-
-/** Pick EN or HI help corpus (falls back to EN per topic if HI missing). */
-export function getHelpTopics(locale: 'en' | 'hi' = 'en'): HelpTopic[] {
-  if (locale !== 'hi') return HELP_TOPICS;
-  const byId = new Map(HELP_TOPICS_HI.map((t) => [t.id, t]));
-  return HELP_TOPICS.map((en) => byId.get(en.id) ?? en);
-}
 
 export function filterHelpTopics(
   topics: HelpTopic[],

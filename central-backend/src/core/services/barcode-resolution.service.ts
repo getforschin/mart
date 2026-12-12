@@ -276,6 +276,7 @@ export class BarcodeResolutionService {
     return {
       id: lot.id,
       productId: lot.productId,
+      batchNumber: lot.batchNumber,
       costPrice: Number(lot.costPrice),
       mrp,
       saleRate: resolvedSale,

@@ -89,7 +89,7 @@ function writeItems(encoder: EscPosEncoder, ctx: ReceiptRenderContext, compact: 
   for (const item of ctx.invoice.items) {
     encoder.itemRow(item.productName, String(item.quantity), money(item.netAmount));
     if (!compact) {
-      const detail = [item.barcode, item.unitPrice ? `@ ${money(item.unitPrice)}` : '']
+      const detail = [item.batchNumber || item.barcode, item.unitPrice ? `@ ${money(item.unitPrice)}` : '']
         .filter(Boolean)
         .join(' · ');
       if (detail) {
@@ -249,9 +249,7 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
           : '';
       const detail = compact
         ? ''
-        : item.barcode
-          ? `<div class="muted">${escapeHtml(item.barcode)}</div>`
-          : '';
+        : `<div class="muted">${escapeHtml(item.batchNumber || item.barcode)}</div>`;
       return `<tr>
         <td>${escapeHtml(item.productName)}${detail}${disc}</td>
         <td class="num">${item.quantity}</td>

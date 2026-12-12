@@ -102,7 +102,7 @@ export function PosCheckoutPage(): JSX.Element {
                   <li key={item.lotId} className="cart-line">
                     <div className="cart-line__info">
                       <strong>{item.productName}</strong>
-                      <span>{item.productSku || item.barcode || ''}</span>
+                      <span>{item.productSku} · Batch {item.batchNumber}</span>
                       <span className="cart-line__expiry">
                         Exp: {formatDateDisplay(item.expiryDate)}
                       </span>

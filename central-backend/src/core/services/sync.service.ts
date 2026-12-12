@@ -234,20 +234,13 @@ export class SyncService {
           id: lot.id,
           productId: product.id,
           productName: product.name,
-          productNameHi: product.nameHi ?? '',
           productSku: product.sku,
           baseBarcode: product.baseBarcode,
-          company: product.company ?? product.brand ?? '',
-          companyHi: product.companyHi ?? '',
+          company: product.brand ?? '',
           size: product.size ?? '',
           color: product.color ?? '',
           hsnCode: product.hsnCode ?? '',
-          category: product.category ?? '',
-          categoryHi: product.categoryHi ?? '',
-          brand: product.brand ?? '',
-          brandHi: product.brandHi ?? '',
-          unit: product.unit ?? '',
-          unitHi: product.unitHi ?? '',
+          batchNumber: lot.batchNumber,
           costPrice: num(lot.costPrice),
           mrp: num(lot.mrp),
           saleRate: num(product.saleRate) > 0 ? num(product.saleRate) : num(lot.mrp),
@@ -883,7 +876,15 @@ export class SyncService {
         );
       }
 
-      const lot = await lotRepo.findOne({ where: { id: item.lotId, productId: product.id } });
+      let lot = await lotRepo.findOne({ where: { id: item.lotId, productId: product.id } });
+      if (!lot) {
+        const batch = String(item.batchNumber ?? '').trim();
+        if (batch) {
+          lot = await lotRepo.findOne({
+            where: { productId: product.id, batchNumber: batch },
+          });
+        }
+      }
       if (!lot) {
         throw createAppError(
           `Unknown lot ${item.lotId} on offline invoice — sync purchases/stock first`,
@@ -893,6 +894,7 @@ export class SyncService {
             lotId: item.lotId,
             productId: product.id,
             invoiceId: invoice.id,
+            batchNumber: item.batchNumber ?? null,
           },
         );
       }
@@ -905,6 +907,7 @@ export class SyncService {
           fromLotId: item.lotId,
           toLotId: lot.id,
           barcode: item.barcode ?? null,
+          batchNumber: item.batchNumber ?? null,
         });
         item.productId = product.id;
         item.lotId = lot.id;
@@ -1259,6 +1262,7 @@ export class SyncService {
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           barcode: item.barcode ?? null,
+          batchNumber: item.batchNumber ?? null,
           mrp: item.mrp ?? 0,
           discountPercent: item.discountPercent ?? 0,
           discountAmount: item.discountAmount ?? 0,
@@ -1387,6 +1391,7 @@ export class SyncService {
         quantity: item.quantity,
         unitPrice: item.unitPrice,
         barcode: item.barcode ?? null,
+        batchNumber: item.batchNumber ?? null,
         mrp: item.mrp ?? 0,
         discountPercent: item.discountPercent ?? 0,
         discountAmount: item.discountAmount ?? 0,

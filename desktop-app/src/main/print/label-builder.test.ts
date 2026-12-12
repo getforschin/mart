@@ -22,14 +22,14 @@ describe('label-builder', () => {
     expect(tspl).toContain('PRINT 3,1');
   });
 
-  it('includes expiry for pharma template without batch', () => {
+  it('includes batch/expiry for pharma template', () => {
     const tspl = buildTsplLabel(
       sample,
       { ...DEFAULT_LABEL_PRINT_SETTINGS, templateId: 'label-pharma-40x30' },
       1,
     );
-    expect(tspl).not.toContain('Bat:');
-    expect(tspl).toContain('Exp:30 JUN 27');
+    expect(tspl).toContain('Bat:B22');
+    expect(tspl).toContain('Exp:2027-06-30');
   });
 
   it('builds HTML preview with SVG barcode', () => {

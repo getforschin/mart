@@ -169,7 +169,6 @@ function mapStockRows(rows: Array<Record<string, unknown>>): MartStockRow[] {
     lotId: String(r.lotId),
     productId: String(r.productId),
     productName: String(r.productName),
-    productNameHi: (r.productNameHi as string | null) ?? null,
     sku: String(r.sku ?? ''),
     batchNumber: String(r.batchNumber ?? ''),
     mrp: Number(r.mrp ?? 0),
@@ -181,14 +180,7 @@ function mapStockRows(rows: Array<Record<string, unknown>>): MartStockRow[] {
     expiryDate: String(r.expiryDate ?? ''),
     aisleShelfLocation: (r.aisleShelfLocation as string | null) ?? null,
     productKind: (r.productKind as 'STANDARD' | 'BULK' | 'PACK' | undefined) ?? undefined,
-    category: (r.category as string | null) ?? null,
-    categoryHi: (r.categoryHi as string | null) ?? null,
-    brand: (r.brand as string | null) ?? null,
-    brandHi: (r.brandHi as string | null) ?? null,
-    company: (r.company as string | null) ?? null,
-    companyHi: (r.companyHi as string | null) ?? null,
     unit: (r.unit as string | null) ?? null,
-    unitHi: (r.unitHi as string | null) ?? null,
     lastSoldAt: r.lastSoldAt ? String(r.lastSoldAt) : null,
   }));
 }
@@ -496,39 +488,25 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
     async listProducts(query?: string) {
       const rows = await api<Array<Record<string, unknown>>>(opts, '/api/v1/catalog/products');
       const filtered = query
-        ? rows.filter((r) => {
-            const q = query.toLowerCase();
-            return (
-              String(r.name ?? '').toLowerCase().includes(q) ||
-              String(r.nameHi ?? '').toLowerCase().includes(q) ||
-              String(r.brand ?? '').toLowerCase().includes(q) ||
-              String(r.brandHi ?? '').toLowerCase().includes(q) ||
-              String(r.category ?? '').toLowerCase().includes(q) ||
-              String(r.categoryHi ?? '').toLowerCase().includes(q) ||
-              String(r.sku ?? '').toLowerCase().includes(q)
-            );
-          })
+        ? rows.filter((r) =>
+            String(r.name ?? '')
+              .toLowerCase()
+              .includes(query.toLowerCase()) ||
+            String(r.sku ?? '')
+              .toLowerCase()
+              .includes(query.toLowerCase()),
+          )
         : rows;
       return filtered.map((r) => ({
         id: String(r.id),
         name: String(r.name),
-        nameHi: (r.nameHi as string | null) ?? null,
         sku: String(r.sku),
         baseBarcode: String(r.baseBarcode),
         brand: (r.brand as string | null) ?? null,
-        brandHi: (r.brandHi as string | null) ?? null,
         category: (r.category as string | null) ?? null,
-        categoryHi: (r.categoryHi as string | null) ?? null,
         subCategory: (r.subCategory as string | null) ?? null,
-        subCategoryHi: (r.subCategoryHi as string | null) ?? null,
-        company: (r.company as string | null) ?? null,
-        companyHi: (r.companyHi as string | null) ?? null,
         size: (r.size as string | null) ?? null,
-        sizeHi: (r.sizeHi as string | null) ?? null,
         unit: (r.unit as string | null) ?? null,
-        unitHi: (r.unitHi as string | null) ?? null,
-        description: (r.description as string | null) ?? null,
-        descriptionHi: (r.descriptionHi as string | null) ?? null,
         hsnCode: (r.hsnCode as string | null) ?? null,
         gstPercent: Number(r.gstPercent ?? 0),
         mrp: Number(r.mrp ?? 0),

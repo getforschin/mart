@@ -261,6 +261,7 @@ export class StockImportService {
           lotRepo.create({
             id: lotId,
             productId,
+            batchNumber: `OPENING-${item.itemId}`,
             costPrice: item.costPrice || 0,
             mrp: item.mrp || 0,
             manufactureDate: now,

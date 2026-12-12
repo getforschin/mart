@@ -51,6 +51,7 @@ export interface FacilityResponseDto {
 export interface ProductLotResponseDto {
   id: string;
   productId: string;
+  batchNumber: string;
   costPrice: number;
   mrp: number;
   saleRate: number;
@@ -76,6 +77,7 @@ export interface ExpiryAlertDto {
   productId: string;
   productName: string;
   productSku: string;
+  batchNumber: string;
   expiryDate: string;
   daysUntilExpiry: number;
   quantityOnHand: number;
@@ -335,6 +337,7 @@ export interface SyncPullLotDto {
   size: string;
   color: string;
   hsnCode: string;
+  batchNumber: string;
   costPrice: number;
   mrp: number;
   saleRate: number;

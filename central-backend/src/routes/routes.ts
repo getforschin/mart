@@ -36,8 +36,6 @@ import { EcommerceController } from './../controllers/EcommerceController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { DashboardController } from './../controllers/DashboardController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-import { CatalogLocaleController } from './../controllers/CatalogLocaleController';
-// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { CatalogController } from './../controllers/CatalogController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { BarcodeController } from './../controllers/BarcodeController';
@@ -460,6 +458,7 @@ const models: TsoaRoute.Models = {
             "size": {"dataType":"string","required":true},
             "color": {"dataType":"string","required":true},
             "hsnCode": {"dataType":"string","required":true},
+            "batchNumber": {"dataType":"string","required":true},
             "costPrice": {"dataType":"double","required":true},
             "mrp": {"dataType":"double","required":true},
             "saleRate": {"dataType":"double","required":true},
@@ -894,7 +893,6 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "colorScheme": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["light"]},{"dataType":"enum","enums":["dark"]}]},
-            "locale": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["en"]},{"dataType":"enum","enums":["hi"]}]},
             "updatedAt": {"dataType":"string"},
             "updatedByUserId": {"dataType":"string"},
         },
@@ -1026,6 +1024,7 @@ const models: TsoaRoute.Models = {
         "properties": {
             "id": {"dataType":"string","required":true},
             "productId": {"dataType":"string","required":true},
+            "batchNumber": {"dataType":"string","required":true},
             "costPrice": {"dataType":"double","required":true},
             "mrp": {"dataType":"double","required":true},
             "manufactureDate": {"dataType":"datetime","required":true},
@@ -1049,26 +1048,18 @@ const models: TsoaRoute.Models = {
             "sku": {"dataType":"string","required":true},
             "baseBarcode": {"dataType":"string","required":true},
             "name": {"dataType":"string","required":true},
-            "nameHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "productKind": {"ref":"ProductKind","required":true},
             "packInputProductId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "packInputQtyPerOutput": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}],"required":true},
             "packWastagePercent": {"dataType":"double","required":true},
             "company": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "companyHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "size": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "sizeHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "color": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "colorHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "hsnCode": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "category": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "categoryHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "brand": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "brandHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "subCategory": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "subCategoryHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "unit": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "unitHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "gstPercent": {"dataType":"double","required":true},
             "saleRate": {"dataType":"double","required":true},
             "mrp": {"dataType":"double","required":true},
@@ -1076,8 +1067,6 @@ const models: TsoaRoute.Models = {
             "minStock": {"dataType":"double","required":true},
             "maxStock": {"dataType":"double","required":true},
             "description": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "descriptionHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "localeTranslatedAt": {"dataType":"union","subSchemas":[{"dataType":"datetime"},{"dataType":"enum","enums":[null]}],"required":true},
             "imageUrl": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "showOnEcommerce": {"dataType":"boolean","required":true},
             "isActive": {"dataType":"boolean","required":true},
@@ -1102,6 +1091,7 @@ const models: TsoaRoute.Models = {
             "quantity": {"dataType":"double","required":true},
             "unitPrice": {"dataType":"double","required":true},
             "barcode": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "batchNumber": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "mrp": {"dataType":"double","required":true},
             "discountPercent": {"dataType":"double","required":true},
             "discountAmount": {"dataType":"double","required":true},
@@ -1581,7 +1571,7 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "StorefrontCatalogProduct": {
         "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"categorySlug":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"searchAliases":{"dataType":"array","array":{"dataType":"string"},"required":true},"imageSource":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"imageStatus":{"dataType":"union","subSchemas":[{"ref":"StorefrontImageStatus"},{"dataType":"enum","enums":[null]}],"required":true},"imageUrl":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"availableStock":{"dataType":"double","required":true},"saleRate":{"dataType":"double","required":true},"mrp":{"dataType":"double","required":true},"baseBarcode":{"dataType":"string","required":true},"companyHi":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"company":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"unitHi":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"unit":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"sizeHi":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"size":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"subCategoryHi":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"subCategory":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"categoryHi":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"category":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"brandHi":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"brand":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"nameHi":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"name":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"categorySlug":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"searchAliases":{"dataType":"array","array":{"dataType":"string"},"required":true},"imageSource":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"imageStatus":{"dataType":"union","subSchemas":[{"ref":"StorefrontImageStatus"},{"dataType":"enum","enums":[null]}],"required":true},"imageUrl":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"availableStock":{"dataType":"double","required":true},"saleRate":{"dataType":"double","required":true},"mrp":{"dataType":"double","required":true},"baseBarcode":{"dataType":"string","required":true},"unit":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"size":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"subCategory":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"category":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"brand":{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},"name":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "CartValidateResult": {
@@ -1670,26 +1660,6 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "CatalogTranslateResult": {
-        "dataType": "refObject",
-        "properties": {
-            "processed": {"dataType":"double","required":true},
-            "updated": {"dataType":"double","required":true},
-            "skipped": {"dataType":"double","required":true},
-            "errors": {"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"message":{"dataType":"string","required":true},"productId":{"dataType":"string","required":true}}},"required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "TranslateCatalogBody": {
-        "dataType": "refObject",
-        "properties": {
-            "force": {"dataType":"boolean"},
-            "limit": {"dataType":"double"},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "BarcodeLookupSource": {
         "dataType": "refAlias",
         "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["local"]},{"dataType":"enum","enums":["openfoodfacts"]},{"dataType":"enum","enums":["openproducts"]},{"dataType":"enum","enums":["openbeauty"]},{"dataType":"enum","enums":[null]}],"validators":{}},
@@ -1723,23 +1693,13 @@ const models: TsoaRoute.Models = {
         "properties": {
             "id": {"dataType":"string"},
             "name": {"dataType":"string","required":true},
-            "nameHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "sku": {"dataType":"string","required":true},
             "baseBarcode": {"dataType":"string","required":true},
             "company": {"dataType":"string"},
-            "companyHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "category": {"dataType":"string"},
-            "categoryHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "brand": {"dataType":"string"},
-            "brandHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "subCategory": {"dataType":"string"},
-            "subCategoryHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "unit": {"dataType":"string"},
-            "unitHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
-            "size": {"dataType":"string"},
-            "sizeHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
-            "color": {"dataType":"string"},
-            "colorHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "hsnCode": {"dataType":"string"},
             "gstPercent": {"dataType":"double"},
             "saleRate": {"dataType":"double"},
@@ -1748,7 +1708,6 @@ const models: TsoaRoute.Models = {
             "minStock": {"dataType":"double"},
             "maxStock": {"dataType":"double"},
             "description": {"dataType":"string"},
-            "descriptionHi": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "imageUrl": {"dataType":"string"},
             "showOnEcommerce": {"dataType":"boolean"},
             "isActive": {"dataType":"boolean"},
@@ -1800,6 +1759,7 @@ const models: TsoaRoute.Models = {
         "properties": {
             "id": {"dataType":"string","required":true},
             "productId": {"dataType":"string","required":true},
+            "batchNumber": {"dataType":"string","required":true},
             "costPrice": {"dataType":"double","required":true},
             "mrp": {"dataType":"double","required":true},
             "saleRate": {"dataType":"double","required":true},
@@ -1840,16 +1800,10 @@ const models: TsoaRoute.Models = {
         "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["light"]},{"dataType":"enum","enums":["dark"]}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "AppearanceLocale": {
-        "dataType": "refAlias",
-        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["en"]},{"dataType":"enum","enums":["hi"]}],"validators":{}},
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "AppearanceSettingsDto": {
         "dataType": "refObject",
         "properties": {
             "colorScheme": {"ref":"AppearanceColorScheme","required":true},
-            "locale": {"ref":"AppearanceLocale","required":true},
             "updatedAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "updatedByUserId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
         },
@@ -1860,7 +1814,6 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "colorScheme": {"ref":"AppearanceColorScheme"},
-            "locale": {"ref":"AppearanceLocale"},
         },
         "additionalProperties": false,
     },
@@ -1872,6 +1825,7 @@ const models: TsoaRoute.Models = {
             "productId": {"dataType":"string","required":true},
             "productName": {"dataType":"string","required":true},
             "productSku": {"dataType":"string","required":true},
+            "batchNumber": {"dataType":"string","required":true},
             "expiryDate": {"dataType":"string","required":true},
             "daysUntilExpiry": {"dataType":"double","required":true},
             "quantityOnHand": {"dataType":"double","required":true},
@@ -4204,69 +4158,6 @@ export function RegisterRoutes(app: Router) {
                 next,
                 validatedArgs,
                 successStatus: 200,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsCatalogLocaleController_localeStatus: Record<string, TsoaRoute.ParameterSchema> = {
-                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
-        };
-        app.get('/api/v1/admin/catalog/locale-status',
-            authenticateMiddleware([{"tenantHeader":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(CatalogLocaleController)),
-            ...(fetchMiddlewares<RequestHandler>(CatalogLocaleController.prototype.localeStatus)),
-
-            async function CatalogLocaleController_localeStatus(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogLocaleController_localeStatus, request, response });
-
-                const controller = new CatalogLocaleController();
-
-              await templateService.apiHandler({
-                methodName: 'localeStatus',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsCatalogLocaleController_translateHi: Record<string, TsoaRoute.ParameterSchema> = {
-                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
-                body: {"in":"body","name":"body","required":true,"ref":"TranslateCatalogBody"},
-        };
-        app.post('/api/v1/admin/catalog/translate-hi',
-            authenticateMiddleware([{"tenantHeader":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(CatalogLocaleController)),
-            ...(fetchMiddlewares<RequestHandler>(CatalogLocaleController.prototype.translateHi)),
-
-            async function CatalogLocaleController_translateHi(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogLocaleController_translateHi, request, response });
-
-                const controller = new CatalogLocaleController();
-
-              await templateService.apiHandler({
-                methodName: 'translateHi',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
               });
             } catch (err) {
                 return next(err);

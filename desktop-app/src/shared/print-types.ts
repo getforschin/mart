@@ -301,10 +301,10 @@ export const LABEL_TEMPLATE_CATALOG: LabelTemplateMeta[] = [
   {
     id: 'label-pharma-40x30',
     name: 'Pharma 40×30',
-    description: 'Name, expiry, MRP, barcode for medicines/FMCG lots.',
+    description: 'Name, batch, expiry, MRP, barcode for medicines/FMCG lots.',
     widthMm: 40,
     heightMm: 30,
-    fields: ['name', 'expiry', 'mrp', 'barcode'],
+    fields: ['name', 'batch', 'expiry', 'mrp', 'barcode'],
   },
   {
     id: 'label-shelf-60x40',

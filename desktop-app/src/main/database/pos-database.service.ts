@@ -41,20 +41,13 @@ interface LotRow {
   id: string;
   product_id: string;
   product_name: string;
-  product_name_hi?: string;
   product_sku: string;
   base_barcode: string;
   company: string;
-  company_hi?: string;
   size: string;
   color: string;
   hsn_code: string;
-  category?: string;
-  category_hi?: string;
-  brand?: string;
-  brand_hi?: string;
-  unit?: string;
-  unit_hi?: string;
+  batch_number: string;
   cost_price: number;
   mrp: number;
   sale_rate: number;
@@ -505,12 +498,12 @@ export class PosDatabaseService {
     const insert = db.prepare(`
       INSERT INTO order_items_local (
         id, order_id, product_id, lot_id, barcode, company, size, color, hsn_code,
-        serial_number, price_type, box_qty, packet_qty, piece_qty,
+        batch_number, serial_number, price_type, box_qty, packet_qty, piece_qty,
         quantity, purchase_rate, mrp, unit_price, discount_percent, discount_amount,
         calculated_tax, net_amount
       ) VALUES (
         @id, @order_id, @product_id, @lot_id, @barcode, @company, @size, @color, @hsn_code,
-        @serial_number, @price_type, @box_qty, @packet_qty, @piece_qty,
+        @batch_number, @serial_number, @price_type, @box_qty, @packet_qty, @piece_qty,
         @quantity, @purchase_rate, @mrp, @unit_price, @discount_percent, @discount_amount,
         @calculated_tax, @net_amount
       )
@@ -527,6 +520,7 @@ export class PosDatabaseService {
         size: item.size,
         color: item.color,
         hsn_code: item.hsnCode,
+        batch_number: item.batchNumber,
         serial_number: item.serialNumber,
         price_type: item.priceType,
         box_qty: item.boxQty,
@@ -579,7 +573,7 @@ export class PosDatabaseService {
       } else {
         const result = decrementStock.run({ lot_id: item.lotId, delta: item.quantity });
         if (result.changes === 0) {
-          throw new Error(`Insufficient stock for ${item.productName} (lot ${item.lotId})`);
+          throw new Error(`Insufficient stock for ${item.productName} (lot ${item.batchNumber})`);
         }
         stockDeltas?.push({
           lotId: item.lotId,
@@ -636,7 +630,7 @@ export class PosDatabaseService {
   }
 
   /**
-   * Opening-stock seeds and cloud pulls can leave two rows for the same SKU+MRP
+   * Opening-stock seeds and cloud pulls can leave two rows for the same SKU+batch
    * (different UUIDs). Prefer the cloud row (lot_barcode without "~" rewrite) and
    * rewrite local FKs so invoice push uses IDs central already knows.
    */
@@ -645,17 +639,18 @@ export class PosDatabaseService {
     const groups = db
       .prepare(
         `SELECT product_sku AS productSku,
-                mrp,
+                batch_number AS batchNumber,
                 facility_id AS facilityId,
                 COUNT(*) AS c
          FROM product_lots_local
          WHERE IFNULL(product_sku, '') != ''
-         GROUP BY product_sku, mrp, facility_id
+           AND IFNULL(batch_number, '') != ''
+         GROUP BY product_sku, batch_number, facility_id
          HAVING COUNT(*) > 1`,
       )
       .all() as Array<{
       productSku: string;
-      mrp: number;
+      batchNumber: string;
       facilityId: string;
       c: number;
     }>;
@@ -668,7 +663,7 @@ export class PosDatabaseService {
       `SELECT id, product_id AS productId, lot_barcode AS lotBarcode, updated_at AS updatedAt
        FROM product_lots_local
        WHERE product_sku = @productSku
-         AND mrp = @mrp
+         AND batch_number = @batchNumber
          AND facility_id = @facilityId`,
     );
     const remapOrderItems = db.prepare(
@@ -700,7 +695,7 @@ export class PosDatabaseService {
       for (const group of groups) {
         const lots = listLots.all({
           productSku: group.productSku,
-          mrp: group.mrp,
+          batchNumber: group.batchNumber,
           facilityId: group.facilityId,
         }) as Array<{ id: string; productId: string; lotBarcode: string; updatedAt: string }>;
         if (lots.length < 2) continue;
@@ -1197,11 +1192,11 @@ export class PosDatabaseService {
             .prepare(
               `INSERT INTO product_lots_local (
                 id, product_id, product_name, product_sku, base_barcode, company, size, color, hsn_code,
-                cost_price, mrp, sale_rate, manufacture_date, expiry_date, lot_barcode,
+                batch_number, cost_price, mrp, sale_rate, manufacture_date, expiry_date, lot_barcode,
                 quantity_on_hand, aisle_shelf_location, facility_id, updated_at
               ) VALUES (
                 @id, @product_id, @product_name, @sku, @barcode, '', '', '', '',
-                @cost, @mrp, @sale, datetime('now'), datetime('now', '+365 days'), @lot_barcode,
+                @batch, @cost, @mrp, @sale, datetime('now'), datetime('now', '+365 days'), @lot_barcode,
                 @qty, NULL, @facility_id, datetime('now')
               )`,
             )
@@ -1211,6 +1206,7 @@ export class PosDatabaseService {
               product_name: item.productName,
               sku,
               barcode,
+              batch: `PUR-${(input.invoiceNumber ?? id).slice(0, 8)}`,
               cost: item.purchaseRate,
               mrp: item.mrp,
               sale: item.saleRate,
@@ -1645,7 +1641,7 @@ export class PosDatabaseService {
       size: string;
       color: string;
       hsnCode: string;
-      batchNumber?: string;
+      batchNumber: string;
       costPrice: number;
       mrp: number;
       saleRate: number;
@@ -1729,26 +1725,16 @@ export class PosDatabaseService {
     );
     const upsertLotPreserveQty = db.prepare(
       `INSERT INTO product_lots_local (
-        id, product_id, product_name, product_name_hi, product_sku, base_barcode, company, company_hi,
-        size, color, hsn_code, category, category_hi, brand, brand_hi, unit, unit_hi,
-        cost_price, mrp, sale_rate, manufacture_date, expiry_date, lot_barcode,
+        id, product_id, product_name, product_sku, base_barcode, company, size, color, hsn_code,
+        batch_number, cost_price, mrp, sale_rate, manufacture_date, expiry_date, lot_barcode,
         quantity_on_hand, aisle_shelf_location, facility_id, updated_at
       ) VALUES (
-        @id, @product_id, @product_name, @product_name_hi, @product_sku, @base_barcode, @company, @company_hi,
-        @size, @color, @hsn_code, @category, @category_hi, @brand, @brand_hi, @unit, @unit_hi,
-        @cost_price, @mrp, @sale_rate, @manufacture_date, @expiry_date, @lot_barcode,
+        @id, @product_id, @product_name, @product_sku, @base_barcode, @company, @size, @color, @hsn_code,
+        @batch_number, @cost_price, @mrp, @sale_rate, @manufacture_date, @expiry_date, @lot_barcode,
         @quantity_on_hand, @aisle_shelf_location, @facility_id, datetime('now')
       )
       ON CONFLICT(id) DO UPDATE SET
         product_name = excluded.product_name,
-        product_name_hi = excluded.product_name_hi,
-        company_hi = excluded.company_hi,
-        category = excluded.category,
-        category_hi = excluded.category_hi,
-        brand = excluded.brand,
-        brand_hi = excluded.brand_hi,
-        unit = excluded.unit,
-        unit_hi = excluded.unit_hi,
         mrp = excluded.mrp,
         sale_rate = excluded.sale_rate,
         cost_price = excluded.cost_price,
@@ -1758,26 +1744,16 @@ export class PosDatabaseService {
     );
     const upsertLotReplaceQty = db.prepare(
       `INSERT INTO product_lots_local (
-        id, product_id, product_name, product_name_hi, product_sku, base_barcode, company, company_hi,
-        size, color, hsn_code, category, category_hi, brand, brand_hi, unit, unit_hi,
-        cost_price, mrp, sale_rate, manufacture_date, expiry_date, lot_barcode,
+        id, product_id, product_name, product_sku, base_barcode, company, size, color, hsn_code,
+        batch_number, cost_price, mrp, sale_rate, manufacture_date, expiry_date, lot_barcode,
         quantity_on_hand, aisle_shelf_location, facility_id, updated_at
       ) VALUES (
-        @id, @product_id, @product_name, @product_name_hi, @product_sku, @base_barcode, @company, @company_hi,
-        @size, @color, @hsn_code, @category, @category_hi, @brand, @brand_hi, @unit, @unit_hi,
-        @cost_price, @mrp, @sale_rate, @manufacture_date, @expiry_date, @lot_barcode,
+        @id, @product_id, @product_name, @product_sku, @base_barcode, @company, @size, @color, @hsn_code,
+        @batch_number, @cost_price, @mrp, @sale_rate, @manufacture_date, @expiry_date, @lot_barcode,
         @quantity_on_hand, @aisle_shelf_location, @facility_id, datetime('now')
       )
       ON CONFLICT(id) DO UPDATE SET
         product_name = excluded.product_name,
-        product_name_hi = excluded.product_name_hi,
-        company_hi = excluded.company_hi,
-        category = excluded.category,
-        category_hi = excluded.category_hi,
-        brand = excluded.brand,
-        brand_hi = excluded.brand_hi,
-        unit = excluded.unit,
-        unit_hi = excluded.unit_hi,
         quantity_on_hand = excluded.quantity_on_hand,
         mrp = excluded.mrp,
         sale_rate = excluded.sale_rate,
@@ -1854,34 +1830,17 @@ export class PosDatabaseService {
           });
         }
 
-        const lotAny = lot as typeof lot & {
-          productNameHi?: string | null;
-          companyHi?: string | null;
-          category?: string | null;
-          categoryHi?: string | null;
-          brand?: string | null;
-          brandHi?: string | null;
-          unit?: string | null;
-          unitHi?: string | null;
-        };
         upsertLot.run({
           id: lot.id,
           product_id: lot.productId,
           product_name: lot.productName,
-          product_name_hi: lotAny.productNameHi ?? '',
           product_sku: lot.productSku,
           base_barcode: lot.baseBarcode,
           company: lot.company,
-          company_hi: lotAny.companyHi ?? '',
           size: lot.size,
           color: lot.color,
           hsn_code: lot.hsnCode,
-          category: lotAny.category ?? '',
-          category_hi: lotAny.categoryHi ?? '',
-          brand: lotAny.brand ?? '',
-          brand_hi: lotAny.brandHi ?? '',
-          unit: lotAny.unit ?? '',
-          unit_hi: lotAny.unitHi ?? '',
+          batch_number: lot.batchNumber,
           cost_price: lot.costPrice,
           mrp: lot.mrp,
           sale_rate: lot.saleRate,
@@ -2318,7 +2277,7 @@ export class PosDatabaseService {
 
     const rows = getDatabase()
       .prepare(
-        `SELECT product_id, product_name, product_name_hi, product_sku, base_barcode, company, size,
+        `SELECT product_id, product_name, product_sku, base_barcode, company, size,
                 quantity_on_hand, mrp, sale_rate
          FROM product_lots_local
          WHERE facility_id = @facility_id
@@ -2327,15 +2286,9 @@ export class PosDatabaseService {
            AND (
              @prefilter = ''
              OR product_name LIKE @like COLLATE NOCASE
-             OR product_name_hi LIKE @like COLLATE NOCASE
              OR product_sku LIKE @like COLLATE NOCASE
              OR base_barcode LIKE @like COLLATE NOCASE
              OR company LIKE @like COLLATE NOCASE
-             OR company_hi LIKE @like COLLATE NOCASE
-             OR category LIKE @like COLLATE NOCASE
-             OR category_hi LIKE @like COLLATE NOCASE
-             OR brand LIKE @like COLLATE NOCASE
-             OR brand_hi LIKE @like COLLATE NOCASE
              OR CAST(mrp AS TEXT) LIKE @like
              OR CAST(sale_rate AS TEXT) LIKE @like
            )
@@ -2364,7 +2317,6 @@ export class PosDatabaseService {
         byProduct.set(productId, {
           productId,
           productName: String(row.product_name),
-          productNameHi: String(row.product_name_hi ?? ''),
           productSku: String(row.product_sku),
           baseBarcode: String(row.base_barcode),
           company: String(row.company ?? ''),
@@ -2437,6 +2389,7 @@ export class PosDatabaseService {
                 i.discount_amount,
                 i.net_amount,
                 i.barcode,
+                i.batch_number,
                 i.company,
                 i.size,
                 COALESCE(l.product_name, '') AS product_name,
@@ -2558,7 +2511,7 @@ export class PosDatabaseService {
         baseBarcode,
         company,
         size: String(row.size ?? ''),
-        batchNumber: '',
+        batchNumber: String(row.batch_number ?? ''),
         mrp,
         unitPrice,
         discountPercent: priced.discountPercent,
@@ -2728,16 +2681,9 @@ export class PosDatabaseService {
         ? ''
         : `AND (
              product_name LIKE @like COLLATE NOCASE
-             OR product_name_hi LIKE @like COLLATE NOCASE
              OR product_sku LIKE @like COLLATE NOCASE
              OR base_barcode LIKE @like COLLATE NOCASE
              OR lot_barcode LIKE @like COLLATE NOCASE
-             OR company LIKE @like COLLATE NOCASE
-             OR company_hi LIKE @like COLLATE NOCASE
-             OR category LIKE @like COLLATE NOCASE
-             OR category_hi LIKE @like COLLATE NOCASE
-             OR brand LIKE @like COLLATE NOCASE
-             OR brand_hi LIKE @like COLLATE NOCASE
            )`;
 
     const rows = getDatabase()
@@ -3183,7 +3129,7 @@ export class PosDatabaseService {
       size: String(item.size ?? ''),
       color: String(item.color ?? ''),
       hsnCode: String(item.hsn_code ?? ''),
-      batchNumber: '',
+      batchNumber: String(item.batch_number ?? ''),
       serialNumber: String(item.serial_number ?? ''),
       priceType: String(item.price_type ?? 'MRP'),
       boxQty: Number(item.box_qty ?? 0),
@@ -3305,7 +3251,7 @@ export class PosDatabaseService {
 
     const lines = getDatabase()
       .prepare(
-        `SELECT l.*, p.product_name
+        `SELECT l.*, p.product_name, p.batch_number
          FROM stocktake_lines_local l
          LEFT JOIN product_lots_local p ON p.id = l.lot_id
          WHERE l.session_id = @session_id
@@ -3330,7 +3276,7 @@ export class PosDatabaseService {
         productId: String(l.product_id),
         lotId: String(l.lot_id),
         productName: l.product_name ? String(l.product_name) : undefined,
-        batchNumber: undefined,
+        batchNumber: l.batch_number ? String(l.batch_number) : undefined,
         expectedQty: Number(l.expected_qty),
         countedQty: l.counted_qty == null ? null : Number(l.counted_qty),
         remark: l.remark ? String(l.remark) : null,
@@ -3774,21 +3720,13 @@ export class PosDatabaseService {
       id: row.id,
       productId: row.product_id,
       productName: row.product_name,
-      productNameHi: row.product_name_hi ?? '',
       productSku: row.product_sku,
       baseBarcode: row.base_barcode,
       company: row.company ?? '',
-      companyHi: row.company_hi ?? '',
       size: row.size ?? '',
       color: row.color ?? '',
       hsnCode: row.hsn_code ?? '',
-      category: row.category ?? '',
-      categoryHi: row.category_hi ?? '',
-      brand: row.brand ?? '',
-      brandHi: row.brand_hi ?? '',
-      unit: row.unit ?? '',
-      unitHi: row.unit_hi ?? '',
-      batchNumber: '',
+      batchNumber: row.batch_number,
       costPrice: row.cost_price,
       mrp: row.mrp,
       saleRate: row.sale_rate || row.mrp,

@@ -2,17 +2,10 @@ export interface StorefrontProduct {
   id: string;
   sku: string;
   name: string;
-  nameHi?: string | null;
   brand: string | null;
-  brandHi?: string | null;
   category: string | null;
-  categoryHi?: string | null;
   size: string | null;
-  sizeHi?: string | null;
   unit: string | null;
-  unitHi?: string | null;
-  company?: string | null;
-  companyHi?: string | null;
   baseBarcode: string;
   mrp: number;
   saleRate: number;
@@ -67,11 +60,8 @@ function matchesNameQuery(product: StorefrontProduct, query: string): boolean {
   if (tokens.length === 0) return true;
   const hay = [
     product.name,
-    product.nameHi ?? '',
     product.brand ?? '',
-    product.brandHi ?? '',
     product.category ?? '',
-    product.categoryHi ?? '',
     product.sku,
     product.baseBarcode,
     product.size ?? '',
@@ -85,17 +75,11 @@ function mapCatalogRow(p: {
   id: string;
   sku?: string;
   name: string;
-  nameHi?: string | null;
   brand?: string | null;
-  brandHi?: string | null;
   company?: string | null;
-  companyHi?: string | null;
   category?: string | null;
-  categoryHi?: string | null;
   size?: string | null;
-  sizeHi?: string | null;
   unit?: string | null;
-  unitHi?: string | null;
   baseBarcode: string;
   mrp: number;
   saleRate: number;
@@ -106,17 +90,10 @@ function mapCatalogRow(p: {
     id: p.id,
     sku: p.sku ?? p.baseBarcode,
     name: p.name,
-    nameHi: p.nameHi ?? null,
     brand: p.brand ?? p.company ?? null,
-    brandHi: p.brandHi ?? null,
     category: p.category ?? null,
-    categoryHi: p.categoryHi ?? null,
     size: p.size ?? null,
-    sizeHi: p.sizeHi ?? null,
     unit: p.unit ?? null,
-    unitHi: p.unitHi ?? null,
-    company: p.company ?? null,
-    companyHi: p.companyHi ?? null,
     baseBarcode: p.baseBarcode,
     mrp: Number(p.mrp) || 0,
     saleRate: Number(p.saleRate) || Number(p.mrp) || 0,

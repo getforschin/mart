@@ -114,6 +114,7 @@ export class ExpiryAnalyticsService {
       productId: lot.productId,
       productName: product?.name ?? 'Unknown Product',
       productSku: product?.sku ?? 'UNKNOWN',
+      batchNumber: lot.batchNumber,
       expiryDate: expiryDate.toISOString(),
       daysUntilExpiry,
       quantityOnHand: stock.quantityOnHand,

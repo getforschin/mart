@@ -37,7 +37,7 @@ export function ExpiryPage(): JSX.Element {
     let list = all.filter((a) => {
       if (priority !== 'all' && a.priority !== priority) return false;
       if (!q) return true;
-      const hay = `${a.productName} ${a.recommendedAction}`.toLowerCase();
+      const hay = `${a.productName} ${a.batchNumber} ${a.recommendedAction}`.toLowerCase();
       return hay.includes(q);
     });
     list = [...list].sort((a, b) => {
@@ -128,6 +128,7 @@ export function ExpiryPage(): JSX.Element {
             <thead>
               <tr>
                 <th>Product</th>
+                <th>Batch</th>
                 <th>Days</th>
                 <th>Qty</th>
                 <th>Priority</th>
@@ -137,7 +138,7 @@ export function ExpiryPage(): JSX.Element {
             <tbody>
               {alerts.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="mart-muted">
+                  <td colSpan={6} className="mart-muted">
                     No expiry alerts match.
                   </td>
                 </tr>
@@ -147,6 +148,7 @@ export function ExpiryPage(): JSX.Element {
                     <td data-label="Product" data-span="">
                       {a.productName}
                     </td>
+                    <td data-label="Batch">{a.batchNumber}</td>
                     <td data-label="Days">{a.daysUntilExpiry}</td>
                     <td data-label="Qty">{a.quantityOnHand}</td>
                     <td data-label="Priority">{a.priority}</td>

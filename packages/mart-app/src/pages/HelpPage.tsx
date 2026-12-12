@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { getMartLocale, useTranslation } from '@mart/i18n';
 import { useDataPort } from '../context';
 import {
   filterHelpTopics,
-  getHelpTopics,
   HELP_CATEGORY_LABELS,
+  HELP_TOPICS,
   searchHelpTopics,
   type HelpCategory,
   type HelpTopic,
@@ -54,26 +53,22 @@ function groupOperatorsByRole(operators: MartOperator[]): Array<{ role: string; 
 }
 
 export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JSX.Element {
-  const { t } = useTranslation();
   const port = useDataPort();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<HelpCategory | 'all'>('all');
-  const categoryLabel = (id: HelpCategory): string =>
-    t(`help.categories.${id}`, { defaultValue: HELP_CATEGORY_LABELS[id] });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [operators, setOperators] = useState<MartOperator[]>([]);
   const [operatorsLoading, setOperatorsLoading] = useState(false);
   const [operatorsError, setOperatorsError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
-  const locale = getMartLocale();
   const available = useMemo(
     () =>
-      filterHelpTopics(getHelpTopics(locale), {
+      filterHelpTopics(HELP_TOPICS, {
         hasPrinters,
         mode: port.mode,
       }),
-    [hasPrinters, locale, port.mode],
+    [hasPrinters, port.mode],
   );
 
   const filtered = useMemo(() => {
@@ -158,26 +153,26 @@ export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JS
     <div className="mart-page help-page mart-page--fill">
       <div className="help-hero mart-page-head">
         <div className="help-hero__copy">
-          <h2>{t('help.title')}</h2>
+          <h2>Operator help</h2>
           <p className="help-hero__sub">
             Search a feature → read what it is and why you use it → open the screen in one click.
           </p>
         </div>
         <label className="help-search">
-          <span className="help-search__label">{t('common.search')}</span>
+          <span className="help-search__label">Search features</span>
           <input
             ref={searchRef}
             className="mart-input help-search__input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onSearchKeyDown}
-            placeholder={t('help.searchPlaceholder')}
-            aria-label={t('help.searchPlaceholder')}
+            placeholder="e.g. credit sale, stock count, due, printer…"
+            aria-label="Search help features"
           />
         </label>
       </div>
 
-      <div className="help-cats" role="tablist" aria-label={t('help.title')}>
+      <div className="help-cats" role="tablist" aria-label="Help categories">
         <button
           type="button"
           role="tab"
@@ -185,7 +180,7 @@ export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JS
           className={`help-cat${category === 'all' ? ' is-active' : ''}`}
           onClick={() => setCategory('all')}
         >
-          {t('help.all')}
+          All
         </button>
         {CATEGORY_ORDER.map((id) => (
           <button
@@ -196,7 +191,7 @@ export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JS
             className={`help-cat${category === id ? ' is-active' : ''}`}
             onClick={() => setCategory(id)}
           >
-            {categoryLabel(id)}
+            {HELP_CATEGORY_LABELS[id]}
           </button>
         ))}
       </div>
@@ -204,7 +199,7 @@ export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JS
       <div className="help-layout">
         <aside className="help-list" aria-label="Feature list">
           {filtered.length === 0 ? (
-            <p className="mart-muted help-empty">{t('help.noMatch', { query })}</p>
+            <p className="mart-muted help-empty">No feature matches “{query}”. Try another word.</p>
           ) : (
             filtered.map((topic) => (
               <button
@@ -215,7 +210,7 @@ export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JS
                 onDoubleClick={() => openTopic(topic)}
               >
                 <strong>{topic.title}</strong>
-                <span>{categoryLabel(topic.category)}</span>
+                <span>{HELP_CATEGORY_LABELS[topic.category]}</span>
               </button>
             ))
           )}
@@ -226,7 +221,7 @@ export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JS
             <>
               <header className="help-detail__head">
                 <div>
-                  <p className="help-detail__cat">{categoryLabel(active.category)}</p>
+                  <p className="help-detail__cat">{HELP_CATEGORY_LABELS[active.category]}</p>
                   <h3>{active.title}</h3>
                 </div>
                 {active.module ? (
@@ -235,32 +230,28 @@ export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JS
                     className="mart-btn mart-btn--sm help-open"
                     onClick={() => openTopic(active)}
                   >
-                    {t('help.openModule', {
-                      name: t(`modules.${active.module}`, {
-                        defaultValue: MODULE_LABELS[active.module],
-                      }),
-                    })}
+                    Open {MODULE_LABELS[active.module]}
                   </button>
                 ) : null}
               </header>
 
               <dl className="help-facts">
                 <div>
-                  <dt>{t('help.where')}</dt>
+                  <dt>Where</dt>
                   <dd>{active.where}</dd>
                 </div>
                 <div>
-                  <dt>{t('help.what')}</dt>
+                  <dt>What it is</dt>
                   <dd>{active.what}</dd>
                 </div>
                 <div>
-                  <dt>{t('help.why')}</dt>
+                  <dt>Why you use it</dt>
                   <dd>{active.why}</dd>
                 </div>
               </dl>
 
               <div className="help-how">
-                <h4>{t('help.how')}</h4>
+                <h4>How (operator steps)</h4>
                 <ol>
                   {active.how.map((step) => (
                     <li key={step}>{step}</li>
@@ -299,7 +290,7 @@ export function HelpPage({ onNavigate, hasPrinters = false }: HelpPageProps): JS
               ) : null}
             </>
           ) : (
-            <p className="mart-muted">{t('help.pickFeature')}</p>
+            <p className="mart-muted">Pick a feature on the left to read the guide.</p>
           )}
         </section>
       </div>

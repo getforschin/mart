@@ -5,13 +5,10 @@ import {
   applyCachedAppearance,
   applyColorScheme,
   normalizeColorScheme,
-  normalizeUiLocale,
   resolveAppearanceTenantKey,
   setAppBuildMeta,
-  setMartLocale,
   writeCachedAppearance,
 } from '@mart/app';
-import { writeCachedLocale } from '@mart/i18n';
 import '@mart/app/styles.css';
 import { PosSession } from '../../shared/types';
 import { UpdateBanner } from './components/UpdateBanner';
@@ -53,13 +50,8 @@ export default function App(): JSX.Element {
             const appearance = await window.posApi!.getAppearanceSettings?.();
             if (appearance) {
               const scheme = normalizeColorScheme(appearance.colorScheme);
-              const locale = normalizeUiLocale(
-                (appearance as { locale?: string }).locale,
-              );
-              writeCachedAppearance(tenantKey, scheme, locale);
-              writeCachedLocale(locale, tenantKey);
+              writeCachedAppearance(tenantKey, scheme);
               applyColorScheme(scheme);
-              await setMartLocale(locale, { scopeKey: tenantKey });
             }
           } catch {
             applyCachedAppearance(tenantKey);

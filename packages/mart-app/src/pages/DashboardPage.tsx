@@ -6,7 +6,6 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { useTranslation } from '@mart/i18n';
 import { MartLoader } from '../components/MartLoader';
 import { useDataPort } from '../context';
 import { formatDateTimeDisplay } from '../dateFormat';
@@ -238,7 +237,6 @@ function DashKpi({
 }
 
 export function DashboardPage({ onNavigate }: DashboardPageProps = {}): JSX.Element {
-  const { t } = useTranslation();
   const port = useDataPort();
   const [data, setData] = useState<MartDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -310,10 +308,10 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}): JSX.Elem
       : 'Sales minus returns';
 
   const quickActions: Array<{ id: MartModule; label: string }> = [
-    { id: 'billing', label: t(`modules.billing`, { defaultValue: MODULE_LABELS.billing }) },
-    { id: 'stock', label: t(`modules.stock`, { defaultValue: MODULE_LABELS.stock }) },
-    { id: 'sales', label: t(`modules.sales`, { defaultValue: MODULE_LABELS.sales }) },
-    { id: 'purchases', label: t(`modules.purchases`, { defaultValue: MODULE_LABELS.purchases }) },
+    { id: 'billing', label: 'Billing' },
+    { id: 'stock', label: MODULE_LABELS.stock },
+    { id: 'sales', label: MODULE_LABELS.sales },
+    { id: 'purchases', label: MODULE_LABELS.purchases },
   ];
 
   return (

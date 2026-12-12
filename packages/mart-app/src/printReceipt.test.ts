@@ -119,6 +119,29 @@ describe('validateReceiptFormatSettings', () => {
   });
 });
 
+describe('bill item columns', () => {
+  const items = [
+    { productName: 'Dabur Honey 1kg With Indiangate Rice', quantity: 2, netAmount: 973.96, mrp: 495 },
+  ];
+
+  it('stacks name above numbers on 58mm', () => {
+    const format = validateReceiptFormatSettings({ ...DEFAULT_RECEIPT_FORMAT_SETTINGS, paperWidthMm: 58 });
+    if (!format.ok) throw new Error('bad format');
+    const html = buildWebReceiptHtml(
+      { invoiceNumber: 'X', items, netPay: 973.96 },
+      { autoPrint: false, format: format.value },
+    );
+    expect(html).toContain('stack-nums');
+    expect(html).toContain('.bill-table .num { padding-left');
+  });
+
+  it('keeps name and numbers on one row on 80mm with normal values', () => {
+    const html = buildWebReceiptHtml({ invoiceNumber: 'X', items, netPay: 973.96 }, { autoPrint: false });
+    expect(html).not.toContain('<tr class="stack-nums">');
+    expect(html).toContain('<td class="name">Dabur Honey');
+  });
+});
+
 describe('shortInvoiceNumber', () => {
   it('drops the date part already printed on the slip', () => {
     expect(shortInvoiceNumber('12122026-0007')).toBe('0007');

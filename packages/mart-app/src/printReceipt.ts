@@ -20,6 +20,35 @@ export function shortInvoiceNumber(value: string): string {
   return v;
 }
 
+export interface BillHtmlRow {
+  name: string;
+  qty: string;
+  mrp: string;
+  rate: string;
+  total: string;
+}
+
+/** Stack name above the numbers on narrow paper or when any figure is too wide to sit beside it. */
+export function shouldStackBillRows(rows: BillHtmlRow[], paperWidthMm: number): boolean {
+  if (paperWidthMm <= 58) return true;
+  return rows.some((r) => Math.max(r.mrp.length, r.rate.length, r.total.length) > 8);
+}
+
+export function renderBillRowsHtml(
+  rows: BillHtmlRow[],
+  stack: boolean,
+  esc: (value: string) => string,
+): string {
+  return rows
+    .map((r) =>
+      stack
+        ? `<tr><td class="stack-name" colspan="5">${esc(r.name)}</td></tr>
+      <tr class="stack-nums"><td></td><td class="num">${esc(r.qty)}</td><td class="num">${r.mrp}</td><td class="num">${r.rate}</td><td class="num">${r.total}</td></tr>`
+        : `<tr><td class="name">${esc(r.name)}</td><td class="num">${esc(r.qty)}</td><td class="num">${r.mrp}</td><td class="num">${r.rate}</td><td class="num">${r.total}</td></tr>`,
+    )
+    .join('');
+}
+
 export const RECEIPT_FOOTER_TEXT = 'Thankyou!! Visit Again...';
 
 export interface PrintReceiptLine {
@@ -111,22 +140,20 @@ export function buildWebReceiptHtml(
     .map((line) => `<div class="meta center">${escapeHtml(line)}</div>`)
     .join('');
 
-  const rows = input.items
-    .map((item) => {
-      const name = escapeHtml(item.productName || 'Item');
-      const qty = Number(item.quantity) || 0;
-      const net = Number(item.netAmount) || 0;
-      const rate = qty > 0 ? net / qty : 0;
-      const mrp = Number(item.mrp) > 0 ? Number(item.mrp) : rate;
-      return `<tr>
-        <td>${name}</td>
-        <td class="num">${qty}</td>
-        <td class="num">${mrp.toFixed(2)}</td>
-        <td class="num">${rate.toFixed(2)}</td>
-        <td class="num">${net.toFixed(2)}</td>
-      </tr>`;
-    })
-    .join('');
+  const billRows = input.items.map((item) => {
+    const qty = Number(item.quantity) || 0;
+    const net = Number(item.netAmount) || 0;
+    const rate = qty > 0 ? net / qty : 0;
+    const mrp = Number(item.mrp) > 0 ? Number(item.mrp) : rate;
+    return {
+      name: item.productName || 'Item',
+      qty: String(qty),
+      mrp: mrp.toFixed(2),
+      rate: rate.toFixed(2),
+      total: net.toFixed(2),
+    };
+  });
+  const rows = renderBillRowsHtml(billRows, shouldStackBillRows(billRows, width), escapeHtml);
   const netQty = input.items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
 
   const saved =
@@ -213,6 +240,11 @@ export function buildWebReceiptHtml(
   .center { text-align: center; }
   table { width: 100%; border-collapse: collapse; margin-top: 6px; }
   th, td { padding: 2px 0; vertical-align: top; color: #000; }
+  .bill-table { table-layout: auto; }
+  .bill-table td.name { overflow-wrap: anywhere; word-break: break-word; width: 100%; }
+  .bill-table .num { padding-left: ${width === 58 ? 3 : 8}px; font-size: ${width === 58 || compact ? 9.5 : 11}px; }
+  .bill-table td.stack-name { padding-bottom: 0; overflow-wrap: anywhere; }
+  .bill-table tr.stack-nums td { padding-top: 0; }
   th { border-bottom: 1px dashed #000; text-align: left; font-size: ${compact ? 10 : 11}px; font-weight: 700; }
   .num { text-align: right; white-space: nowrap; }
   .totals { margin-top: 6px; border-top: 1px dashed #000; padding-top: 6px; }
@@ -272,8 +304,8 @@ export function buildWebReceiptHtml(
       <div class="meta">Bill: ${invoice}</div>
       <div class="meta">Date: ${when}</div>
       <div class="meta">Customer: ${customer}</div>
-      <table>
-        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Total</th></tr></thead>
+      <table class="bill-table">
+        <thead><tr><th class="name">Item</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Total</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       <div class="totals">

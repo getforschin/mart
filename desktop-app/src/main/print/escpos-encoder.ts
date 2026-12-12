@@ -17,6 +17,14 @@ const RUPEE_GLYPH = [
   0x20, 0x00, 0x00, 0x00,
 ];
 
+export interface BillTableRow {
+  name: string;
+  qty: string;
+  mrp: string;
+  rate: string;
+  total: string;
+}
+
 export type EscAlign = 'left' | 'center' | 'right';
 
 export class EscPosEncoder {
@@ -120,22 +128,36 @@ export class EscPosEncoder {
     return this.textLine(`${n}${q}${a}`);
   }
 
-  /** Bill table row: name | qty | MRP | rate | total. Long names wrap onto extra lines. */
-  billRow(name: string, qty: string, mrp: string, rate: string, total: string): this {
-    const narrow = this.columns <= 32;
-    const qtyW = narrow ? 3 : 4;
-    const mrpW = narrow ? 6 : 8;
-    const rateW = narrow ? 6 : 8;
-    const totW = narrow ? 7 : 9;
-    const nameW = this.columns - qtyW - mrpW - rateW - totW;
-    const nums =
-      sanitizeAscii(qty).slice(0, qtyW).padStart(qtyW, ' ') +
-      sanitizeAscii(mrp).slice(0, mrpW).padStart(mrpW, ' ') +
-      sanitizeAscii(rate).slice(0, rateW).padStart(rateW, ' ') +
-      sanitizeAscii(total).slice(0, totW).padStart(totW, ' ');
-    const parts = wrapWords(sanitizeAscii(name), nameW, 3);
-    this.textLine(`${(parts[0] ?? '').padEnd(nameW, ' ')}${nums}`);
-    for (const extra of parts.slice(1)) this.textLine(extra);
+  /**
+   * Bill table: name | qty | MRP | rate | total. Number columns are sized to their widest
+   * value (plus one space gap) so digits never run together; long names wrap. When the numbers
+   * leave too little room for the name, the name gets its own lines above the numbers.
+   */
+  billTable(rows: BillTableRow[], header?: BillTableRow): this {
+    const all = header ? [header, ...rows] : rows;
+    const clean = all.map((r) => ({
+      name: sanitizeAscii(r.name),
+      cells: [r.qty, r.mrp, r.rate, r.total].map((c) => sanitizeAscii(c)),
+    }));
+    const widths = [0, 1, 2, 3].map(
+      (i) => Math.max(...clean.map((r) => r.cells[i]!.length)) + 1,
+    );
+    const numW = widths.reduce((a, b) => a + b, 0);
+    const nameW = this.columns - numW;
+    const stacked = nameW < 10;
+
+    clean.forEach((row, index) => {
+      if (header && index === 1) this.line('-');
+      const nums = row.cells.map((c, i) => c.padStart(widths[i]!, ' ')).join('');
+      if (stacked) {
+        for (const part of wrapWords(row.name, this.columns, 3)) this.textLine(part);
+        this.textLine(nums.padStart(this.columns, ' ').slice(-this.columns));
+      } else {
+        const parts = wrapWords(row.name, nameW, 3);
+        this.textLine(`${(parts[0] ?? '').padEnd(nameW, ' ')}${nums}`);
+        for (const extra of parts.slice(1)) this.textLine(extra);
+      }
+    });
     return this;
   }
 
@@ -186,7 +208,7 @@ function sanitizeAscii(value: string): string {
     .replace(/~/g, '-')
     .replace(/₹/g, String.fromCharCode(RUPEE_SLOT))
     .replace(/[^\x20-\x7E]/g, '?')
-    .replace(/\s+/g, ' ')
+    .replace(/[\t\r\n]+/g, ' ')
     .trimEnd();
 }
 

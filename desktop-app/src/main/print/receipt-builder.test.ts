@@ -141,6 +141,30 @@ describe('receipt-builder', () => {
     expect(buildReceiptHtmlFromTemplate(ctx)).toContain('You have saved ₹25.00');
   });
 
+  it('keeps number columns separated for wide values and long names (80mm and 58mm)', () => {
+    for (const paperWidthMm of [80, 58] as const) {
+      const invoice = sampleInvoice();
+      invoice.items = [
+        {
+          ...invoice.items[0]!,
+          productName: 'Dabur Honey 1kg With Indiangate Rice',
+          quantity: 2,
+          mrp: 495,
+          netAmount: 973.96,
+        },
+        { ...invoice.items[0]!, productName: 'Big Pack', quantity: 3, mrp: 12345.5, netAmount: 36000 },
+      ];
+      const ctx = { invoice, config, settings: settings({ paperWidthMm }) };
+      const text = buildEscPosReceipt(ctx).toString('latin1');
+      expect(text).not.toContain('495486.98');
+      expect(text).toMatch(/495 +486\.98 +973\.96/);
+      expect(text).toMatch(/12345\.50 +12000 +36000/);
+      const html = buildReceiptHtmlFromTemplate(ctx);
+      if (paperWidthMm === 58) expect(html).toContain('stack-nums');
+      else expect(html).toContain('<td class="name">Dabur Honey');
+    }
+  });
+
   it('embeds UPI QR with shop, amount and UPI id for upi-fast-pay', () => {
     const buf = buildEscPosReceipt({
       invoice: sampleInvoice(),

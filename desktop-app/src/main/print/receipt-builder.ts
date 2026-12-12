@@ -90,8 +90,6 @@ function writeMeta(encoder: EscPosEncoder, ctx: ReceiptRenderContext): void {
   encoder.textLine(`Customer: ${inv.customerPayload?.name || 'Walk-in'}`);
   if (inv.customerMobile) encoder.textLine(`Mobile: ${inv.customerMobile}`);
   encoder.line('-');
-  encoder.billRow('Item', 'Qty', 'MRP', 'Rate', 'Total');
-  encoder.line('-');
 }
 
 function plain(value: number): string {
@@ -99,6 +97,35 @@ function plain(value: number): string {
 }
 
 /** Total saved versus MRP across all lines. */
+export interface BillHtmlRow {
+  name: string;
+  qty: string;
+  mrp: string;
+  rate: string;
+  total: string;
+}
+
+/** Stack name above the numbers on narrow paper or when any figure is too wide to sit beside it. */
+export function shouldStackBillRows(rows: BillHtmlRow[], paperWidthMm: number): boolean {
+  if (paperWidthMm <= 58) return true;
+  return rows.some((r) => Math.max(r.mrp.length, r.rate.length, r.total.length) > 8);
+}
+
+export function renderBillRowsHtml(
+  rows: BillHtmlRow[],
+  stack: boolean,
+  esc: (value: string) => string,
+): string {
+  return rows
+    .map((r) =>
+      stack
+        ? `<tr><td class="stack-name" colspan="5">${esc(r.name)}</td></tr>
+      <tr class="stack-nums"><td></td><td class="num">${esc(r.qty)}</td><td class="num">${r.mrp}</td><td class="num">${r.rate}</td><td class="num">${r.total}</td></tr>`
+        : `<tr><td class="name">${esc(r.name)}</td><td class="num">${esc(r.qty)}</td><td class="num">${r.mrp}</td><td class="num">${r.rate}</td><td class="num">${r.total}</td></tr>`,
+    )
+    .join('');
+}
+
 export function totalSavings(items: LocalOrderInvoice['items']): number {
   const saved = items.reduce((sum, item) => {
     const rate = item.quantity > 0 ? item.netAmount / item.quantity : item.unitPrice;
@@ -112,16 +139,19 @@ function lineRate(item: { quantity: number; netAmount: number; unitPrice: number
 }
 
 function writeItems(encoder: EscPosEncoder, ctx: ReceiptRenderContext): void {
-  for (const item of ctx.invoice.items) {
-    const rate = lineRate(item);
-    encoder.billRow(
-      item.productName,
-      String(item.quantity),
-      plain(item.mrp > 0 ? item.mrp : rate),
-      plain(rate),
-      plain(item.netAmount),
-    );
-  }
+  encoder.billTable(
+    ctx.invoice.items.map((item) => {
+      const rate = lineRate(item);
+      return {
+        name: item.productName,
+        qty: String(item.quantity),
+        mrp: plain(item.mrp > 0 ? item.mrp : rate),
+        rate: plain(rate),
+        total: plain(item.netAmount),
+      };
+    }),
+    { name: 'Item', qty: 'Qty', mrp: 'MRP', rate: 'Rate', total: 'Total' },
+  );
   encoder.line('-');
 }
 
@@ -260,19 +290,18 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
     .map((line) => `<div class="meta center">${escapeHtml(line)}</div>`)
     .join('');
 
-  const lines = inv.items
-    .map((item) => {
-      const rate = item.quantity > 0 ? item.netAmount / item.quantity : item.unitPrice;
-      const mrp = item.mrp > 0 ? item.mrp : rate;
-      return `<tr>
-        <td>${escapeHtml(item.productName)}</td>
-        <td class="num">${item.quantity}</td>
-        <td class="num">${mrp.toFixed(2)}</td>
-        <td class="num">${rate.toFixed(2)}</td>
-        <td class="num">${item.netAmount.toFixed(2)}</td>
-      </tr>`;
-    })
-    .join('');
+  const billRows = inv.items.map((item) => {
+    const rate = item.quantity > 0 ? item.netAmount / item.quantity : item.unitPrice;
+    const mrp = item.mrp > 0 ? item.mrp : rate;
+    return {
+      name: item.productName,
+      qty: String(item.quantity),
+      mrp: mrp.toFixed(2),
+      rate: rate.toFixed(2),
+      total: item.netAmount.toFixed(2),
+    };
+  });
+  const lines = renderBillRowsHtml(billRows, shouldStackBillRows(billRows, width), escapeHtml);
   const netQty = inv.items.reduce((sum, item) => sum + item.quantity, 0);
   const saved = totalSavings(inv.items);
 
@@ -328,6 +357,11 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
   .center { text-align: center; }
   table { width: 100%; border-collapse: collapse; margin-top: 6px; }
   th, td { padding: 2px 0; vertical-align: top; color: #000; }
+  .bill-table { table-layout: auto; }
+  .bill-table td.name { overflow-wrap: anywhere; word-break: break-word; width: 100%; }
+  .bill-table .num { padding-left: ${width === 58 ? 3 : 8}px; font-size: ${width === 58 || compact ? 9.5 : 11}px; }
+  .bill-table td.stack-name { padding-bottom: 0; overflow-wrap: anywhere; }
+  .bill-table tr.stack-nums td { padding-top: 0; }
   th { border-bottom: 1px dashed #000; text-align: left; font-size: ${compact ? 10 : 11}px; font-weight: 700; }
   .num { text-align: right; white-space: nowrap; }
   .totals { margin-top: 6px; border-top: 1px dashed #000; padding-top: 6px; }
@@ -378,8 +412,8 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
       <div class="meta">Bill: ${escapeHtml(shortInvoiceNumber(inv.invoiceNumber))}</div>
       <div class="meta">Date: ${escapeHtml(formatWhen(inv.createdAt))}</div>
       <div class="meta">Customer: ${escapeHtml(inv.customerPayload?.name || 'Walk-in')}${inv.customerMobile ? ` · ${escapeHtml(inv.customerMobile)}` : ''}</div>
-      <table>
-        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Total</th></tr></thead>
+      <table class="bill-table">
+        <thead><tr><th class="name">Item</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Total</th></tr></thead>
         <tbody>${lines}</tbody>
       </table>
       <div class="totals">

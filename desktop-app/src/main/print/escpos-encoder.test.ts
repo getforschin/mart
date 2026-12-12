@@ -31,9 +31,23 @@ describe('EscPosEncoder', () => {
     expect(buf.includes(Buffer.from(payload, 'utf8'))).toBe(true);
   });
 
-  it('replaces rupee symbol for ASCII printers', () => {
+  it('prints the rupee sign via a user-defined glyph slot', () => {
     const buf = new EscPosEncoder(80).textLine('₹10.00').build();
-    expect(buf.includes(Buffer.from('Rs 10.00', 'ascii'))).toBe(true);
+    expect(buf.includes(Buffer.from([0x1b, 0x26, 0x03, 0x7e, 0x7e, 0x0c]))).toBe(true);
+    expect(buf.includes(Buffer.from('\x7e10.00', 'latin1'))).toBe(true);
+  });
+
+  it('keeps alignment padding and separates bill columns', () => {
+    const buf = new EscPosEncoder(58)
+      .billTable([{ name: 'Honey', qty: '2', mrp: '495', rate: '486.98', total: '973.96' }], {
+        name: 'Item',
+        qty: 'Qty',
+        mrp: 'MRP',
+        rate: 'Rate',
+        total: 'Total',
+      })
+      .build();
+    expect(buf.includes(Buffer.from('495 486.98 973.96', 'ascii'))).toBe(true);
   });
 
   it('opens cash drawer with ESC p', () => {

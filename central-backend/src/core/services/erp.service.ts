@@ -1,4 +1,4 @@
-import { In } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { getDataSource } from '../database/data-source';
 import {
   AccountEntry,
@@ -52,16 +52,42 @@ import { v4 as uuidv4 } from 'uuid';
 import { createAppError } from '../interceptors/error-handler.middleware';
 import {
   applySupplierPayment,
+  checkSupplierPayment,
   computeProfitLoss,
   computePurchasePayment,
   periodKeyFromDate,
   shouldPostSchedule,
 } from './purchase-finance';
+import {
+  adjustSupplierDue,
+  allocateReturn,
+  mergeLotDeltas,
+  stockAfterDelta,
+  supplierDueChanges,
+  validatePurchaseLines,
+  type LotDelta,
+} from './purchase-edit';
 import { assertFacilityInTenant } from '../security/facility-scope';
 import { lineDiscountAmount, round2, stockDeltaForSaleType } from './billing-math';
 
 function num(value: unknown): number {
   return Number(value ?? 0);
+}
+
+export interface PurchaseItemPayload {
+  productId?: string;
+  productName: string;
+  barcode?: string;
+  sku?: string;
+  brand?: string;
+  category?: string;
+  hsnCode?: string;
+  quantity: number;
+  purchaseRate: number;
+  mrp: number;
+  saleRate: number;
+  gstPercent?: number;
+  isNewProduct?: boolean;
 }
 
 export class ErpService {
@@ -140,15 +166,21 @@ export class ErpService {
     const purchases = await ds.getRepository(Purchase).find({ where: { tenantId, status: PurchaseStatus.COMPLETED } });
     const purchaseTotal = purchases.reduce((sum, p) => sum + num(p.grandTotal), 0);
 
-    const completedSales = sales.filter((s) => s.status === 'COMPLETED' && s.saleType !== 'RETURN');
+    // A sale that was fully returned is marked RETURNED but still happened; its return invoice
+    // is subtracted below, so the original must stay in the total or the return is counted twice.
+    const completedSales = sales.filter(
+      (s) => (s.status === 'COMPLETED' || s.status === 'RETURNED') && s.saleType !== 'RETURN',
+    );
     const returnSales = sales.filter((s) => s.saleType === 'RETURN' && s.status === 'COMPLETED');
     const netSalesTotal =
       completedSales.reduce((sum, s) => sum + num(s.finalPayable), 0) -
       returnSales.reduce((sum, s) => sum + num(s.finalPayable), 0);
     const todayKey = new Date().toISOString().slice(0, 10);
     const monthKey = todayKey.slice(0, 7);
-    const todaySales = completedSales.filter((s) => String(s.createdAt).slice(0, 10) === todayKey);
-    const todayReturns = returnSales.filter((s) => String(s.createdAt).slice(0, 10) === todayKey);
+    // createdAt is a Date; String(date) is "Sat Dec 12 …" so compare on the ISO day instead.
+    const isoDay = (d: Date | string): string => new Date(d).toISOString().slice(0, 10);
+    const todaySales = completedSales.filter((s) => isoDay(s.createdAt) === todayKey);
+    const todayReturns = returnSales.filter((s) => isoDay(s.createdAt) === todayKey);
     const todayOrders = [...todaySales, ...todayReturns].sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
     );
@@ -725,6 +757,104 @@ export class ErpService {
     });
   }
 
+  /** Resolve (or create) the catalog product for a purchase line. Shared by create and edit. */
+  private async resolvePurchaseProductId(
+    manager: EntityManager,
+    tenantId: string,
+    item: PurchaseItemPayload,
+  ): Promise<string> {
+    const requestedId = item.productId;
+    if (requestedId && !item.isNewProduct) {
+      const product = await manager.findOne(Product, { where: { id: requestedId, tenantId } });
+      if (!product) {
+        throw Object.assign(new Error(`Product not found: ${item.productName}`), { status: 400 });
+      }
+      return product.id;
+    }
+    const existingById =
+      requestedId != null
+        ? await manager.findOne(Product, { where: { id: requestedId, tenantId } })
+        : null;
+    if (existingById) return existingById.id;
+
+    const sku = (item.sku || item.barcode || `SKU-${Date.now()}-${Math.floor(Math.random() * 999)}`).slice(
+      0,
+      64,
+    );
+    const barcode = (item.barcode || sku).slice(0, 64);
+    const created = await manager.save(
+      manager.create(Product, {
+        ...(requestedId ? { id: requestedId } : {}),
+        tenantId,
+        name: item.productName,
+        sku,
+        baseBarcode: barcode,
+        brand: item.brand ?? null,
+        category: item.category ?? null,
+        hsnCode: item.hsnCode ?? null,
+        unit: 'PCS',
+        gstPercent: item.gstPercent ?? 0,
+        saleRate: item.saleRate,
+        mrp: item.mrp,
+        purchaseRate: item.purchaseRate,
+        minStock: 0,
+        maxStock: 0,
+        isActive: true,
+        showOnEcommerce: false,
+      }),
+    );
+    return created.id;
+  }
+
+  /**
+   * Same barcode can change printed MRP over time: reuse a lot only when product + MRP + cost
+   * match, otherwise open a new lot (so 250/219, 250/199 and 300/249 stay separate).
+   */
+  private async findOrCreatePurchaseLot(
+    manager: EntityManager,
+    product: Product,
+    args: { mrp: number; cost: number; batchNumber: string; preferred?: ProductLot[] },
+  ): Promise<ProductLot> {
+    const preferred = args.preferred?.find(
+      (l) =>
+        l.productId === product.id &&
+        round2(num(l.mrp)) === round2(args.mrp) &&
+        round2(num(l.costPrice)) === round2(args.cost),
+    );
+    if (preferred) {
+      if (!preferred.isActive) {
+        preferred.isActive = true;
+        await manager.save(preferred);
+      }
+      return preferred;
+    }
+
+    const existing = await manager
+      .getRepository(ProductLot)
+      .createQueryBuilder('lot')
+      .where('lot.productId = :productId', { productId: product.id })
+      .andWhere('lot.isActive = true')
+      .andWhere('lot.mrp = :mrp', { mrp: args.mrp })
+      .andWhere('lot.costPrice = :cost', { cost: args.cost })
+      .orderBy('lot.createdAt', 'DESC')
+      .getOne();
+    if (existing) return existing;
+
+    return manager.save(
+      manager.create(ProductLot, {
+        productId: product.id,
+        batchNumber: args.batchNumber,
+        costPrice: args.cost,
+        mrp: args.mrp,
+        manufactureDate: new Date(),
+        expiryDate: new Date(Date.now() + 365 * 24 * 3600 * 1000),
+        // random suffix: two lines for one product in the same millisecond must not collide
+        lotBarcode: `LOT-${product.sku.slice(0, 24)}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        isActive: true,
+      }),
+    );
+  }
+
   async createPurchase(
     tenantId: string,
     payload: {
@@ -739,21 +869,7 @@ export class ErpService {
       otherCharges?: number;
       paidAmount?: number;
       paymentMode?: string;
-      items: Array<{
-        productId?: string;
-        productName: string;
-        barcode?: string;
-        sku?: string;
-        brand?: string;
-        category?: string;
-        hsnCode?: string;
-        quantity: number;
-        purchaseRate: number;
-        mrp: number;
-        saleRate: number;
-        gstPercent?: number;
-        isNewProduct?: boolean;
-      }>;
+      items: PurchaseItemPayload[];
     },
   ): Promise<Purchase> {
     const ds = getDataSource();
@@ -762,56 +878,12 @@ export class ErpService {
         const existing = await manager.findOne(Purchase, { where: { id: payload.id }, relations: ['items'] });
         if (existing) return existing;
       }
-      if (!payload.items?.length) {
-        throw Object.assign(new Error('Purchase needs at least one line'), { status: 400 });
-      }
+      const invalid = validatePurchaseLines(payload.items);
+      if (invalid) throw createAppError(invalid, 400, 'VALIDATION_ERROR');
 
       const resolvedItems: PurchaseItem[] = [];
       for (const item of payload.items) {
-        let productId = item.productId;
-        if (productId && !item.isNewProduct) {
-          const product = await manager.findOne(Product, { where: { id: productId, tenantId } });
-          if (!product) {
-            throw Object.assign(new Error(`Product not found: ${item.productName}`), { status: 400 });
-          }
-        } else {
-          const existingById =
-            productId != null
-              ? await manager.findOne(Product, { where: { id: productId, tenantId } })
-              : null;
-          if (existingById) {
-            productId = existingById.id;
-          } else {
-            const sku =
-              (item.sku || item.barcode || `SKU-${Date.now()}-${Math.floor(Math.random() * 999)}`).slice(
-                0,
-                64,
-              );
-            const barcode = (item.barcode || sku).slice(0, 64);
-            const created = await manager.save(
-              manager.create(Product, {
-                ...(productId ? { id: productId } : {}),
-                tenantId,
-                name: item.productName,
-                sku,
-                baseBarcode: barcode,
-                brand: item.brand ?? null,
-                category: item.category ?? null,
-                hsnCode: item.hsnCode ?? null,
-                unit: 'PCS',
-                gstPercent: item.gstPercent ?? 0,
-                saleRate: item.saleRate,
-                mrp: item.mrp,
-                purchaseRate: item.purchaseRate,
-                minStock: 0,
-                maxStock: 0,
-                isActive: true,
-                showOnEcommerce: false,
-              }),
-            );
-            productId = created.id;
-          }
-        }
+        const productId = await this.resolvePurchaseProductId(manager, tenantId, item);
 
         const lineTotal = item.quantity * item.purchaseRate;
         resolvedItems.push(
@@ -865,31 +937,11 @@ export class ErpService {
           const lineCost = num(item.purchaseRate);
           const lineSale = num(item.saleRate) > 0 ? num(item.saleRate) : lineMrp;
 
-          // Same barcode can change printed MRP over time: reuse lot only when MRP+cost match.
-          let lot = await manager
-            .getRepository(ProductLot)
-            .createQueryBuilder('lot')
-            .where('lot.productId = :productId', { productId: product.id })
-            .andWhere('lot.isActive = true')
-            .andWhere('lot.mrp = :mrp', { mrp: lineMrp })
-            .andWhere('lot.costPrice = :cost', { cost: lineCost })
-            .orderBy('lot.createdAt', 'DESC')
-            .getOne();
-
-          if (!lot) {
-            lot = await manager.save(
-              manager.create(ProductLot, {
-                productId: product.id,
-                batchNumber: `PUR-${saved.invoiceNumber ?? saved.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
-                costPrice: lineCost,
-                mrp: lineMrp,
-                manufactureDate: new Date(),
-                expiryDate: new Date(Date.now() + 365 * 24 * 3600 * 1000),
-                lotBarcode: `LOT-${product.sku.slice(0, 24)}-${Date.now()}`,
-                isActive: true,
-              }),
-            );
-          }
+          const lot = await this.findOrCreatePurchaseLot(manager, product, {
+            mrp: lineMrp,
+            cost: lineCost,
+            batchNumber: `PUR-${saved.invoiceNumber ?? saved.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
+          });
 
           // Product row holds current catalog rates for the next purchase entry.
           product.mrp = lineMrp;
@@ -968,6 +1020,496 @@ export class ErpService {
     });
   }
 
+  /**
+   * Edit a saved purchase (reverse + re-apply in one transaction):
+   *  - stock: old lot qty is removed and new lot qty added, netted per (lot, facility);
+   *    refused with 409 if that would drive a lot below zero (units already sold/moved/dumped)
+   *  - supplier balance and the BILL/PAYMENT account entries are adjusted by the difference
+   *  - catalog rates are refreshed only when this is still the latest purchase of the product
+   */
+  async updatePurchase(
+    tenantId: string,
+    purchaseId: string,
+    payload: {
+      facilityId?: string;
+      supplierId?: string;
+      invoiceNumber?: string | null;
+      invoiceDate?: string;
+      remark?: string | null;
+      paidAmount?: number;
+      paymentMode?: string;
+      items: PurchaseItemPayload[];
+    },
+  ): Promise<Purchase> {
+    const ds = getDataSource();
+    return ds.transaction(async (manager) => {
+      const purchase = await manager.findOne(Purchase, {
+        where: { id: purchaseId, tenantId },
+        relations: ['items'],
+      });
+      if (!purchase) throw createAppError('Purchase not found', 404, 'PURCHASE_NOT_FOUND');
+      if (purchase.status !== PurchaseStatus.COMPLETED) {
+        throw createAppError('Only completed purchases can be edited', 409, 'PURCHASE_NOT_EDITABLE');
+      }
+      const invalid = validatePurchaseLines(payload.items);
+      if (invalid) throw createAppError(invalid, 400, 'VALIDATION_ERROR');
+
+      const oldFacilityId = purchase.facilityId;
+      const oldSupplierId = purchase.supplierId;
+      const oldDue = num(purchase.dueAmount);
+      const oldPaid = num(purchase.paidAmount);
+      const newFacilityId = payload.facilityId?.trim() || oldFacilityId;
+      const newSupplierId = payload.supplierId?.trim() || oldSupplierId;
+      const invoiceNumber =
+        payload.invoiceNumber === undefined
+          ? purchase.invoiceNumber
+          : payload.invoiceNumber?.trim() || null;
+      const invoiceDate = payload.invoiceDate?.trim() || purchase.invoiceDate;
+      const label = invoiceNumber ?? purchase.id;
+
+      if (newFacilityId !== oldFacilityId) await assertFacilityInTenant(tenantId, newFacilityId);
+      const newSupplier = await manager.findOne(Supplier, { where: { id: newSupplierId, tenantId } });
+      if (!newSupplier) throw createAppError('Supplier not found', 404, 'SUPPLIER_NOT_FOUND');
+      const oldSupplier =
+        oldSupplierId === newSupplierId
+          ? newSupplier
+          : await manager.findOne(Supplier, { where: { id: oldSupplierId, tenantId } });
+
+      // ---- 1. stock: reverse old lines, apply new lines, netted per (lot, facility) ----
+      const oldItems = purchase.items ?? [];
+      const oldLotIds = [
+        ...new Set(oldItems.map((i) => i.lotId).filter((id): id is string => Boolean(id))),
+      ];
+      const oldLots = oldLotIds.length
+        ? await manager.find(ProductLot, { where: { id: In(oldLotIds) } })
+        : [];
+      const lotLabels = new Map<string, string>();
+      const deltas: LotDelta[] = [];
+      for (const item of oldItems) {
+        if (!item.lotId) continue;
+        const lot = oldLots.find((l) => l.id === item.lotId);
+        lotLabels.set(
+          item.lotId,
+          `"${item.productName}" (MRP ₹${num(lot?.mrp ?? item.mrp)}, cost ₹${num(lot?.costPrice ?? item.purchaseRate)})`,
+        );
+        deltas.push({
+          lotId: item.lotId,
+          facilityId: oldFacilityId,
+          productId: item.productId,
+          delta: -num(item.quantity),
+        });
+      }
+
+      const batchNumber = `PUR-${invoiceNumber ?? purchase.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`;
+      const newItems: PurchaseItem[] = [];
+      for (const item of payload.items) {
+        const productId = await this.resolvePurchaseProductId(manager, tenantId, item);
+        const product = await manager.findOneOrFail(Product, { where: { id: productId, tenantId } });
+        const mrp = num(item.mrp);
+        const cost = num(item.purchaseRate);
+        const quantity = num(item.quantity);
+        const sale = num(item.saleRate) > 0 ? num(item.saleRate) : mrp;
+        const lot = await this.findOrCreatePurchaseLot(manager, product, {
+          mrp,
+          cost,
+          batchNumber,
+          preferred: oldLots,
+        });
+        if (!lotLabels.has(lot.id)) {
+          lotLabels.set(lot.id, `"${item.productName}" (MRP ₹${mrp}, cost ₹${cost})`);
+        }
+        deltas.push({ lotId: lot.id, facilityId: newFacilityId, productId, delta: quantity });
+        newItems.push(
+          manager.create(PurchaseItem, {
+            purchaseId: purchase.id,
+            productId,
+            lotId: lot.id,
+            productName: item.productName,
+            barcode: item.barcode ?? null,
+            quantity,
+            purchaseRate: cost,
+            mrp,
+            saleRate: sale,
+            gstPercent: 0,
+            lineTotal: round2(quantity * cost),
+          }),
+        );
+      }
+
+      for (const d of mergeLotDeltas(deltas).filter((x) => x.delta !== 0)) {
+        let stock = await manager.findOne(LotInventoryStock, {
+          where: { lotId: d.lotId, facilityId: d.facilityId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        const onHand = num(stock?.quantityOnHand);
+        const after = stockAfterDelta(onHand, d.delta);
+        if (after < 0) {
+          throw createAppError(
+            `Cannot save this edit: ${lotLabels.get(d.lotId) ?? 'a lot'} has only ${onHand} in stock now, ` +
+              `but the edit needs to remove ${-d.delta}. The rest was already sold, transferred or dumped.`,
+            409,
+            'PURCHASE_EDIT_STOCK_CONFLICT',
+            { lotId: d.lotId, facilityId: d.facilityId, onHand, requiredRemoval: -d.delta },
+          );
+        }
+        if (!stock) {
+          stock = manager.create(LotInventoryStock, {
+            lotId: d.lotId,
+            facilityId: d.facilityId,
+            quantityOnHand: 0,
+            aisleShelfLocation: null,
+          });
+        }
+        stock.quantityOnHand = after;
+        await manager.save(stock);
+        await manager.save(
+          manager.create(StockMovement, {
+            tenantId,
+            facilityId: d.facilityId,
+            productId: d.productId,
+            lotId: d.lotId,
+            movementType: StockMovementType.CORRECTION,
+            quantity: d.delta,
+            remark: `Purchase ${label} edited`,
+            referenceId: purchase.id,
+          }),
+        );
+      }
+
+      // ---- 2. replace lines + header ----
+      await manager.delete(PurchaseItem, { purchaseId: purchase.id });
+      await manager.save(PurchaseItem, newItems);
+
+      const subtotal = round2(newItems.reduce((s, i) => s + num(i.lineTotal), 0));
+      const grandTotal = round2(subtotal + num(purchase.otherCharges));
+      const pay = computePurchasePayment(grandTotal, payload.paidAmount ?? oldPaid);
+      const paymentMode =
+        pay.paidAmount > 0 ? (payload.paymentMode ?? purchase.paymentMode ?? 'CASH') : null;
+
+      await manager.update(
+        Purchase,
+        { id: purchase.id },
+        {
+          facilityId: newFacilityId,
+          supplierId: newSupplierId,
+          invoiceNumber,
+          invoiceDate,
+          remark: payload.remark === undefined ? purchase.remark : payload.remark?.trim() || null,
+          subtotal,
+          grandTotal,
+          paidAmount: pay.paidAmount,
+          dueAmount: pay.dueAmount,
+          paymentStatus: pay.paymentStatus as PurchasePaymentStatus,
+          paymentMode,
+          updatedAt: new Date(),
+        },
+      );
+
+      // ---- 3. supplier balance + ledger entries ----
+      for (const change of supplierDueChanges(oldSupplierId, oldDue, newSupplierId, pay.dueAmount)) {
+        const supplier = change.supplierId === newSupplierId ? newSupplier : oldSupplier;
+        if (!supplier) continue;
+        supplier.outstandingDue = adjustSupplierDue(num(supplier.outstandingDue), change.change);
+        await manager.save(supplier);
+      }
+
+      const entries = await manager.find(AccountEntry, {
+        where: { tenantId, referenceNo: purchase.id, partyType: PartyType.SUPPLIER },
+      });
+      const syncEntry = async (
+        existing: AccountEntry | undefined,
+        entryType: AccountEntryType,
+        amount: number,
+        narration: string,
+        mode: string | null,
+      ): Promise<void> => {
+        if (amount <= 0) {
+          if (existing) await manager.remove(existing);
+          return;
+        }
+        const fields = {
+          partyType: PartyType.SUPPLIER,
+          partyId: newSupplier.id,
+          partyName: newSupplier.name,
+          entryDate: invoiceDate,
+          amount,
+          paymentMode: mode,
+          narration,
+        };
+        if (existing) {
+          Object.assign(existing, fields);
+          await manager.save(existing);
+          return;
+        }
+        await manager.save(
+          manager.create(AccountEntry, {
+            tenantId,
+            entryType,
+            accountHeadId: null,
+            referenceNo: purchase.id,
+            ...fields,
+          }),
+        );
+      };
+      await syncEntry(
+        entries.find(
+          (e) => e.entryType === AccountEntryType.BILL && (e.narration ?? '').startsWith('Purchase due'),
+        ),
+        AccountEntryType.BILL,
+        pay.dueAmount,
+        `Purchase due ${label}`,
+        null,
+      );
+      await syncEntry(
+        entries.find(
+          (e) =>
+            e.entryType === AccountEntryType.PAYMENT && (e.narration ?? '').startsWith('Purchase payment'),
+        ),
+        AccountEntryType.PAYMENT,
+        pay.paidAmount,
+        `Purchase payment ${label}`,
+        paymentMode,
+      );
+
+      // ---- 4. catalog rates: only when this is still the latest purchase of the product ----
+      for (const productId of new Set(newItems.map((i) => i.productId))) {
+        const latest = await manager
+          .createQueryBuilder(PurchaseItem, 'i')
+          .innerJoin('i.purchase', 'p')
+          .where('i.productId = :productId', { productId })
+          .andWhere('p.tenantId = :tenantId', { tenantId })
+          .andWhere('p.status = :status', { status: PurchaseStatus.COMPLETED })
+          .orderBy('p.createdAt', 'DESC')
+          .getOne();
+        if (!latest || latest.purchaseId !== purchase.id) continue;
+        const mine = newItems.filter((i) => i.productId === productId);
+        const source = mine[mine.length - 1];
+        const product = await manager.findOne(Product, { where: { id: productId, tenantId } });
+        if (!product) continue;
+        const mrp = num(source.mrp);
+        product.mrp = mrp;
+        product.saleRate = num(source.saleRate) > 0 ? num(source.saleRate) : mrp;
+        product.purchaseRate = num(source.purchaseRate);
+        await manager.save(product);
+      }
+
+      // ---- 5. retire lots this edit emptied and nothing else references ----
+      const keptLotIds = new Set(newItems.map((i) => i.lotId));
+      for (const lot of oldLots) {
+        if (keptLotIds.has(lot.id)) continue;
+        const [purchaseRefs, orderRefs, stocks] = await Promise.all([
+          manager.count(PurchaseItem, { where: { lotId: lot.id } }),
+          manager.count(OrderItem, { where: { lotId: lot.id } }),
+          manager.find(LotInventoryStock, { where: { lotId: lot.id } }),
+        ]);
+        if (purchaseRefs === 0 && orderRefs === 0 && !stocks.some((s) => num(s.quantityOnHand) > 0)) {
+          lot.isActive = false;
+          await manager.save(lot);
+        }
+      }
+
+      return manager.findOneOrFail(Purchase, { where: { id: purchase.id }, relations: ['items'] });
+    });
+  }
+
+  /**
+   * Purchase return / debit note: goods go back to the supplier.
+   *  - stock of the exact product + MRP + cost lot is reduced at `facilityId`
+   *    (refused with 409 when the lot does not have that many units, unless `strict` is false)
+   *  - the supplier's outstanding due is reduced by the return value (never below zero)
+   * Stored as a Purchase row with status RETURNED, so no schema change is needed and every
+   * report that sums COMPLETED purchases ignores it.
+   */
+  async createPurchaseReturn(
+    tenantId: string,
+    payload: {
+      id?: string;
+      facilityId: string;
+      supplierId: string;
+      debitNoteNumber?: string;
+      returnDate: string;
+      remark?: string;
+      /** false = a device already did this return: take what stock exists instead of failing. */
+      strict?: boolean;
+      items: PurchaseItemPayload[];
+    },
+  ): Promise<Purchase> {
+    const strict = payload.strict !== false;
+    return getDataSource().transaction(async (manager) => {
+      if (payload.id) {
+        const existing = await manager.findOne(Purchase, { where: { id: payload.id }, relations: ['items'] });
+        if (existing) return existing;
+      }
+      const invalid = validatePurchaseLines(payload.items);
+      if (invalid) throw createAppError(invalid.replace('Purchase', 'Return'), 400, 'VALIDATION_ERROR');
+      await assertFacilityInTenant(tenantId, payload.facilityId);
+      const supplier = await manager.findOne(Supplier, { where: { id: payload.supplierId, tenantId } });
+      if (!supplier) throw createAppError('Supplier not found', 404, 'SUPPLIER_NOT_FOUND');
+
+      const noteNumber = payload.debitNoteNumber?.trim() || null;
+      const subtotal = round2(payload.items.reduce((s, i) => s + i.quantity * i.purchaseRate, 0));
+      const purchase = manager.create(Purchase, {
+        ...(payload.id ? { id: payload.id } : {}),
+        tenantId,
+        facilityId: payload.facilityId,
+        supplierId: payload.supplierId,
+        invoiceNumber: noteNumber,
+        invoiceDate: payload.returnDate,
+        gstMode: GstMode.NON_GST,
+        status: PurchaseStatus.RETURNED,
+        remark: payload.remark ?? null,
+        subtotal,
+        taxTotal: 0,
+        otherCharges: 0,
+        grandTotal: subtotal,
+        paidAmount: 0,
+        dueAmount: 0,
+        paymentStatus: PurchasePaymentStatus.PAID,
+        paymentMode: null,
+        items: payload.items.map((item) =>
+          manager.create(PurchaseItem, {
+            productId: item.productId ?? '',
+            productName: item.productName,
+            barcode: item.barcode ?? null,
+            quantity: item.quantity,
+            purchaseRate: item.purchaseRate,
+            mrp: item.mrp,
+            saleRate: item.saleRate > 0 ? item.saleRate : item.mrp,
+            lotId: null,
+            gstPercent: 0,
+            lineTotal: round2(item.quantity * item.purchaseRate),
+          }),
+        ),
+      });
+      for (const item of purchase.items) {
+        if (!item.productId) throw createAppError(`"${item.productName}": pick a product from the catalog`, 400, 'VALIDATION_ERROR');
+        const product = await manager.findOne(Product, { where: { id: item.productId, tenantId } });
+        if (!product) throw createAppError(`Product not found: ${item.productName}`, 400, 'VALIDATION_ERROR');
+      }
+      const saved = await manager.save(purchase);
+      const label = noteNumber ?? saved.id;
+
+      for (const item of saved.items) {
+        const lots = await manager
+          .getRepository(ProductLot)
+          .createQueryBuilder('lot')
+          .where('lot.productId = :productId', { productId: item.productId })
+          .andWhere('lot.mrp = :mrp', { mrp: item.mrp })
+          .andWhere('lot.costPrice = :cost', { cost: item.purchaseRate })
+          .orderBy('lot.createdAt', 'ASC')
+          .getMany();
+        const stocks = new Map<string, LotInventoryStock>();
+        for (const lot of lots) {
+          const stock = await manager.findOne(LotInventoryStock, {
+            where: { lotId: lot.id, facilityId: payload.facilityId },
+          });
+          if (stock) stocks.set(lot.id, stock);
+        }
+        const plan = allocateReturn(
+          lots.map((l) => ({ lotId: l.id, onHand: num(stocks.get(l.id)?.quantityOnHand) })),
+          num(item.quantity),
+        );
+        if (plan.short > 0 && strict) {
+          const available = num(item.quantity) - plan.short;
+          throw createAppError(
+            `"${item.productName}" (MRP ₹${num(item.mrp)}, cost ₹${num(item.purchaseRate)}): only ${available} in stock here, cannot return ${num(item.quantity)}`,
+            409,
+            'PURCHASE_RETURN_STOCK',
+          );
+        }
+        for (const { lotId, take } of plan.takes) {
+          const stock = stocks.get(lotId) as LotInventoryStock;
+          stock.quantityOnHand = num(stock.quantityOnHand) - take;
+          await manager.save(stock);
+          await manager.save(
+            manager.create(StockMovement, {
+              tenantId,
+              facilityId: payload.facilityId,
+              productId: item.productId,
+              lotId,
+              movementType: StockMovementType.CORRECTION,
+              quantity: -take,
+              remark: `Purchase return ${label}`,
+              referenceId: saved.id,
+            }),
+          );
+        }
+        item.lotId = plan.takes[0]?.lotId ?? lots[0]?.id ?? null;
+        await manager.save(item);
+      }
+
+      const { newDue, applied } = applySupplierPayment(num(supplier.outstandingDue), subtotal);
+      if (applied > 0) {
+        supplier.outstandingDue = newDue;
+        await manager.save(supplier);
+        await manager.save(
+          manager.create(AccountEntry, {
+            tenantId,
+            entryType: AccountEntryType.JOURNAL,
+            accountHeadId: null,
+            partyType: PartyType.SUPPLIER,
+            partyId: supplier.id,
+            partyName: supplier.name,
+            entryDate: payload.returnDate,
+            amount: applied,
+            paymentMode: null,
+            narration: `Purchase return ${label}`,
+            referenceNo: saved.id,
+          }),
+        );
+      }
+      return manager.findOneOrFail(Purchase, { where: { id: saved.id }, relations: ['items'] });
+    });
+  }
+
+  /** Every purchase line of one product (newest first) — feeds the product purchase history report. */
+  async getProductPurchaseHistory(
+    tenantId: string,
+    productId: string,
+    opts?: { from?: string; to?: string; supplierId?: string; facilityId?: string },
+  ): Promise<Array<Record<string, unknown>>> {
+    const qb = getDataSource()
+      .getRepository(PurchaseItem)
+      .createQueryBuilder('i')
+      .innerJoinAndSelect('i.purchase', 'p')
+      .where('i.productId = :productId', { productId })
+      .andWhere('p.tenantId = :tenantId', { tenantId })
+      .andWhere('p.status = :status', { status: PurchaseStatus.COMPLETED });
+    if (opts?.from) qb.andWhere('p.invoiceDate >= :from', { from: opts.from });
+    if (opts?.to) qb.andWhere('p.invoiceDate <= :to', { to: opts.to });
+    if (opts?.supplierId) qb.andWhere('p.supplierId = :supplierId', { supplierId: opts.supplierId });
+    if (opts?.facilityId) qb.andWhere('p.facilityId = :facilityId', { facilityId: opts.facilityId });
+    qb.orderBy('p.invoiceDate', 'DESC').addOrderBy('p.createdAt', 'DESC').take(2000);
+
+    const rows = await qb.getMany();
+    const supplierIds = [...new Set(rows.map((r) => r.purchase.supplierId))];
+    const suppliers = supplierIds.length
+      ? await getDataSource()
+          .getRepository(Supplier)
+          .find({ where: { id: In(supplierIds), tenantId } })
+      : [];
+    const supplierName = new Map(suppliers.map((s) => [s.id, s.name]));
+
+    return rows.map((r) => ({
+      id: r.id,
+      purchaseId: r.purchaseId,
+      invoiceNumber: r.purchase.invoiceNumber,
+      invoiceDate: r.purchase.invoiceDate,
+      createdAt: r.purchase.createdAt,
+      supplierId: r.purchase.supplierId,
+      supplierName: supplierName.get(r.purchase.supplierId) ?? null,
+      facilityId: r.purchase.facilityId,
+      productId: r.productId,
+      productName: r.productName,
+      lotId: r.lotId,
+      quantity: num(r.quantity),
+      purchaseRate: num(r.purchaseRate),
+      mrp: num(r.mrp),
+      saleRate: num(r.saleRate),
+      lineTotal: num(r.lineTotal),
+    }));
+  }
+
   async paySupplier(
     tenantId: string,
     payload: {
@@ -979,6 +1521,7 @@ export class ErpService {
       remark?: string;
       referenceNo?: string;
     },
+    options?: { strict?: boolean },
   ): Promise<{ supplier: Supplier; entry: AccountEntry }> {
     const ds = getDataSource();
     return ds.transaction(async (manager) => {
@@ -993,8 +1536,9 @@ export class ErpService {
       }
       const supplier = await manager.findOne(Supplier, { where: { id: payload.supplierId, tenantId } });
       if (!supplier) throw Object.assign(new Error('Supplier not found'), { status: 404 });
+      const verdict = checkSupplierPayment(num(supplier.outstandingDue), payload.amount, options?.strict !== false);
+      if (!verdict.ok) throw Object.assign(new Error(verdict.message), { status: 400 });
       const { newDue, applied } = applySupplierPayment(num(supplier.outstandingDue), payload.amount);
-      if (applied <= 0) throw Object.assign(new Error('Nothing to pay'), { status: 400 });
       supplier.outstandingDue = newDue;
       await manager.save(supplier);
       const entry = await manager.save(
@@ -2628,27 +3172,44 @@ export class ErpService {
     const purchases = await this.listPurchases(tenantId);
     const expenses = await this.listExpenses(tenantId, from, to);
 
-    const netSales = sales
-      .filter((s) => s.status === 'COMPLETED')
+    const inRange = sales
+      // Fully returned sales are marked RETURNED; keep them, their return invoices are subtracted below.
+      .filter((s) => s.status === 'COMPLETED' || (s.status === 'RETURNED' && s.saleType !== 'RETURN'))
       .filter((s) => {
-        const d = String(s.createdAt).slice(0, 10);
+        // createdAt is a Date: String(date) gives "Sat Dec 12 …", never a YYYY-MM-DD string.
+        const created = s.createdAt instanceof Date ? s.createdAt : new Date(s.createdAt);
+        const d = created.toISOString().slice(0, 10);
         return d >= from && d <= to;
-      })
-      .reduce((sum, s) => {
-        const amt = num(s.finalPayable);
-        return sum + (s.saleType === 'RETURN' ? -amt : amt);
-      }, 0);
+      });
+    const netSales = inRange.reduce((sum, s) => {
+      const amt = num(s.finalPayable);
+      return sum + (s.saleType === 'RETURN' ? -amt : amt);
+    }, 0);
+    // Cost of the goods actually sold: each line's quantity x its batch's purchase cost; returns give it back.
+    const costOfGoodsSold = inRange.reduce((sum, s) => {
+      const sign = s.saleType === 'RETURN' ? -1 : 1;
+      const lines = (s.items ?? []).reduce(
+        (acc, item) => acc + num(item.quantity) * num(item.lot?.costPrice),
+        0,
+      );
+      return sum + sign * lines;
+    }, 0);
 
+    // Goods sent back to suppliers (RETURNED) reduce what was spent on purchases.
     const purchaseSpend = purchases
-      .filter((p) => p.status === PurchaseStatus.COMPLETED)
+      .filter((p) => p.status === PurchaseStatus.COMPLETED || p.status === PurchaseStatus.RETURNED)
       .filter((p) => p.invoiceDate >= from && p.invoiceDate <= to)
-      .reduce((sum, p) => sum + num(p.grandTotal), 0);
+      .reduce(
+        (sum, p) => sum + (p.status === PurchaseStatus.RETURNED ? -num(p.grandTotal) : num(p.grandTotal)),
+        0,
+      );
 
     const expenseTotal = expenses.reduce((sum, e) => sum + num(e.amount), 0);
     const pnl = computeProfitLoss({
       netSales,
       purchaseSpend,
       expenses: expenseTotal,
+      costOfGoodsSold,
     });
 
     const byCategory: Record<string, number> = {};
@@ -2682,11 +3243,14 @@ export class ErpService {
       ]);
 
     const saleTotal = sales
-      .filter((s) => s.status === 'COMPLETED')
+      .filter((s) => s.status === 'COMPLETED' || (s.status === 'RETURNED' && s.saleType !== 'RETURN'))
       .reduce((s, x) => s + (x.saleType === 'RETURN' ? -num(x.finalPayable) : num(x.finalPayable)), 0);
     const purchaseTotal = purchases
-      .filter((p) => p.status === PurchaseStatus.COMPLETED)
-      .reduce((s, x) => s + num(x.grandTotal), 0);
+      .filter((p) => p.status === PurchaseStatus.COMPLETED || p.status === PurchaseStatus.RETURNED)
+      .reduce(
+        (s, x) => s + (x.status === PurchaseStatus.RETURNED ? -num(x.grandTotal) : num(x.grandTotal)),
+        0,
+      );
     const expenseTotal = expenses.reduce((s, e) => s + num(e.amount), 0);
     const customerDue = customers.reduce((s, c) => s + num(c.outstandingDue), 0);
     const supplierDue = suppliers.reduce((s, c) => s + num(c.outstandingDue), 0);

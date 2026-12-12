@@ -1,0 +1,16 @@
+id: SC-05
+title: Stock write-off, and paying a supplier more than is due
+area: stock
+reqs: [STK-004, SUP-002, SUP-003, SUP-004]
+setup:
+  suppliers: [A]
+  items:
+    BREAD: { mrp: 40, saleRate: 40 }
+steps:
+  - purchase: { supplier: A, item: BREAD, qty: 20, rate: 25 }               # due 500
+  - dump: { item: BREAD, qty: 6 }                                           # expired -> stock 14
+  - pay_supplier: { supplier: A, amount: 200 }                              # due 300
+  - pay_supplier: { supplier: A, amount: 400 }                              # more than due: must be refused, due stays 300
+expect:
+  stock: { BREAD: 14 }
+  pnl: { income: 0, costs: 500, expenses: 0, result: -500 }

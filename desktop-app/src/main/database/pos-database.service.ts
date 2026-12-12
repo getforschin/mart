@@ -60,6 +60,27 @@ interface LotRow {
   updated_at?: string;
 }
 
+/** Stock is whole units per lot, so a purchase line needs a positive whole qty and non-negative rates. */
+function assertValidPurchaseLines(
+  items: Array<{ productName?: string; quantity: number; purchaseRate: number; mrp: number; saleRate?: number }>,
+): void {
+  if (!items.length) throw new Error('Purchase needs at least one line');
+  items.forEach((item, index) => {
+    const label = item.productName?.trim() ? `"${item.productName.trim()}"` : `Line ${index + 1}`;
+    const qty = Number(item.quantity);
+    if (!Number.isFinite(qty) || qty <= 0) throw new Error(`${label}: quantity must be greater than 0`);
+    if (!Number.isInteger(qty)) throw new Error(`${label}: quantity must be a whole number`);
+    for (const [field, value] of [
+      ['purchase rate', item.purchaseRate],
+      ['MRP', item.mrp],
+      ['sale rate', item.saleRate ?? 0],
+    ] as const) {
+      const n = Number(value);
+      if (!Number.isFinite(n) || n < 0) throw new Error(`${label}: ${field} must be 0 or more`);
+    }
+  });
+}
+
 export class PosDatabaseService {
   private authService: AuthService | null = null;
 
@@ -1081,9 +1102,56 @@ export class PosDatabaseService {
   }
 
   listPurchasesLocal(): Array<Record<string, unknown>> {
-    return getDatabase()
+    const db = getDatabase();
+    const purchases = db
       .prepare(`SELECT * FROM purchases_local ORDER BY created_at DESC LIMIT 200`)
       .all() as Array<Record<string, unknown>>;
+    const itemStmt = db.prepare(`SELECT * FROM purchase_items_local WHERE purchase_id = @id`);
+    return purchases.map((purchase) => ({
+      ...purchase,
+      items: itemStmt.all({ id: purchase.id }) as Array<Record<string, unknown>>,
+    }));
+  }
+
+  /** Every purchased line of one product on this device (newest first). */
+  getProductPurchaseHistoryLocal(
+    productId: string,
+    filters: { from?: string; to?: string; supplierId?: string; facilityId?: string } = {},
+  ): Array<Record<string, unknown>> {
+    const where: string[] = [`i.product_id = @productId`, `p.status = 'COMPLETED'`];
+    const params: Record<string, unknown> = { productId };
+    if (filters.from) {
+      where.push(`p.invoice_date >= @from`);
+      params.from = filters.from;
+    }
+    if (filters.to) {
+      where.push(`p.invoice_date <= @to`);
+      params.to = filters.to;
+    }
+    if (filters.supplierId) {
+      where.push(`p.supplier_id = @supplierId`);
+      params.supplierId = filters.supplierId;
+    }
+    if (filters.facilityId) {
+      where.push(`p.facility_id = @facilityId`);
+      params.facilityId = filters.facilityId;
+    }
+    return getDatabase()
+      .prepare(
+        `SELECT i.id AS id, i.purchase_id AS purchaseId, p.invoice_number AS invoiceNumber,
+                p.invoice_date AS invoiceDate, p.supplier_id AS supplierId, s.name AS supplierName,
+                p.facility_id AS facilityId, i.product_id AS productId, i.product_name AS productName,
+                i.lot_id AS lotId, i.quantity AS quantity, i.purchase_rate AS purchaseRate,
+                i.mrp AS mrp, i.sale_rate AS saleRate,
+                (i.quantity * i.purchase_rate) AS lineTotal
+         FROM purchase_items_local i
+         JOIN purchases_local p ON p.id = i.purchase_id
+         LEFT JOIN pos_suppliers s ON s.id = p.supplier_id
+         WHERE ${where.join(' AND ')}
+         ORDER BY p.invoice_date DESC, p.created_at DESC
+         LIMIT 2000`,
+      )
+      .all(params) as Array<Record<string, unknown>>;
   }
 
   createPurchaseLocal(input: {
@@ -1107,6 +1175,7 @@ export class PosDatabaseService {
     }>;
   }): Record<string, unknown> {
     if (!input.items.length) throw new Error('Purchase needs items');
+    assertValidPurchaseLines(input.items);
     const config = this.getConfig();
     const id = uuidv4();
     const createdAt = new Date().toISOString();
@@ -1273,6 +1342,431 @@ export class PosDatabaseService {
     };
   }
 
+  /**
+   * Purchase return / debit note on this device: stock of the exact product + MRP + cost lot
+   * goes down (refused when there is not enough), the supplier's due goes down (never below 0).
+   * Stored as a purchases_local row with status RETURNED so it syncs like a purchase.
+   */
+  createPurchaseReturnLocal(input: {
+    supplierId: string;
+    debitNoteNumber?: string;
+    returnDate: string;
+    remark?: string;
+    items: Array<{
+      productId?: string;
+      productName: string;
+      barcode?: string;
+      sku?: string;
+      quantity: number;
+      purchaseRate: number;
+      mrp: number;
+      saleRate?: number;
+    }>;
+  }): Record<string, unknown> {
+    if (!input.items.length) throw new Error('Return needs items');
+    assertValidPurchaseLines(input.items);
+    const db = getDatabase();
+    const config = this.getConfig();
+    const supplier = db
+      .prepare(`SELECT id, outstanding_due FROM pos_suppliers WHERE id = @id`)
+      .get({ id: input.supplierId }) as { id: string; outstanding_due: number } | undefined;
+    if (!supplier) throw new Error('Supplier not found');
+
+    const round2 = (n: number): number => Math.round(n * 100) / 100;
+    const id = uuidv4();
+    const total = round2(input.items.reduce((s, i) => s + i.quantity * i.purchaseRate, 0));
+
+    const tx = db.transaction(() => {
+      db.prepare(
+        `INSERT INTO purchases_local (
+          id, tenant_id, facility_id, supplier_id, invoice_number, invoice_date,
+          gst_mode, status, remark, other_charges, subtotal, tax_total, grand_total,
+          paid_amount, due_amount, payment_status, payment_mode, is_synced, created_at
+        ) VALUES (
+          @id, @tenant_id, @facility_id, @supplier_id, @invoice_number, @invoice_date,
+          'NON_GST', 'RETURNED', @remark, 0, @total, 0, @total,
+          0, 0, 'PAID', NULL, 0, @created_at
+        )`,
+      ).run({
+        id,
+        tenant_id: config.tenantId,
+        facility_id: config.facilityId,
+        supplier_id: input.supplierId,
+        invoice_number: input.debitNoteNumber?.trim() || null,
+        invoice_date: input.returnDate,
+        remark: input.remark?.trim() || null,
+        total,
+        created_at: new Date().toISOString(),
+      });
+
+      const insertItem = db.prepare(
+        `INSERT INTO purchase_items_local (
+          id, purchase_id, product_id, product_name, barcode, sku, quantity,
+          purchase_rate, mrp, sale_rate, gst_percent, lot_id, is_new_product
+        ) VALUES (
+          @id, @purchase_id, @product_id, @product_name, @barcode, @sku, @quantity,
+          @purchase_rate, @mrp, @sale_rate, 0, @lot_id, 0
+        )`,
+      );
+      const findLots = db.prepare(
+        `SELECT id, quantity_on_hand FROM product_lots_local
+         WHERE product_id = @product_id AND facility_id = @facility_id
+           AND mrp = @mrp AND cost_price = @cost AND quantity_on_hand > 0
+         ORDER BY updated_at ASC`,
+      );
+      const takeFromLot = db.prepare(
+        `UPDATE product_lots_local
+         SET quantity_on_hand = quantity_on_hand - @take, updated_at = datetime('now')
+         WHERE id = @id`,
+      );
+
+      for (const item of input.items) {
+        if (!item.productId) throw new Error(`"${item.productName}": pick a product from the catalog`);
+        const lots = findLots.all({
+          product_id: item.productId,
+          facility_id: config.facilityId,
+          mrp: item.mrp,
+          cost: item.purchaseRate,
+        }) as Array<{ id: string; quantity_on_hand: number }>;
+        const available = lots.reduce((sum, l) => sum + Number(l.quantity_on_hand), 0);
+        if (available < item.quantity) {
+          throw new Error(
+            `"${item.productName}" (MRP ₹${item.mrp}, cost ₹${item.purchaseRate}): only ${available} in stock here, cannot return ${item.quantity}`,
+          );
+        }
+        let remaining = item.quantity;
+        for (const lot of lots) {
+          if (remaining <= 0) break;
+          const take = Math.min(Number(lot.quantity_on_hand), remaining);
+          takeFromLot.run({ id: lot.id, take });
+          remaining -= take;
+        }
+        insertItem.run({
+          id: uuidv4(),
+          purchase_id: id,
+          product_id: item.productId,
+          product_name: item.productName,
+          barcode: item.barcode ?? null,
+          sku: item.sku ?? item.barcode ?? null,
+          quantity: item.quantity,
+          purchase_rate: item.purchaseRate,
+          mrp: item.mrp,
+          sale_rate: item.saleRate && item.saleRate > 0 ? item.saleRate : item.mrp,
+          lot_id: lots[0]?.id ?? null,
+        });
+      }
+
+      const applied = Math.min(Math.max(0, Number(supplier.outstanding_due)), total);
+      if (applied > 0) {
+        db.prepare(
+          `UPDATE pos_suppliers
+           SET outstanding_due = outstanding_due - @applied, is_synced = 0, updated_at = datetime('now')
+           WHERE id = @id`,
+        ).run({ applied, id: input.supplierId });
+      }
+    });
+    tx();
+
+    return {
+      id,
+      facilityId: config.facilityId,
+      supplierId: input.supplierId,
+      invoiceNumber: input.debitNoteNumber?.trim() || null,
+      invoiceDate: input.returnDate,
+      grandTotal: total,
+      paidAmount: 0,
+      dueAmount: 0,
+      paymentStatus: 'PAID',
+      status: 'RETURNED',
+      isSynced: 0,
+    };
+  }
+
+  /**
+   * Edit a purchase that has not synced yet (reverse + re-apply in one transaction):
+   * lot quantities and the supplier balance are adjusted by the difference, and the edit is
+   * refused when it would remove units that were already sold, moved or dumped.
+   */
+  updatePurchaseLocal(
+    purchaseId: string,
+    input: {
+      supplierId?: string;
+      invoiceNumber?: string | null;
+      invoiceDate?: string;
+      remark?: string | null;
+      paidAmount?: number;
+      paymentMode?: string;
+      items: Array<{
+        productId?: string;
+        productName: string;
+        barcode?: string;
+        sku?: string;
+        quantity: number;
+        purchaseRate: number;
+        mrp: number;
+        saleRate: number;
+        gstPercent?: number;
+        isNewProduct?: boolean;
+      }>;
+    },
+  ): Record<string, unknown> {
+    const db = getDatabase();
+    const purchase = db
+      .prepare(`SELECT * FROM purchases_local WHERE id = @id`)
+      .get({ id: purchaseId }) as Record<string, unknown> | undefined;
+    if (!purchase) throw new Error('Purchase not found');
+    if (Number(purchase.is_synced) === 1) {
+      throw new Error('This purchase is already synced to the server. Edit it from the Admin portal (online).');
+    }
+    if (String(purchase.status ?? 'COMPLETED') !== 'COMPLETED') {
+      throw new Error('Only completed purchases can be edited');
+    }
+    assertValidPurchaseLines(input.items);
+
+    const facilityId = String(purchase.facility_id);
+    const oldSupplierId = String(purchase.supplier_id);
+    const newSupplierId = input.supplierId?.trim() || oldSupplierId;
+    const oldDue = Number(purchase.due_amount ?? 0);
+    const oldPaid = Number(purchase.paid_amount ?? 0);
+    const invoiceNumber =
+      input.invoiceNumber === undefined
+        ? ((purchase.invoice_number as string | null) ?? null)
+        : input.invoiceNumber?.trim() || null;
+    const invoiceDate = input.invoiceDate?.trim() || String(purchase.invoice_date);
+    const remark =
+      input.remark === undefined ? ((purchase.remark as string | null) ?? null) : input.remark?.trim() || null;
+
+    const supplierExists = db
+      .prepare(`SELECT id FROM pos_suppliers WHERE id = @id`)
+      .get({ id: newSupplierId });
+    if (!supplierExists) throw new Error('Supplier not found');
+
+    const round2 = (n: number): number => Math.round(n * 100) / 100;
+    const subtotal = round2(input.items.reduce((sum, i) => sum + i.quantity * i.purchaseRate, 0));
+    const grandTotal = subtotal;
+    const paidAmount = round2(Math.min(Math.max(0, input.paidAmount ?? oldPaid), grandTotal));
+    const dueAmount = round2(grandTotal - paidAmount);
+    const paymentStatus = dueAmount <= 0 ? 'PAID' : paidAmount > 0 ? 'PARTIAL' : 'UNPAID';
+    const paymentMode =
+      paidAmount > 0 ? (input.paymentMode ?? (purchase.payment_mode as string | null) ?? 'CASH') : null;
+
+    const tx = db.transaction(() => {
+      const oldItems = db
+        .prepare(`SELECT * FROM purchase_items_local WHERE purchase_id = @id`)
+        .all({ id: purchaseId }) as Array<Record<string, unknown>>;
+      const oldLotIds = [...new Set(oldItems.map((i) => i.lot_id).filter(Boolean).map(String))];
+      const lotById = db.prepare(
+        `SELECT id, product_id, mrp, cost_price, quantity_on_hand FROM product_lots_local WHERE id = @id`,
+      );
+      const oldLots = oldLotIds
+        .map((lotId) => lotById.get({ id: lotId }) as Record<string, unknown> | undefined)
+        .filter((l): l is Record<string, unknown> => Boolean(l));
+
+      const deltas = new Map<string, number>();
+      const labels = new Map<string, string>();
+      const addDelta = (lotId: string, delta: number): void => {
+        deltas.set(lotId, (deltas.get(lotId) ?? 0) + delta);
+      };
+      for (const item of oldItems) {
+        if (!item.lot_id) continue;
+        const lotId = String(item.lot_id);
+        addDelta(lotId, -Number(item.quantity));
+        labels.set(
+          lotId,
+          `"${item.product_name}" (MRP ₹${Number(item.mrp)}, cost ₹${Number(item.purchase_rate)})`,
+        );
+      }
+
+      const findLot = db.prepare(
+        `SELECT id FROM product_lots_local
+         WHERE product_id = @product_id AND facility_id = @facility_id
+           AND mrp = @mrp AND cost_price = @cost
+         ORDER BY updated_at DESC LIMIT 1`,
+      );
+      const insertLot = db.prepare(
+        `INSERT INTO product_lots_local (
+           id, product_id, product_name, product_sku, base_barcode, company, size, color, hsn_code,
+           batch_number, cost_price, mrp, sale_rate, manufacture_date, expiry_date, lot_barcode,
+           quantity_on_hand, aisle_shelf_location, facility_id, updated_at
+         ) VALUES (
+           @id, @product_id, @product_name, @sku, @barcode, '', '', '', '',
+           @batch, @cost, @mrp, @sale, datetime('now'), datetime('now', '+365 days'), @lot_barcode,
+           0, NULL, @facility_id, datetime('now')
+         )`,
+      );
+      const setLotSale = db.prepare(
+        `UPDATE product_lots_local SET sale_rate = @sale, updated_at = datetime('now') WHERE id = @id`,
+      );
+      const insertItem = db.prepare(
+        `INSERT INTO purchase_items_local (
+           id, purchase_id, product_id, product_name, barcode, sku, quantity,
+           purchase_rate, mrp, sale_rate, gst_percent, lot_id, is_new_product
+         ) VALUES (
+           @id, @purchase_id, @product_id, @product_name, @barcode, @sku, @quantity,
+           @purchase_rate, @mrp, @sale_rate, 0, @lot_id, @is_new_product
+         )`,
+      );
+
+      const newRows: Array<Record<string, unknown>> = [];
+      for (const item of input.items) {
+        const isNewProduct = !item.productId || Boolean(item.isNewProduct);
+        const productId = item.productId || uuidv4();
+        const sale = item.saleRate > 0 ? item.saleRate : item.mrp;
+
+        // Reuse the lot this bill already had when product + MRP + cost still match.
+        let lotId: string | undefined = oldLots.find(
+          (l) =>
+            String(l.product_id) === productId &&
+            round2(Number(l.mrp)) === round2(item.mrp) &&
+            round2(Number(l.cost_price)) === round2(item.purchaseRate),
+        )?.id as string | undefined;
+        if (!lotId) {
+          lotId = (
+            findLot.get({
+              product_id: productId,
+              facility_id: facilityId,
+              mrp: item.mrp,
+              cost: item.purchaseRate,
+            }) as { id: string } | undefined
+          )?.id;
+        }
+        if (!lotId) {
+          lotId = uuidv4();
+          const sku = (item.sku || item.barcode || item.productName).slice(0, 24);
+          insertLot.run({
+            id: lotId,
+            product_id: productId,
+            product_name: item.productName,
+            sku,
+            barcode: (item.barcode || sku).slice(0, 32),
+            batch: `PUR-${(invoiceNumber ?? purchaseId).slice(0, 8)}`,
+            cost: item.purchaseRate,
+            mrp: item.mrp,
+            sale,
+            lot_barcode: this.allocateUniqueLotBarcode(`LOT-${lotId.replace(/-/g, '')}`),
+            facility_id: facilityId,
+          });
+        } else {
+          setLotSale.run({ id: lotId, sale });
+        }
+        if (!labels.has(lotId)) {
+          labels.set(lotId, `"${item.productName}" (MRP ₹${item.mrp}, cost ₹${item.purchaseRate})`);
+        }
+        addDelta(lotId, item.quantity);
+        newRows.push({
+          id: uuidv4(),
+          purchase_id: purchaseId,
+          product_id: productId,
+          product_name: item.productName,
+          barcode: item.barcode ?? null,
+          sku: item.sku ?? item.barcode ?? null,
+          quantity: item.quantity,
+          purchase_rate: item.purchaseRate,
+          mrp: item.mrp,
+          sale_rate: sale,
+          lot_id: lotId,
+          is_new_product: isNewProduct ? 1 : 0,
+        });
+      }
+
+      // Apply stock changes; refuse when a lot would go below zero.
+      for (const [lotId, delta] of deltas) {
+        if (delta === 0) continue;
+        const lot = lotById.get({ id: lotId }) as { quantity_on_hand: number } | undefined;
+        const onHand = Number(lot?.quantity_on_hand ?? 0);
+        if (onHand + delta < 0) {
+          throw new Error(
+            `Cannot save this edit: ${labels.get(lotId) ?? 'a lot'} has only ${onHand} in stock now, ` +
+              `but the edit needs to remove ${-delta}. The rest was already sold, transferred or dumped.`,
+          );
+        }
+        db.prepare(
+          `UPDATE product_lots_local
+           SET quantity_on_hand = quantity_on_hand + @delta, updated_at = datetime('now')
+           WHERE id = @id`,
+        ).run({ id: lotId, delta });
+      }
+
+      db.prepare(`DELETE FROM purchase_items_local WHERE purchase_id = @id`).run({ id: purchaseId });
+      for (const row of newRows) insertItem.run(row);
+
+      // Lots this edit emptied and nothing references any more are removed.
+      const keptLotIds = new Set(newRows.map((r) => String(r.lot_id)));
+      for (const lotId of oldLotIds) {
+        if (keptLotIds.has(lotId)) continue;
+        const lot = lotById.get({ id: lotId }) as { quantity_on_hand: number } | undefined;
+        if (!lot || Number(lot.quantity_on_hand) !== 0) continue;
+        const refs = (table: string): number =>
+          Number(
+            (
+              db.prepare(`SELECT COUNT(*) AS c FROM ${table} WHERE lot_id = @id`).get({ id: lotId }) as {
+                c: number;
+              }
+            ).c,
+          );
+        if (
+          refs('purchase_items_local') === 0 &&
+          refs('order_items_local') === 0 &&
+          refs('stocktake_lines_local') === 0
+        ) {
+          db.prepare(`DELETE FROM product_lots_local WHERE id = @id`).run({ id: lotId });
+        }
+      }
+
+      db.prepare(
+        `UPDATE purchases_local
+         SET supplier_id = @supplier_id, invoice_number = @invoice_number, invoice_date = @invoice_date,
+             remark = @remark, subtotal = @subtotal, grand_total = @grand_total, paid_amount = @paid_amount,
+             due_amount = @due_amount, payment_status = @payment_status, payment_mode = @payment_mode,
+             is_synced = 0
+         WHERE id = @id`,
+      ).run({
+        id: purchaseId,
+        supplier_id: newSupplierId,
+        invoice_number: invoiceNumber,
+        invoice_date: invoiceDate,
+        remark,
+        subtotal,
+        grand_total: grandTotal,
+        paid_amount: paidAmount,
+        due_amount: dueAmount,
+        payment_status: paymentStatus,
+        payment_mode: paymentMode,
+      });
+
+      const adjustSupplier = (supplierId: string, change: number): void => {
+        if (round2(change) === 0) return;
+        db.prepare(
+          `UPDATE pos_suppliers
+           SET outstanding_due = MAX(0, ROUND(outstanding_due + @change, 2)),
+               is_synced = 0, updated_at = datetime('now')
+           WHERE id = @id`,
+        ).run({ id: supplierId, change });
+      };
+      if (oldSupplierId === newSupplierId) {
+        adjustSupplier(newSupplierId, dueAmount - oldDue);
+      } else {
+        adjustSupplier(oldSupplierId, -oldDue);
+        adjustSupplier(newSupplierId, dueAmount);
+      }
+    });
+    tx();
+
+    return {
+      id: purchaseId,
+      facilityId,
+      supplierId: newSupplierId,
+      invoiceNumber,
+      invoiceDate,
+      grandTotal,
+      paidAmount,
+      dueAmount,
+      paymentStatus,
+      status: 'COMPLETED',
+      isSynced: 0,
+    };
+  }
+
   paySupplierLocal(input: {
     supplierId: string;
     amount: number;
@@ -1286,8 +1780,12 @@ export class PosDatabaseService {
       .get({ id: input.supplierId }) as Record<string, unknown> | undefined;
     if (!supplier) throw new Error('Supplier not found');
     const due = Number(supplier.outstanding_due ?? 0);
-    const applied = Math.min(Math.max(0, input.amount), due);
-    if (applied <= 0) throw new Error('Nothing to pay');
+    if (!(input.amount > 0)) throw new Error('Payment amount must be greater than zero');
+    if (due <= 0) throw new Error('Nothing to pay: this supplier has no amount due');
+    if (Math.round(input.amount * 100) > Math.round(due * 100)) {
+      throw new Error(`Payment ${input.amount.toFixed(2)} is more than the amount due ${due.toFixed(2)}`);
+    }
+    const applied = input.amount;
     const paymentId = uuidv4();
     const tx = getDatabase().transaction(() => {
       getDatabase()
@@ -1484,22 +1982,33 @@ export class PosDatabaseService {
   }
 
   getLocalProfitLoss(from: string, to: string): Record<string, unknown> {
+    // A fully returned sale is marked RETURNED but still happened; its return invoice is subtracted.
     const sales = getDatabase()
       .prepare(
-        `SELECT sale_type, final_payable FROM order_invoices_local
-         WHERE status = 'COMPLETED' AND substr(created_at, 1, 10) >= @from AND substr(created_at, 1, 10) <= @to`,
+        `SELECT o.sale_type, o.final_payable,
+                COALESCE((SELECT SUM(i.quantity * COALESCE(l.cost_price, i.purchase_rate))
+                          FROM order_items_local i LEFT JOIN product_lots_local l ON l.id = i.lot_id
+                          WHERE i.order_id = o.id), 0) AS cost
+         FROM order_invoices_local o
+         WHERE (o.status = 'COMPLETED' OR (o.status = 'RETURNED' AND o.sale_type != 'RETURN'))
+           AND substr(o.created_at, 1, 10) >= @from AND substr(o.created_at, 1, 10) <= @to`,
       )
-      .all({ from, to }) as Array<{ sale_type: string; final_payable: number }>;
+      .all({ from, to }) as Array<{ sale_type: string; final_payable: number; cost: number }>;
     const netSales = sales.reduce((sum, s) => {
       const amt = Number(s.final_payable);
       return sum + (s.sale_type === 'RETURN' ? -amt : amt);
     }, 0);
+    const costOfGoodsSold = sales.reduce(
+      (sum, s) => sum + (s.sale_type === 'RETURN' ? -Number(s.cost) : Number(s.cost)),
+      0,
+    );
     const purchaseSpend = Number(
       (
         getDatabase()
           .prepare(
-            `SELECT COALESCE(SUM(grand_total), 0) AS v FROM purchases_local
-             WHERE status = 'COMPLETED' AND invoice_date >= @from AND invoice_date <= @to`,
+            `SELECT COALESCE(SUM(CASE WHEN status = 'RETURNED' THEN -grand_total ELSE grand_total END), 0) AS v
+             FROM purchases_local
+             WHERE status IN ('COMPLETED', 'RETURNED') AND invoice_date >= @from AND invoice_date <= @to`,
           )
           .get({ from, to }) as { v: number }
       ).v,
@@ -1521,6 +2030,8 @@ export class PosDatabaseService {
       costs: Math.round(purchaseSpend * 100) / 100,
       expenses: Math.round(expenses * 100) / 100,
       result: Math.round((netSales - purchaseSpend - expenses) * 100) / 100,
+      costOfGoodsSold: Math.round(costOfGoodsSold * 100) / 100,
+      profitOnGoodsSold: Math.round((netSales - costOfGoodsSold - expenses) * 100) / 100,
     };
   }
 

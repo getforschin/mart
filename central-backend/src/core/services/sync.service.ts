@@ -522,6 +522,33 @@ export class SyncService {
       }
 
       try {
+        if (purchase.status === PurchaseStatus.RETURNED) {
+          // Device already returned the goods: take what stock exists instead of stalling the queue.
+          await erpService.createPurchaseReturn(expectedTenantId, {
+            id: purchase.id,
+            facilityId: purchase.facilityId,
+            supplierId: purchase.supplierId,
+            debitNoteNumber: purchase.invoiceNumber,
+            returnDate: purchase.invoiceDate,
+            remark: purchase.remark,
+            strict: false,
+            items: purchase.items.map((item) => ({
+              productId: item.productId,
+              productName: item.productName,
+              barcode: item.barcode,
+              quantity: item.quantity,
+              purchaseRate: item.purchaseRate,
+              mrp: item.mrp,
+              saleRate: item.saleRate,
+            })),
+          });
+          return {
+            clientEventId: purchase.id,
+            eventType: 'PURCHASE',
+            status: SyncResultStatus.ACCEPTED,
+            message: 'Purchase return applied',
+          };
+        }
         await erpService.createPurchase(expectedTenantId, {
           id: purchase.id,
           facilityId: purchase.facilityId,
@@ -607,7 +634,7 @@ export class SyncService {
           entryDate: payment.entryDate,
           remark: payment.remark,
           referenceNo: payment.referenceNo ?? payment.id,
-        });
+        }, { strict: false }); // device already recorded it: cap at what is due instead of stalling the sync queue
       } catch (applyError) {
         await this.releaseSyncEventClaim(payment.id);
         throw applyError;

@@ -1,0 +1,178 @@
+# Business requirements, written as plain rules a shop owner would agree with.
+# NOT derived from code. Edit freely; each rule needs an ID.
+#   status: agreed          -> owner confirmed this rule
+#   status: needs-decision  -> rule is ambiguous; owner must decide, test records current behaviour
+
+- id: PUR-001
+  area: Purchases
+  status: agreed
+  rule: Purchase invoice total = quantity x purchase rate (summed over all lines).
+
+- id: PUR-002
+  area: Purchases
+  status: agreed
+  rule: Amount due on a purchase = invoice total - amount paid at purchase time. Paid can never exceed the total.
+
+- id: PUR-003
+  area: Purchases
+  status: agreed
+  rule: Payment status is PAID when nothing is due, PARTIAL when some is paid, UNPAID when nothing is paid.
+
+- id: STK-001
+  area: Stock
+  status: agreed
+  rule: A completed purchase increases stock by the purchased quantity.
+
+- id: STK-002
+  area: Stock
+  status: agreed
+  rule: A sale decreases stock by the sold quantity.
+
+- id: STK-003
+  area: Stock
+  status: agreed
+  rule: A sale return puts the returned quantity back into the same batch it was sold from.
+
+- id: STK-004
+  area: Stock
+  status: agreed
+  rule: Writing off (dumping) stock reduces stock by that quantity.
+
+- id: STK-005
+  area: Stock
+  status: agreed
+  rule: Stock can never go below zero. A sale or write-off of more than is on hand is refused and changes nothing.
+
+- id: STK-006
+  area: Stock
+  status: agreed
+  rule: Purchases with the same cost and MRP add to the same batch. A different cost or MRP creates a separate batch.
+
+- id: SAL-001
+  area: Sales
+  status: agreed
+  rule: Bill amount = quantity x selling price (no discount, no tax in these scenarios).
+
+- id: SAL-002
+  area: Sales
+  status: agreed
+  rule: A customer cannot return more than they bought.
+
+- id: SAL-003
+  area: Sales
+  status: agreed
+  rule: A bill discount reduces the bill amount by exactly that amount; stock still reduces by the full quantity.
+
+- id: STK-007
+  area: Stock
+  status: agreed
+  rule: Transferring stock moves it from the sending to the receiving facility. The total across both never changes and the sender cannot go below zero.
+
+- id: STK-008
+  area: Stock
+  status: agreed
+  rule: A stock correction (recount) sets on-hand to the counted number, and the movement history records the difference.
+
+- id: CUS-001
+  area: Customers
+  status: agreed
+  rule: A credit sale adds the bill amount to the customer's due. A cash sale does not change the due.
+
+- id: CUS-002
+  area: Customers
+  status: agreed
+  rule: Returning goods from a credit sale reduces the customer's due by the refund amount, never below zero.
+
+- id: SUP-001
+  area: Suppliers
+  status: agreed
+  rule: Supplier due = sum of unpaid amounts on purchases - payments made to the supplier.
+
+- id: SUP-002
+  area: Suppliers
+  status: agreed
+  rule: Paying a supplier reduces that supplier's due by the amount paid.
+
+- id: SUP-003
+  area: Suppliers
+  status: agreed
+  rule: Supplier due is never negative.
+
+- id: SUP-004
+  area: Suppliers
+  status: agreed
+  rule: Paying a supplier more than is due is refused with a clear message and changes nothing (offline sync replays are capped instead, so a device never gets stuck).
+
+- id: PNL-001
+  area: Profit & Loss
+  status: agreed
+  rule: >-
+    P&L report shows income (sales minus returns, whether paid in cash or on credit), costs (purchase spend), expenses, and
+    result = income - costs - expenses, for the chosen dates.
+
+- id: PNL-010
+  area: Profit & Loss
+  status: agreed
+  rule: >-
+    The P&L report also shows cost of goods sold (quantity sold x the cost of the batch sold, returns taken back out) and
+    profit on goods sold = net sales - cost of goods sold - expenses, so stock still on the shelf is not counted as a cost.
+
+- id: INV-001
+  area: Integrity
+  status: agreed
+  rule: Stock movement history for an item always adds up to the stock on hand.
+
+- id: INV-002
+  area: Integrity
+  status: agreed
+  rule: Supplier ledger screen and supplier list always show the same due.
+
+- id: DSH-001
+  area: Dashboard
+  status: agreed
+  rule: Dashboard today's net sales = today's sales - today's returns; its purchase total and today's discount total match what was bought and given.
+
+- id: DSH-002
+  area: Dashboard
+  status: agreed
+  rule: Stock value at cost = quantity held (every facility) x purchase cost, so it rises with purchases and falls with sales and write-offs.
+
+- id: DSH-003
+  area: Reports
+  status: agreed
+  rule: The reports summary (sales, purchases, expenses, customer due, supplier due) agrees with the individual sales, purchases, expenses and dues.
+
+- id: SYN-001
+  area: Offline sync
+  status: agreed
+  rule: Everything a POS device recorded offline (sales, purchases, supplier payments, expenses, new suppliers) is accepted by the server when it syncs.
+
+- id: SYN-002
+  area: Offline sync
+  status: agreed
+  rule: Sending the same offline batch twice never applies anything twice (no double stock, double due, or double sales).
+
+- id: SYN-003
+  area: Offline sync
+  status: agreed
+  rule: After a pull, the device sees the same stock quantities as the server.
+
+- id: SYN-004
+  area: Offline sync
+  status: agreed
+  rule: After a pull, the device sees the server's suppliers and what is owed to each, including suppliers created elsewhere (admin portal, imports).
+
+- id: UIX-001
+  area: Admin screens
+  status: agreed
+  rule: An operator can sign in to the admin portal and reach the Purchases screen.
+
+- id: UIX-002
+  area: Admin screens
+  status: agreed
+  rule: The purchase screen lets the operator choose any supplier that exists in the system.
+
+- id: UIX-003
+  area: Admin screens
+  status: agreed
+  rule: Saving a purchase on the screen raises stock and the supplier's due exactly as the bill says, and the bill appears in purchase history.

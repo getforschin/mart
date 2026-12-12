@@ -1,0 +1,18 @@
+id: SC-04
+title: The app must refuse impossible actions and leave everything unchanged
+area: guards
+reqs: [STK-005, SAL-002, STK-002, STK-003]
+setup:
+  suppliers: [A]
+  items:
+    SOAP: { mrp: 30, saleRate: 30 }
+steps:
+  - purchase: { supplier: A, item: SOAP, qty: 5, rate: 20, paid: 100 }      # stock 5, due 0
+  - sale: { item: SOAP, qty: 2, price: 30, ref: S1 }                         # stock 3
+  - expect_error: { attempt: { sale: { item: SOAP, qty: 4, price: 30 } } }   # only 3 on hand
+  - expect_error: { attempt: { return: { of: S1, item: SOAP, qty: 3 } } }    # bought only 2
+  - expect_error: { attempt: { dump: { item: SOAP, qty: 4 } } }              # only 3 on hand
+expect:
+  stock: { SOAP: 3 }
+  supplier_due: { A: 0 }
+  pnl: { income: 60, costs: 100, expenses: 0, result: -40 }

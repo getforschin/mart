@@ -302,6 +302,21 @@ export function registerIpcHandlers(): void {
     ),
   );
 
+  ipcMain.handle('pos:createPurchaseReturn', wrapHandler('pos:createPurchaseReturn', (_event: IpcMainInvokeEvent, input: Parameters<typeof posDatabaseService.createPurchaseReturnLocal>[0]) =>
+      posDatabaseService.createPurchaseReturnLocal(input),
+    ),
+  );
+
+  ipcMain.handle('pos:updatePurchase', wrapHandler('pos:updatePurchase', (_event: IpcMainInvokeEvent, purchaseId: string, input: Parameters<typeof posDatabaseService.updatePurchaseLocal>[1]) =>
+      posDatabaseService.updatePurchaseLocal(purchaseId, input),
+    ),
+  );
+
+  ipcMain.handle('pos:getProductPurchaseHistory', wrapHandler('pos:getProductPurchaseHistory', (_event: IpcMainInvokeEvent, productId: string, filters: Parameters<typeof posDatabaseService.getProductPurchaseHistoryLocal>[1]) =>
+      posDatabaseService.getProductPurchaseHistoryLocal(productId, filters),
+    ),
+  );
+
   ipcMain.handle('pos:dumpStock', wrapHandler('pos:dumpStock', (_event: IpcMainInvokeEvent, input: Parameters<typeof posDatabaseService.dumpStockLocal>[0]) => {
       posDatabaseService.dumpStockLocal(input);
     }),

@@ -1,6 +1,8 @@
 import type {
   CreateCustomerInput,
   CreatePurchaseInput,
+  UpdatePurchaseInput,
+  CreatePurchaseReturnInput,
   CreateSaleInput,
   EditSaleInput,
   ListSalesOptions,
@@ -12,6 +14,8 @@ import type {
   MartExpiryDashboard,
   MartProduct,
   MartProductSearchHit,
+  MartProductHistoryFilters,
+  MartProductPurchaseHistoryRow,
   MartPurchase,
   MartSaleEditLog,
   MartSaleRow,
@@ -162,6 +166,18 @@ export interface DataPort {
 
   listPurchases(): Promise<MartPurchase[]>;
   createPurchase(input: CreatePurchaseInput): Promise<MartPurchase>;
+  /**
+   * Edit a saved purchase (qty / rates / paid). Stock, supplier due and ledger are reversed and
+   * re-applied; refused when the edit would remove units that were already sold or moved.
+   */
+  updatePurchase?(purchaseId: string, input: UpdatePurchaseInput): Promise<MartPurchase>;
+  /** Debit note: return goods to a supplier (stock and supplier due go down). Rows come back from listPurchases with status RETURNED. */
+  createPurchaseReturn?(input: CreatePurchaseReturnInput): Promise<MartPurchase>;
+  /** Every purchased line of one product, newest first (product purchase history). */
+  getProductPurchaseHistory?(
+    productId: string,
+    filters?: MartProductHistoryFilters,
+  ): Promise<MartProductPurchaseHistoryRow[]>;
   paySupplier?(input: {
     supplierId: string;
     amount: number;

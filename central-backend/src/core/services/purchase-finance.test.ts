@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applySupplierPayment,
+  checkSupplierPayment,
   computeProfitLoss,
   computePurchasePayment,
   periodKeyFromDate,
@@ -71,6 +72,23 @@ describe('purchase-finance', () => {
       costs: 60000,
       expenses: 15000,
       result: 25000,
+      costOfGoodsSold: 0,
+      profitOnGoodsSold: 85000,
     });
+  });
+
+  it('refuses overpaying a supplier unless replaying offline sync', () => {
+    expect(checkSupplierPayment(300, 400, true).ok).toBe(false);
+    expect(checkSupplierPayment(300, 300, true).ok).toBe(true);
+    expect(checkSupplierPayment(300, 400, false).ok).toBe(true);
+    expect(checkSupplierPayment(0, 50, true).ok).toBe(false);
+    expect(checkSupplierPayment(300, 0, true).ok).toBe(false);
+  });
+
+  it('separates cash result from profit on goods actually sold', () => {
+    const r = computeProfitLoss({ netSales: 1000, purchaseSpend: 5000, expenses: 100, costOfGoodsSold: 600 });
+    expect(r.result).toBe(-4100);
+    expect(r.profitOnGoodsSold).toBe(300);
+    expect(r.costOfGoodsSold).toBe(600);
   });
 });

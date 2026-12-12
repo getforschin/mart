@@ -1,0 +1,17 @@
+id: SC-02
+title: Purchase payment status - unpaid, partial, fully paid, overpaid at purchase
+area: purchases
+reqs: [PUR-001, PUR-002, PUR-003, SUP-001]
+setup:
+  suppliers: [A, B, C, D]
+  items:
+    RICE: { mrp: 80, saleRate: 80 }
+steps:
+  - purchase: { supplier: A, item: RICE, qty: 10, rate: 40, paid: 0 }      # total 400 -> UNPAID, due 400
+  - purchase: { supplier: B, item: RICE, qty: 10, rate: 40, paid: 150 }    # PARTIAL, due 250
+  - purchase: { supplier: C, item: RICE, qty: 10, rate: 40, paid: 400 }    # PAID, due 0
+  - purchase: { supplier: D, item: RICE, qty: 10, rate: 40, paid: 999 }    # paid capped at 400 -> PAID, due 0
+expect:
+  stock: { RICE: 40 }
+  supplier_due: { A: 400, B: 250, C: 0, D: 0 }
+  pnl: { income: 0, costs: 1600, expenses: 0, result: -1600 }

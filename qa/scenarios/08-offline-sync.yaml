@@ -1,0 +1,24 @@
+id: SC-08
+title: POS device works offline, syncs, re-sends the same batch, then pulls
+area: sync
+reqs: [SYN-001, SYN-002, SYN-003, SYN-004, PUR-001, STK-001, STK-002, SUP-001, SUP-002, PNL-001]
+setup:
+  suppliers: [A]            # created centrally (e.g. in the admin portal) - the device must learn about it
+  items:
+    SUGAR: { mrp: 50, saleRate: 50 }
+steps:
+  - offline_supplier: { name: B }                                              # new supplier made on the device
+  - offline_purchase: { supplier: B, item: SUGAR, qty: 40, rate: 35, paid: 500 }   # total 1400, due 900
+  - offline_expense: { amount: 75 }
+  - sync_push: {}                                                               # device comes online
+  - sync_push: { again: true }                                                  # same batch again: must be ignored
+  - offline_sale: { item: SUGAR, qty: 6, price: 50 }                            # 300
+  - offline_pay_supplier: { supplier: B, amount: 400 }                          # due 900 -> 500
+  - sync_push: {}
+  - sync_pull: {}
+# stock = 40 - 6 = 34 ; B owes 1400 - 500 - 400 = 500 ; A owes 0
+# income 300 ; costs 1400 ; expenses 75 ; result = 300 - 1400 - 75 = -1175
+expect:
+  stock: { SUGAR: 34 }
+  supplier_due: { B: 500, A: 0 }
+  pnl: { income: 300, costs: 1400, expenses: 75, result: -1175 }

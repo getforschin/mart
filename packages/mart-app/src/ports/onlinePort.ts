@@ -12,6 +12,7 @@ import {
 import { createStockCatalogIdbPersist } from '../stockCatalogIdb';
 import {
   EMPTY_PENDING,
+  type MartPurchase,
   type MartReturnableLineHit,
   type MartSaleLine,
   type MartSaleRow,
@@ -59,6 +60,49 @@ async function api<T>(
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+function mapPurchaseRow(
+  r: Record<string, unknown>,
+  fallback: {
+    facilityId?: string;
+    supplierId?: string;
+    invoiceDate?: string;
+    paidAmount?: number;
+  } = {},
+): MartPurchase {
+  const itemsRaw = Array.isArray(r.items) ? (r.items as Array<Record<string, unknown>>) : undefined;
+  const created = r.createdAt ? Date.parse(String(r.createdAt)) : NaN;
+  const updated = r.updatedAt ? Date.parse(String(r.updatedAt)) : NaN;
+  return {
+    id: String(r.id),
+    facilityId: String(r.facilityId ?? fallback.facilityId ?? ''),
+    supplierId: String(r.supplierId ?? fallback.supplierId ?? ''),
+    invoiceNumber: (r.invoiceNumber as string | null) ?? null,
+    invoiceDate: String(r.invoiceDate ?? fallback.invoiceDate ?? ''),
+    grandTotal: Number(r.grandTotal ?? 0),
+    paidAmount: Number(r.paidAmount ?? fallback.paidAmount ?? 0),
+    dueAmount: Number(r.dueAmount ?? 0),
+    paymentStatus: String(r.paymentStatus ?? ''),
+    status: String(r.status ?? 'COMPLETED'),
+    remark: (r.remark as string | null) ?? null,
+    paymentMode: (r.paymentMode as string | null) ?? null,
+    createdAt: r.createdAt ? String(r.createdAt) : undefined,
+    updatedAt: r.updatedAt ? String(r.updatedAt) : undefined,
+    isEdited: Number.isFinite(created) && Number.isFinite(updated) && updated - created > 2000,
+    isSynced: 1,
+    items: itemsRaw?.map((i) => ({
+      id: String(i.id),
+      productId: String(i.productId),
+      productName: String(i.productName ?? ''),
+      barcode: (i.barcode as string | null) ?? undefined,
+      quantity: Number(i.quantity ?? 0),
+      purchaseRate: Number(i.purchaseRate ?? 0),
+      mrp: Number(i.mrp ?? 0),
+      saleRate: Number(i.saleRate ?? 0),
+      gstPercent: Number(i.gstPercent ?? 0),
+    })),
+  };
 }
 
 function mapSaleRow(r: Record<string, unknown>) {
@@ -908,16 +952,7 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
 
     async listPurchases() {
       const rows = await api<Array<Record<string, unknown>>>(opts, '/api/v1/purchases');
-      return rows.map((r) => ({
-        id: String(r.id),
-        facilityId: String(r.facilityId),
-        supplierId: String(r.supplierId),
-        invoiceNumber: (r.invoiceNumber as string | null) ?? null,
-        invoiceDate: String(r.invoiceDate),
-        grandTotal: Number(r.grandTotal ?? 0),
-        status: String(r.status ?? ''),
-        isSynced: 1,
-      }));
+      return rows.map((r) => mapPurchaseRow(r));
     },
 
     async createPurchase(input) {
@@ -929,19 +964,69 @@ export function createOnlinePort(opts: OnlinePortOptions): DataPort {
       });
       invalidateStockCatalog();
       void prefetchStockCatalog({ force: true });
-      return {
-        id: String(row.id),
-        facilityId: String(row.facilityId ?? receiveFacilityId),
-        supplierId: String(row.supplierId ?? input.supplierId),
-        invoiceNumber: (row.invoiceNumber as string | null) ?? null,
-        invoiceDate: String(row.invoiceDate ?? input.invoiceDate),
-        grandTotal: Number(row.grandTotal ?? 0),
-        paidAmount: Number(row.paidAmount ?? input.paidAmount ?? 0),
-        dueAmount: Number(row.dueAmount ?? 0),
-        paymentStatus: String(row.paymentStatus ?? ''),
-        status: String(row.status ?? 'COMPLETED'),
-        isSynced: 1,
-      };
+      return mapPurchaseRow(row, {
+        facilityId: receiveFacilityId,
+        supplierId: input.supplierId,
+        invoiceDate: input.invoiceDate,
+        paidAmount: input.paidAmount,
+      });
+    },
+
+    async createPurchaseReturn(input) {
+      const returnFacilityId = input.facilityId?.trim() || facilityId;
+      const row = await api<Record<string, unknown>>(opts, '/api/v1/purchases/returns', {
+        method: 'POST',
+        body: JSON.stringify({ ...input, facilityId: returnFacilityId }),
+      });
+      invalidateStockCatalog();
+      void prefetchStockCatalog({ force: true });
+      return mapPurchaseRow(row, {
+        facilityId: returnFacilityId,
+        supplierId: input.supplierId,
+        invoiceDate: input.returnDate,
+      });
+    },
+
+    async updatePurchase(purchaseId, input) {
+      const row = await api<Record<string, unknown>>(
+        opts,
+        `/api/v1/purchases/${encodeURIComponent(purchaseId)}`,
+        { method: 'PUT', body: JSON.stringify(input) },
+      );
+      // Lot quantities changed — drop cached stock so billing/search see the corrected counts.
+      invalidateStockCatalog();
+      void prefetchStockCatalog({ force: true });
+      return mapPurchaseRow(row);
+    },
+
+    async getProductPurchaseHistory(productId, filters) {
+      const params = new URLSearchParams();
+      if (filters?.from) params.set('from', filters.from);
+      if (filters?.to) params.set('to', filters.to);
+      if (filters?.supplierId) params.set('supplierId', filters.supplierId);
+      if (filters?.facilityId) params.set('facilityId', filters.facilityId);
+      const qs = params.toString();
+      const rows = await api<Array<Record<string, unknown>>>(
+        opts,
+        `/api/v1/purchases/by-product/${encodeURIComponent(productId)}${qs ? `?${qs}` : ''}`,
+      );
+      return rows.map((r) => ({
+        id: String(r.id),
+        purchaseId: String(r.purchaseId),
+        invoiceNumber: (r.invoiceNumber as string | null) ?? null,
+        invoiceDate: String(r.invoiceDate ?? ''),
+        supplierId: String(r.supplierId ?? ''),
+        supplierName: (r.supplierName as string | null) ?? null,
+        facilityId: String(r.facilityId ?? ''),
+        productId: String(r.productId),
+        productName: String(r.productName ?? ''),
+        lotId: (r.lotId as string | null) ?? null,
+        quantity: Number(r.quantity ?? 0),
+        purchaseRate: Number(r.purchaseRate ?? 0),
+        mrp: Number(r.mrp ?? 0),
+        saleRate: Number(r.saleRate ?? 0),
+        lineTotal: Number(r.lineTotal ?? 0),
+      }));
     },
 
     async listSales(limitOrOptions = 3000) {

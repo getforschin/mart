@@ -10,6 +10,7 @@ import { Purchase } from './purchase.entity';
 
 @Entity('purchase_items')
 @Index('idx_purchase_items_purchase_id', ['purchaseId'])
+@Index('idx_purchase_items_product_id', ['productId'])
 export class PurchaseItem {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

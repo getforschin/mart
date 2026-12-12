@@ -1,0 +1,23 @@
+id: SC-03
+title: Same item bought at different costs - separate batches, correct cost of goods
+area: stock
+reqs: [STK-001, STK-002, STK-006, SAL-001, PNL-010]
+setup:
+  suppliers: [A]
+  items:
+    OIL: { mrp: 150, saleRate: 150 }
+steps:
+  - purchase: { supplier: A, item: OIL, qty: 10, rate: 100 }                # batch 100|150
+  - purchase: { supplier: A, item: OIL, qty: 5,  rate: 100 }                # same cost+MRP -> same batch (15)
+  - purchase: { supplier: A, item: OIL, qty: 10, rate: 110 }                # different cost -> new batch
+  - sale: { item: OIL, qty: 3, price: 150, lot: "100|150", ref: S1 }        # draws from the 100 batch
+  - sale: { item: OIL, qty: 2, price: 150, lot: "110|150", ref: S2 }        # draws from the 110 batch
+# stock: batch 100|150 = 15 - 3 = 12 ; batch 110|150 = 10 - 2 = 8 ; total 20
+# income = 5 x 150 = 750 ; cost of goods = 3x100 + 2x110 = 520 ; profit on goods = 750 - 520 = 230
+expect:
+  stock: { OIL: 20 }
+  lots:
+    OIL: { "100|150": 12, "110|150": 8 }
+  supplier_due: { A: 2600 }     # 1000 + 500 + 1100
+  pnl: { income: 750, costs: 2600, expenses: 0, result: -1850 }
+  profit_on_sales: 230

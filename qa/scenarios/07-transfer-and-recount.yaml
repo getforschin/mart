@@ -1,0 +1,19 @@
+id: SC-07
+title: Moving stock between warehouse and store, and recounting stock
+area: stock
+reqs: [STK-007, STK-008, STK-005, INV-001]
+setup:
+  second_facility: true
+  suppliers: [A]
+  items:
+    FLOUR: { mrp: 55, saleRate: 55 }
+steps:
+  - purchase: { supplier: A, item: FLOUR, qty: 100, rate: 40, paid: 4000 }
+  - transfer: { item: FLOUR, qty: 30 }                                      # 70 here, 30 there
+  - expect_error: { attempt: { transfer: { item: FLOUR, qty: 71 } } }       # only 70 here
+  - correct: { item: FLOUR, new_qty: 65 }                                   # recount found 65 (5 missing)
+# stock here = 65 ; elsewhere = 30 ; total 95
+expect:
+  stock: { FLOUR: 65 }
+  stock_elsewhere: { FLOUR: 30 }
+  pnl: { income: 0, costs: 4000, expenses: 0, result: -4000 }

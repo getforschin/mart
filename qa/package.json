@@ -1,0 +1,17 @@
+{
+  "name": "mart-qa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Independent, requirements-based black-box QA for Mart. Never imports app code.",
+  "type": "module",
+  "scripts": {
+    "qa": "node src/run.mjs",
+    "qa:list": "node src/run.mjs --list",
+    "qa:validate": "node src/run.mjs --validate",
+    "qa:selftest": "node test/selftest.mjs"
+  },
+  "dependencies": {
+    "js-yaml": "^4.1.0",
+    "playwright-core": "^1.66.0"
+  }
+}

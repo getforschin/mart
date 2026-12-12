@@ -1,10 +1,48 @@
-import type { DataPort, ListSalesOptions } from '@mart/app';
+import type { DataPort, ListSalesOptions, MartPurchase } from '@mart/app';
 import { EMPTY_PENDING, enrichSalesWithNet, type SyncStatusSnapshot } from '@mart/app';
 import { PaymentChannel, SaleType } from '../../shared/types';
 
 function api(): NonNullable<Window['posApi']> {
   if (!window.posApi) throw new Error('posApi is not available');
   return window.posApi;
+}
+
+function mapLocalPurchase(
+  r: Record<string, unknown>,
+  fallback: { supplierId?: string; invoiceDate?: string; paidAmount?: number } = {},
+): MartPurchase {
+  const itemsRaw = Array.isArray(r.items) ? (r.items as Array<Record<string, unknown>>) : undefined;
+  const isSynced = Number(r.is_synced ?? r.isSynced ?? 0);
+  return {
+    id: String(r.id),
+    facilityId: String(r.facility_id ?? r.facilityId ?? ''),
+    supplierId: String(r.supplier_id ?? r.supplierId ?? fallback.supplierId ?? ''),
+    invoiceNumber: (r.invoice_number as string | null) ?? (r.invoiceNumber as string | null) ?? null,
+    invoiceDate: String(r.invoice_date ?? r.invoiceDate ?? fallback.invoiceDate ?? ''),
+    grandTotal: Number(r.grand_total ?? r.grandTotal ?? 0),
+    paidAmount: Number(r.paid_amount ?? r.paidAmount ?? fallback.paidAmount ?? 0),
+    dueAmount: Number(r.due_amount ?? r.dueAmount ?? 0),
+    paymentStatus: String(r.payment_status ?? r.paymentStatus ?? ''),
+    paymentMode: (r.payment_mode as string | null) ?? (r.paymentMode as string | null) ?? null,
+    remark: (r.remark as string | null) ?? null,
+    status: String(r.status ?? 'COMPLETED'),
+    isSynced,
+    // Synced bills belong to the server now; edit them from the Admin portal.
+    canEdit: isSynced === 0 && String(r.status ?? 'COMPLETED') === 'COMPLETED',
+    createdAt: (r.created_at as string | undefined) ?? undefined,
+    items: itemsRaw?.map((i) => ({
+      id: String(i.id),
+      productId: String(i.product_id ?? i.productId ?? ''),
+      productName: String(i.product_name ?? i.productName ?? ''),
+      barcode: (i.barcode as string | null) ?? undefined,
+      sku: (i.sku as string | null) ?? undefined,
+      quantity: Number(i.quantity ?? 0),
+      purchaseRate: Number(i.purchase_rate ?? i.purchaseRate ?? 0),
+      mrp: Number(i.mrp ?? 0),
+      saleRate: Number(i.sale_rate ?? i.saleRate ?? 0),
+      gstPercent: Number(i.gst_percent ?? i.gstPercent ?? 0),
+    })),
+  };
 }
 
 export function createOfflinePort(): DataPort {
@@ -345,36 +383,51 @@ export function createOfflinePort(): DataPort {
 
     async listPurchases() {
       const rows = await api().listPurchases();
-      return rows.map((r) => ({
-        id: String(r.id),
-        facilityId: String(r.facility_id ?? r.facilityId ?? ''),
-        supplierId: String(r.supplier_id ?? r.supplierId ?? ''),
-        invoiceNumber: (r.invoice_number as string | null) ?? (r.invoiceNumber as string | null) ?? null,
-        invoiceDate: String(r.invoice_date ?? r.invoiceDate ?? ''),
-        grandTotal: Number(r.grand_total ?? r.grandTotal ?? 0),
-        paidAmount: Number(r.paid_amount ?? r.paidAmount ?? 0),
-        dueAmount: Number(r.due_amount ?? r.dueAmount ?? 0),
-        paymentStatus: String(r.payment_status ?? r.paymentStatus ?? ''),
-        status: String(r.status ?? 'COMPLETED'),
-        isSynced: Number(r.is_synced ?? r.isSynced ?? 0),
-      }));
+      return rows.map((r) => mapLocalPurchase(r));
     },
 
     async createPurchase(input) {
       const row = await api().createPurchase(input);
-      return {
-        id: String(row.id),
-        facilityId: String(row.facilityId ?? ''),
-        supplierId: String(row.supplierId ?? input.supplierId),
-        invoiceNumber: (row.invoiceNumber as string | null) ?? null,
-        invoiceDate: String(row.invoiceDate ?? input.invoiceDate),
-        grandTotal: Number(row.grandTotal ?? 0),
-        paidAmount: Number(row.paidAmount ?? input.paidAmount ?? 0),
-        dueAmount: Number(row.dueAmount ?? 0),
-        paymentStatus: String(row.paymentStatus ?? ''),
-        status: String(row.status ?? 'COMPLETED'),
-        isSynced: Number(row.isSynced ?? 0),
-      };
+      return mapLocalPurchase(row, {
+        supplierId: input.supplierId,
+        invoiceDate: input.invoiceDate,
+        paidAmount: input.paidAmount,
+      });
+    },
+
+    async createPurchaseReturn(input) {
+      const row = await api().createPurchaseReturn(input);
+      return mapLocalPurchase(row, { supplierId: input.supplierId, invoiceDate: input.returnDate });
+    },
+
+    async updatePurchase(purchaseId, input) {
+      const row = await api().updatePurchase(purchaseId, input);
+      return mapLocalPurchase(row, {
+        supplierId: input.supplierId,
+        invoiceDate: input.invoiceDate,
+        paidAmount: input.paidAmount,
+      });
+    },
+
+    async getProductPurchaseHistory(productId, filters) {
+      const rows = await api().getProductPurchaseHistory(productId, filters);
+      return rows.map((r) => ({
+        id: String(r.id),
+        purchaseId: String(r.purchaseId),
+        invoiceNumber: (r.invoiceNumber as string | null) ?? null,
+        invoiceDate: String(r.invoiceDate ?? ''),
+        supplierId: String(r.supplierId ?? ''),
+        supplierName: (r.supplierName as string | null) ?? null,
+        facilityId: String(r.facilityId ?? ''),
+        productId: String(r.productId),
+        productName: String(r.productName ?? ''),
+        lotId: (r.lotId as string | null) ?? null,
+        quantity: Number(r.quantity ?? 0),
+        purchaseRate: Number(r.purchaseRate ?? 0),
+        mrp: Number(r.mrp ?? 0),
+        saleRate: Number(r.saleRate ?? 0),
+        lineTotal: Number(r.lineTotal ?? 0),
+      }));
     },
 
     async getReports() {

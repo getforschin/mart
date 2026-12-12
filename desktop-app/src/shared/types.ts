@@ -513,6 +513,49 @@ export interface PosApi {
       isNewProduct?: boolean;
     }>;
   }) => Promise<Record<string, unknown>>;
+  createPurchaseReturn: (input: {
+    supplierId: string;
+    debitNoteNumber?: string;
+    returnDate: string;
+    remark?: string;
+    items: Array<{
+      productId?: string;
+      productName: string;
+      barcode?: string;
+      sku?: string;
+      quantity: number;
+      purchaseRate: number;
+      mrp: number;
+      saleRate?: number;
+    }>;
+  }) => Promise<Record<string, unknown>>;
+  updatePurchase: (
+    purchaseId: string,
+    input: {
+      supplierId?: string;
+      invoiceNumber?: string | null;
+      invoiceDate?: string;
+      remark?: string | null;
+      paidAmount?: number;
+      paymentMode?: string;
+      items: Array<{
+        productId?: string;
+        productName: string;
+        barcode?: string;
+        sku?: string;
+        quantity: number;
+        purchaseRate: number;
+        mrp: number;
+        saleRate: number;
+        gstPercent?: number;
+        isNewProduct?: boolean;
+      }>;
+    },
+  ) => Promise<Record<string, unknown>>;
+  getProductPurchaseHistory: (
+    productId: string,
+    filters?: { from?: string; to?: string; supplierId?: string; facilityId?: string },
+  ) => Promise<Array<Record<string, unknown>>>;
   dumpStock: (input: {
     productId: string;
     lotId: string;

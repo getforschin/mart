@@ -49,7 +49,13 @@ export function ReportsPage(): JSX.Element {
     { label: 'Income', value: money(pnl?.income ?? summary.saleTotal) },
     { label: 'Purchases', value: money(pnl?.costs ?? summary.purchaseTotal) },
     { label: 'Expenses', value: money(pnl?.expenses ?? summary.expenseTotal) },
-    { label: 'P&L', value: money(pnl?.result ?? summary.profitEstimate) },
+    { label: 'Cash P&L (income − purchases − expenses)', value: money(pnl?.result ?? summary.profitEstimate) },
+    ...(pnl?.profitOnGoodsSold !== undefined
+      ? [
+          { label: 'Cost of goods sold', value: money(pnl.costOfGoodsSold) },
+          { label: 'Profit on goods sold (income − cost of goods sold − expenses)', value: money(pnl.profitOnGoodsSold) },
+        ]
+      : []),
     { label: 'Customer due', value: money(summary.customerDue) },
     { label: 'Supplier due', value: money(summary.supplierDue) },
     { label: 'Stock value', value: money(summary.stockValue) },

@@ -188,11 +188,14 @@ export const HELP_TOPICS: HelpTopic[] = [
     how: [
       'Open Purchases.',
       'Choose Receive into (default Warehouse) and Supplier.',
-      'Pick an existing product or enter a new one, set qty and rates → Add line.',
+      'Pick an existing product (search by name, or add a price like "scooter 250") or enter a new one. Tap an earlier MRP / cost chip to reuse it, set qty and rates → Add line.',
+      'Fix qty, rate, MRP or sale rate straight in the Draft lines table; Remove drops a line.',
       'Enter Paid now + payment mode → save the purchase.',
+      'History tab: open a bill to see its lines, or press Edit to change qty / rates / paid. Stock, supplier due and ledger are adjusted; units already sold cannot be removed.',
+      'Product history tab: search a product to see every purchase of it (supplier, rate, MRP, sale rate, margin) and export it.',
       'Use Stock → Locations to put part of warehouse qty on the store shelf.',
     ],
-    keywords: ['purchase', 'grn', 'stock in', 'buy', 'supplier bill', 'mrp', 'rate', 'warehouse', 'receive'],
+    keywords: ['purchase', 'grn', 'stock in', 'buy', 'supplier bill', 'mrp', 'rate', 'warehouse', 'receive', 'edit purchase', 'purchase history', 'product history'],
   },
   {
     id: 'stock-locations',

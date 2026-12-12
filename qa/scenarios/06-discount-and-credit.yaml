@@ -1,0 +1,22 @@
+id: SC-06
+title: Discounts and credit sales - customer due goes up with credit, down with returns
+area: sales
+reqs: [SAL-001, SAL-003, CUS-001, CUS-002, STK-002, STK-003, PNL-001]
+setup:
+  customers: [C1, C2]
+  suppliers: [A]
+  items:
+    TEA: { mrp: 100, saleRate: 100 }
+steps:
+  - purchase: { supplier: A, item: TEA, qty: 20, rate: 70, paid: 1400 }                  # stock 20, nothing due
+  - sale: { item: TEA, qty: 3, price: 100, discount: 20, ref: S1 }                       # 300 - 20 = 280 cash, no customer due
+  - sale: { item: TEA, qty: 5, price: 100, credit: true, customer: C1, ref: S2 }         # 500 on credit -> C1 owes 500
+  - sale: { item: TEA, qty: 2, price: 100, credit: true, customer: C2, discount: 10, ref: S3 }  # 200 - 10 = 190 -> C2 owes 190
+  - return: { of: S2, item: TEA, qty: 2 }                                                # refund 200 -> C1 owes 300
+# stock = 20 - 3 - 5 - 2 + 2 = 12
+# income = 280 + 500 + 190 - 200 = 770 ; costs 1400 ; result = 770 - 1400 = -630
+expect:
+  stock: { TEA: 12 }
+  customer_due: { C1: 300, C2: 190 }
+  supplier_due: { A: 0 }
+  pnl: { income: 770, costs: 1400, expenses: 0, result: -630 }

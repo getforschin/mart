@@ -446,6 +446,20 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SyncPullSupplierDto": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "name": {"dataType":"string","required":true},
+            "mobile": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "email": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "gstin": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "outstandingDue": {"dataType":"double","required":true},
+            "updatedAt": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "SyncPullLotDto": {
         "dataType": "refObject",
         "properties": {
@@ -493,6 +507,7 @@ const models: TsoaRoute.Models = {
         "properties": {
             "pulledAt": {"dataType":"string","required":true},
             "customers": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncPullCustomerDto"},"required":true},
+            "suppliers": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncPullSupplierDto"}},
             "lots": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncPullLotDto"},"required":true},
             "productDiscards": {"dataType":"array","array":{"dataType":"refObject","ref":"SyncPullProductDiscardDto"}},
         },
@@ -1328,6 +1343,26 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PurchaseItemBody": {
+        "dataType": "refObject",
+        "properties": {
+            "productId": {"dataType":"string"},
+            "productName": {"dataType":"string","required":true},
+            "barcode": {"dataType":"string"},
+            "sku": {"dataType":"string"},
+            "brand": {"dataType":"string"},
+            "category": {"dataType":"string"},
+            "hsnCode": {"dataType":"string"},
+            "quantity": {"dataType":"double","required":true},
+            "purchaseRate": {"dataType":"double","required":true},
+            "mrp": {"dataType":"double","required":true},
+            "saleRate": {"dataType":"double","required":true},
+            "gstPercent": {"dataType":"double"},
+            "isNewProduct": {"dataType":"boolean"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "PurchaseBody": {
         "dataType": "refObject",
         "properties": {
@@ -1341,7 +1376,35 @@ const models: TsoaRoute.Models = {
             "otherCharges": {"dataType":"double"},
             "paidAmount": {"dataType":"double"},
             "paymentMode": {"dataType":"string"},
-            "items": {"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"isNewProduct":{"dataType":"boolean"},"gstPercent":{"dataType":"double"},"saleRate":{"dataType":"double","required":true},"mrp":{"dataType":"double","required":true},"purchaseRate":{"dataType":"double","required":true},"quantity":{"dataType":"double","required":true},"hsnCode":{"dataType":"string"},"category":{"dataType":"string"},"brand":{"dataType":"string"},"sku":{"dataType":"string"},"barcode":{"dataType":"string"},"productName":{"dataType":"string","required":true},"productId":{"dataType":"string"}}},"required":true},
+            "items": {"dataType":"array","array":{"dataType":"refObject","ref":"PurchaseItemBody"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PurchaseReturnBody": {
+        "dataType": "refObject",
+        "properties": {
+            "facilityId": {"dataType":"string","required":true},
+            "supplierId": {"dataType":"string","required":true},
+            "debitNoteNumber": {"dataType":"string"},
+            "returnDate": {"dataType":"string","required":true},
+            "remark": {"dataType":"string"},
+            "items": {"dataType":"array","array":{"dataType":"refObject","ref":"PurchaseItemBody"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PurchaseUpdateBody": {
+        "dataType": "refObject",
+        "properties": {
+            "facilityId": {"dataType":"string"},
+            "supplierId": {"dataType":"string"},
+            "invoiceNumber": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "invoiceDate": {"dataType":"string"},
+            "remark": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "paidAmount": {"dataType":"double"},
+            "paymentMode": {"dataType":"string"},
+            "items": {"dataType":"array","array":{"dataType":"refObject","ref":"PurchaseItemBody"},"required":true},
         },
         "additionalProperties": false,
     },
@@ -3399,6 +3462,42 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsPurchaseController_productHistory: Record<string, TsoaRoute.ParameterSchema> = {
+                productId: {"in":"path","name":"productId","required":true,"dataType":"string"},
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                from: {"in":"query","name":"from","dataType":"string"},
+                to: {"in":"query","name":"to","dataType":"string"},
+                supplierId: {"in":"query","name":"supplierId","dataType":"string"},
+                facilityId: {"in":"query","name":"facilityId","dataType":"string"},
+        };
+        app.get('/api/v1/purchases/by-product/:productId',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(PurchaseController)),
+            ...(fetchMiddlewares<RequestHandler>(PurchaseController.prototype.productHistory)),
+
+            async function PurchaseController_productHistory(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsPurchaseController_productHistory, request, response });
+
+                const controller = new PurchaseController();
+
+              await templateService.apiHandler({
+                methodName: 'productHistory',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsPurchaseController_create: Record<string, TsoaRoute.ParameterSchema> = {
                 tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
                 body: {"in":"body","name":"body","required":true,"ref":"PurchaseBody"},
@@ -3425,6 +3524,71 @@ export function RegisterRoutes(app: Router) {
                 next,
                 validatedArgs,
                 successStatus: 201,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsPurchaseController_createReturn: Record<string, TsoaRoute.ParameterSchema> = {
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"PurchaseReturnBody"},
+        };
+        app.post('/api/v1/purchases/returns',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(PurchaseController)),
+            ...(fetchMiddlewares<RequestHandler>(PurchaseController.prototype.createReturn)),
+
+            async function PurchaseController_createReturn(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsPurchaseController_createReturn, request, response });
+
+                const controller = new PurchaseController();
+
+              await templateService.apiHandler({
+                methodName: 'createReturn',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 201,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsPurchaseController_update: Record<string, TsoaRoute.ParameterSchema> = {
+                purchaseId: {"in":"path","name":"purchaseId","required":true,"dataType":"string"},
+                tenantId: {"in":"query","name":"tenantId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"PurchaseUpdateBody"},
+        };
+        app.put('/api/v1/purchases/:purchaseId',
+            authenticateMiddleware([{"tenantHeader":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(PurchaseController)),
+            ...(fetchMiddlewares<RequestHandler>(PurchaseController.prototype.update)),
+
+            async function PurchaseController_update(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsPurchaseController_update, request, response });
+
+                const controller = new PurchaseController();
+
+              await templateService.apiHandler({
+                methodName: 'update',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
               });
             } catch (err) {
                 return next(err);

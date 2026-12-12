@@ -1,0 +1,26 @@
+id: SC-01
+title: Buy, sell, return, pay supplier, expense (the everyday loop)
+area: core
+reqs: [PUR-001, PUR-002, PUR-003, STK-001, STK-002, STK-003, SAL-001, SUP-001, SUP-002, PNL-001, INV-001, INV-002, DSH-001, DSH-002, DSH-003]
+setup:
+  suppliers: [A]
+  items:
+    MILK: { mrp: 60, saleRate: 60 }
+steps:
+  - purchase: { supplier: A, item: MILK, qty: 10, rate: 50, paid: 200 }   # total 500, paid 200, due 300
+  - sale:     { item: MILK, qty: 4, price: 60, ref: S1 }                   # +240 sales, cost 200
+  - return:   { of: S1, item: MILK, qty: 1 }                               # -60 sales
+  - pay_supplier: { supplier: A, amount: 100 }                             # due 300 -> 200
+  - expense:  { amount: 40 }
+# Hand-calculated by the tester (do not copy from the app):
+#   stock   = 10 - 4 + 1                  = 7
+#   due     = 500 - 200 - 100             = 200
+#   income  = 240 - 60                    = 180
+#   costs   = 500 (purchase spend)        expenses = 40
+#   result  = 180 - 500 - 40              = -360
+#   profit on goods sold = 180 - (3 x 50) - 40 = -10
+expect:
+  stock: { MILK: 7 }
+  supplier_due: { A: 200 }
+  pnl: { income: 180, costs: 500, expenses: 40, result: -360 }
+  profit_on_sales: -10

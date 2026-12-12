@@ -298,6 +298,8 @@ export interface MartStockRow {
 }
 
 export interface MartPurchaseItemInput {
+  /** Saved line id (only present on lines read back from a purchase). */
+  id?: string;
   productId?: string;
   productName: string;
   barcode?: string;
@@ -322,7 +324,41 @@ export interface MartPurchase {
   paymentStatus?: string;
   status: string;
   isSynced?: number;
+  remark?: string | null;
+  paymentMode?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  /** True when the bill was changed after it was first saved. */
+  isEdited?: boolean;
+  /** False when this device cannot edit the bill (e.g. already synced from the offline POS). */
+  canEdit?: boolean;
   items?: MartPurchaseItemInput[];
+}
+
+/** One purchased line of a product, with its bill context (product purchase history report). */
+export interface MartProductPurchaseHistoryRow {
+  id: string;
+  purchaseId: string;
+  invoiceNumber: string | null;
+  invoiceDate: string;
+  supplierId: string;
+  supplierName: string | null;
+  facilityId: string;
+  productId: string;
+  productName: string;
+  lotId?: string | null;
+  quantity: number;
+  purchaseRate: number;
+  mrp: number;
+  saleRate: number;
+  lineTotal: number;
+}
+
+export interface MartProductHistoryFilters {
+  from?: string;
+  to?: string;
+  supplierId?: string;
+  facilityId?: string;
 }
 
 export interface MartExpense {
@@ -574,6 +610,28 @@ export interface CreatePurchaseInput {
   paidAmount?: number;
   paymentMode?: string;
   /** Receive stock into this facility (Warehouse or Store). Defaults to session facility. */
+  facilityId?: string;
+  items: MartPurchaseItemInput[];
+}
+
+/** Edit a saved purchase. Lines are replaced as a whole; omitted header fields are kept. */
+export interface UpdatePurchaseInput {
+  supplierId?: string;
+  invoiceNumber?: string | null;
+  invoiceDate?: string;
+  remark?: string | null;
+  paidAmount?: number;
+  paymentMode?: string;
+  facilityId?: string;
+  items: MartPurchaseItemInput[];
+}
+
+/** Goods sent back to a supplier (debit note). Stock of the exact MRP + cost lot goes down. */
+export interface CreatePurchaseReturnInput {
+  supplierId: string;
+  debitNoteNumber?: string;
+  returnDate: string;
+  remark?: string;
   facilityId?: string;
   items: MartPurchaseItemInput[];
 }

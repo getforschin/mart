@@ -94,6 +94,10 @@ const posApi: PosApi = {
   upsertSupplier: (input) => ipcRenderer.invoke('pos:upsertSupplier', input),
   listPurchases: () => ipcRenderer.invoke('pos:listPurchases'),
   createPurchase: (input) => ipcRenderer.invoke('pos:createPurchase', input),
+  createPurchaseReturn: (input) => ipcRenderer.invoke('pos:createPurchaseReturn', input),
+  updatePurchase: (purchaseId, input) => ipcRenderer.invoke('pos:updatePurchase', purchaseId, input),
+  getProductPurchaseHistory: (productId, filters) =>
+    ipcRenderer.invoke('pos:getProductPurchaseHistory', productId, filters ?? {}),
   dumpStock: (input) => ipcRenderer.invoke('pos:dumpStock', input),
   correctStock: (input) => ipcRenderer.invoke('pos:correctStock', input),
   paySupplier: (input: {

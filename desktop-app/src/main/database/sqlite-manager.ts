@@ -279,6 +279,8 @@ const SCHEMA_DDL = `
   CREATE INDEX IF NOT EXISTS idx_stocktake_lines_session ON stocktake_lines_local(session_id);
 
   CREATE INDEX IF NOT EXISTS idx_invoices_invoice_number ON order_invoices_local(invoice_number);
+  CREATE INDEX IF NOT EXISTS idx_purchase_items_local_product ON purchase_items_local(product_id);
+  CREATE INDEX IF NOT EXISTS idx_purchase_items_local_purchase ON purchase_items_local(purchase_id);
 
   CREATE TABLE IF NOT EXISTS order_items_local (
     id TEXT PRIMARY KEY NOT NULL,

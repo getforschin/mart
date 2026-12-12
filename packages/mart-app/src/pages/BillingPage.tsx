@@ -29,6 +29,7 @@ import {
   billingScanPlaceholder,
   formatShortcutBarItem,
 } from '../billingShortcuts';
+import { RecentBillsButtons } from '../components/RecentBills';
 import { useDataPort } from '../context';
 import { formatDateDisplay, formatDateTimeDisplay } from '../dateFormat';
 import { printWebReceipt } from '../printReceipt';
@@ -2338,6 +2339,7 @@ export function BillingPage(): JSX.Element {
             </button>
           ))}
         </div>
+        <RecentBillsButtons />
         <div className="pos-reg__fields">{customerBlock}</div>
       </section>
 

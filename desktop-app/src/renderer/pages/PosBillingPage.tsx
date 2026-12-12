@@ -9,6 +9,7 @@ import {
   BILLING_SHORTCUT_BAR,
   BILLING_SHORTCUT_HELP_LINES,
   billingScanPlaceholder,
+  RecentBillsButtons,
   formatShortcutBarItem,
   useBillingSurfaceActive,
 } from '@mart/app';
@@ -90,6 +91,13 @@ function normalizeIndianMobile(raw: string): string {
   if (digits.length >= 12 && digits.startsWith('91')) digits = digits.slice(2);
   if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
   return digits.slice(0, 10);
+}
+
+async function printSavedInvoice(sale: { id: string }): Promise<void> {
+  const result = await window.posApi!.printReceipt(sale.id);
+  if (!result.printed) {
+    throw new Error(result.message || 'Receipt was not sent to the printer');
+  }
 }
 
 export function PosBillingPage({ session, onLogout, embedded = false }: PosBillingPageProps): JSX.Element {
@@ -826,6 +834,8 @@ export function PosBillingPage({ session, onLogout, embedded = false }: PosBilli
             </button>
           ))}
         </div>
+
+        <RecentBillsButtons onPrintSale={printSavedInvoice} />
 
         <div className="billing-fields">
           <label>

@@ -24,7 +24,9 @@ export class ProductLot {
   @Column({ type: 'uuid' })
   productId!: string;
 
-  @Column({ type: 'varchar', length: 128 })
+  // default '' lets schema sync add this column to a table that already has rows
+  // (production DB had it dropped by an earlier deploy; without a default the add fails on NULLs).
+  @Column({ type: 'varchar', length: 128, default: '' })
   batchNumber!: string;
 
   @Column({ type: 'decimal', precision: 12, scale: 2 })

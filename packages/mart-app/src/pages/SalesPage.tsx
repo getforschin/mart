@@ -4,8 +4,15 @@ import { MartLoader } from '../components/MartLoader';
 import { SortableTh, compareSortable, nextSortState, type SortDir } from '../components/SortableTh';
 import { useDataPort } from '../context';
 import { formatDateDisplay, formatDateTimeDisplay } from '../dateFormat';
+import { printWebReceipt } from '../printReceipt';
+import { DEFAULT_RECEIPT_FORMAT_SETTINGS, type ReceiptFormatSettings } from '../receiptFormatTypes';
+import { buildReceiptInputFromSale } from '../saleReceipt';
 import { saleLinePaidRate } from '../salesNet';
 import type { MartSaleEditLog, MartSaleRow } from '../types';
+
+type SalesView = 'range' | 'lastBills' | 'lastInvoice';
+
+const LAST_BILLS_OPTIONS = [10, 25, 50] as const;
 
 type SalesSortKey = 'invoice' | 'customer' | 'type' | 'amount' | 'pay' | 'when' | 'sync';
 
@@ -80,6 +87,9 @@ export function SalesPage(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<string | undefined>();
+  const [view, setView] = useState<SalesView>('range');
+  const [lastBillsCount, setLastBillsCount] = useState<number>(10);
+  const [printing, setPrinting] = useState(false);
 
   const [fromDate, setFromDate] = useState(todayLocal());
   const [toDate, setToDate] = useState(todayLocal());
@@ -105,6 +115,27 @@ export function SalesPage(): JSX.Element {
     try {
       const session = await port.getSessionInfo();
       setRole(session?.role);
+      if (view !== 'range') {
+        const count = view === 'lastInvoice' ? 1 : lastBillsCount;
+        const list = await port.listSales({
+          limit: count,
+          sortBy: 'createdAt',
+          sortDir: 'desc',
+        });
+        const latest = [...list]
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .slice(0, count);
+        setRows(latest);
+        if (view === 'lastInvoice') {
+          if (latest[0]) {
+            await openDetail(latest[0].id);
+          } else {
+            setSelectedId(null);
+            setDetail(null);
+          }
+        }
+        return;
+      }
       const from = `${fromDate}T${fromTime}:00.000`;
       const to = `${toDate}T${toTime}:59.999`;
       const list = await port.listSales({
@@ -126,9 +157,47 @@ export function SalesPage(): JSX.Element {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [port, fromDate, toDate, fromTime, toTime, serverSortBy, serverSortDir]);
+  }, [port, fromDate, toDate, fromTime, toTime, serverSortBy, serverSortDir, view, lastBillsCount]);
+
+  const showView = (next: SalesView): void => {
+    setSelectedId(null);
+    setDetail(null);
+    setEditLog([]);
+    setQuery('');
+    setColumnFilters(EMPTY_SALES_FILTERS);
+    if (next !== 'range') {
+      setSortKey('when');
+      setSortDir('desc');
+    }
+    if (next === view) {
+      void load();
+      return;
+    }
+    setView(next);
+  };
+
+  const printInvoice = async (): Promise<void> => {
+    if (!detail) return;
+    setPrinting(true);
+    setError(null);
+    try {
+      let format: ReceiptFormatSettings = DEFAULT_RECEIPT_FORMAT_SETTINGS;
+      try {
+        if (port.getReceiptPrintSettings) format = await port.getReceiptPrintSettings();
+      } catch {
+        /* fall back to default format */
+      }
+      const session = await port.getSessionInfo().catch(() => null);
+      const shopName = format.shopProfile.legalName.trim() || session?.facilityName || 'CNP Mart';
+      const printed = printWebReceipt(buildReceiptInputFromSale(detail, shopName), format);
+      if (!printed) setError('Could not open the print dialog — try Print again');
+    } finally {
+      setPrinting(false);
+    }
+  };
 
   const applyPreset = (preset: 'today' | 'yesterday' | '7d' | 'month'): void => {
+    setView('range');
     const now = todayLocal();
     if (preset === 'today') {
       setFromDate(now);
@@ -322,6 +391,48 @@ export function SalesPage(): JSX.Element {
         </button>
       </div>
 
+      <div className="sales-views" role="group" aria-label="Sales views">
+        <button
+          type="button"
+          className={`sales-range__chip ${view === 'range' ? 'is-active' : ''}`}
+          onClick={() => showView('range')}
+        >
+          Sales by date
+        </button>
+        <button
+          type="button"
+          className={`sales-range__chip ${view === 'lastBills' ? 'is-active' : ''}`}
+          onClick={() => showView('lastBills')}
+        >
+          Last bills
+        </button>
+        <button
+          type="button"
+          className={`sales-range__chip ${view === 'lastInvoice' ? 'is-active' : ''}`}
+          onClick={() => showView('lastInvoice')}
+        >
+          Last invoice
+        </button>
+        {view === 'lastBills' ? (
+          <label className="sales-views__count">
+            Show
+            <select
+              value={lastBillsCount}
+              onChange={(e) => setLastBillsCount(Number(e.target.value))}
+              aria-label="Number of last bills"
+            >
+              {LAST_BILLS_OPTIONS.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+            bills
+          </label>
+        ) : null}
+      </div>
+
+      {view === 'range' ? (
       <section className="sales-range" aria-label="Date range">
         <div className="sales-range__presets" role="group" aria-label="Quick ranges">
           {(
@@ -385,6 +496,13 @@ export function SalesPage(): JSX.Element {
           {query.trim() || hasColumnFilters ? ` · ${stats.count} of ${stats.loaded} loaded` : ''}
         </p>
       </section>
+      ) : (
+        <p className="sales-range__summary mart-muted">
+          {view === 'lastInvoice'
+            ? 'Most recent invoice — review it and use Print if the receipt was missed.'
+            : `Latest ${lastBillsCount} bills, newest first.`}
+        </p>
+      )}
 
       {error ? <p className="mart-error">{error}</p> : null}
 
@@ -508,7 +626,7 @@ export function SalesPage(): JSX.Element {
               {!loading && visibleRows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="mart-muted">
-                    No sales in this range.
+                    {view === 'range' ? 'No sales in this range.' : 'No bills yet.'}
                   </td>
                 </tr>
               ) : null}
@@ -543,6 +661,14 @@ export function SalesPage(): JSX.Element {
                 </p>
               </div>
               <div className="sales-detail__actions">
+                <button
+                  type="button"
+                  className="mart-btn mart-btn--sm"
+                  onClick={() => void printInvoice()}
+                  disabled={printing}
+                >
+                  {printing ? 'Preparing…' : 'Print invoice'}
+                </button>
                 {manager && detail.status === 'COMPLETED' ? (
                   <button type="button" className="mart-btn mart-btn--sm" onClick={amendSale}>
                     Amend in Billing

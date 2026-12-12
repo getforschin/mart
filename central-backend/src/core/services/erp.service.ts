@@ -49,6 +49,7 @@ import {
 import bcrypt from 'bcryptjs';
 import { createAccessToken } from '../security/jwt';
 import { v4 as uuidv4 } from 'uuid';
+import { sanitizeLineIds, uuidOrNull } from '../utils/uuid';
 import { createAppError } from '../interceptors/error-handler.middleware';
 import {
   applySupplierPayment,
@@ -2445,7 +2446,7 @@ export class ErpService {
         );
       }
 
-      let resolvedCustomerId: string | null = payload.customerId ?? null;
+      let resolvedCustomerId: string | null = uuidOrNull(payload.customerId);
       if (!resolvedCustomerId && payload.customerMobile) {
         const byMobile = await manager.findOne(Customer, {
           where: { tenantId, mobile: payload.customerMobile.trim() },
@@ -2743,7 +2744,7 @@ export class ErpService {
 
       // Reverse old credit due
       const oldPayload = (order.customerPayload ?? {}) as { id?: string | null };
-      let oldCustomerId = oldPayload.id ?? null;
+      let oldCustomerId = uuidOrNull(oldPayload.id);
       if (!oldCustomerId && order.customerMobile) {
         const byMobile = await manager.findOne(Customer, {
           where: { tenantId, mobile: order.customerMobile },
@@ -2768,7 +2769,7 @@ export class ErpService {
       let subtotal = 0;
       const orderItems: OrderItem[] = [];
 
-      for (const item of payload.items) {
+      for (const item of sanitizeLineIds(payload.items)) {
         const stock = await manager.findOne(LotInventoryStock, {
           where: { lotId: item.lotId, facilityId: payload.facilityId },
           lock: { mode: 'pessimistic_write' },
@@ -2825,7 +2826,7 @@ export class ErpService {
       const paymentChannel =
         saleType === 'CREDIT_SALE' ? PaymentChannel.CREDIT : payload.paymentChannel;
 
-      let resolvedCustomerId: string | null = payload.customerId ?? null;
+      let resolvedCustomerId: string | null = uuidOrNull(payload.customerId);
       if (!resolvedCustomerId && payload.customerMobile) {
         const byMobile = await manager.findOne(Customer, {
           where: { tenantId, mobile: payload.customerMobile.trim() },

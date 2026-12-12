@@ -4026,6 +4026,30 @@ html[data-theme='dark'] .mart-shell .pos-reg__cost-tip-fixed {
   color: #fff;
 }
 
+.sales-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.sales-views__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: 0.4rem;
+  font-size: 0.78rem;
+  color: #2a3830;
+}
+
+.sales-views__count select {
+  min-height: 1.7rem;
+  border-radius: 6px;
+  border: 1px solid rgba(19, 32, 25, 0.18);
+  padding: 0 0.3rem;
+}
+
 .sales-range__editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);

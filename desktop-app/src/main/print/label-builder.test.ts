@@ -29,7 +29,7 @@ describe('label-builder', () => {
       1,
     );
     expect(tspl).toContain('Bat:B22');
-    expect(tspl).toContain('Exp:2027-06-30');
+    expect(tspl).toContain('Exp:30 JUN 27');
   });
 
   it('builds HTML preview with SVG barcode', () => {

@@ -27,7 +27,7 @@ const config: PosConfig = {
 function sampleInvoice(): LocalOrderInvoice {
   return {
     id: 'inv-1',
-    invoiceNumber: 'INV-100',
+    invoiceNumber: '12122026-0007',
     tenantId: 't1',
     facilityId: 'f1',
     cashierId: 'c1',
@@ -110,7 +110,7 @@ describe('receipt-builder', () => {
     });
     expect(buf.length).toBeGreaterThan(50);
     expect(buf.includes(Buffer.from('CNP Mart', 'ascii'))).toBe(true);
-    expect(buf.includes(Buffer.from('INV-100', 'ascii'))).toBe(true);
+    expect(buf.includes(Buffer.from('0007', 'ascii'))).toBe(true);
     expect(buf.includes(Buffer.from('Milk 1L', 'ascii'))).toBe(true);
     expect(buf.includes(Buffer.from('MRP', 'ascii'))).toBe(true);
     expect(buf.includes(Buffer.from('Rate', 'ascii'))).toBe(true);
@@ -129,7 +129,7 @@ describe('receipt-builder', () => {
       config,
       settings: settings({ templateId: 'compact-58', paperWidthMm: 58, openDrawerOnCash: false }),
     });
-    expect(buf.includes(Buffer.from('INV-100', 'ascii'))).toBe(true);
+    expect(buf.includes(Buffer.from('0007', 'ascii'))).toBe(true);
   });
 
   it('prints You have saved when MRP is above the sale rate', () => {
@@ -165,7 +165,7 @@ describe('receipt-builder', () => {
         config,
         settings: settings({ templateId }),
       });
-      expect(html).toContain('INV-100');
+      expect(html).toContain('0007');
       expect(html).toContain('Milk 1L');
       expect(html).not.toContain('Disc');
       expect(html).toContain('Thankyou!! Visit Again...');

@@ -7,6 +7,19 @@ import {
 } from './receiptFormatTypes';
 import { qrPayloadToSvg } from './qrSvg';
 
+/**
+ * Bill number for the printed slip: the date is already printed, so drop the
+ * date part of "DDMMYYYY-0001" (and "INV-YYYYMMDD-HHmmss-SSS"). Stored numbers are unchanged.
+ */
+export function shortInvoiceNumber(value: string): string {
+  const v = value.trim();
+  const daily = /^\d{8}-(\d+)$/.exec(v);
+  if (daily) return daily[1]!;
+  const stamped = /^INV-\d{8}-(\d{6}-\d{3})$/.exec(v);
+  if (stamped) return stamped[1]!;
+  return v;
+}
+
 export const RECEIPT_FOOTER_TEXT = 'Thankyou!! Visit Again...';
 
 export interface PrintReceiptLine {
@@ -81,7 +94,7 @@ export function buildWebReceiptHtml(
   const title = escapeHtml(
     profile.legalName.trim() || input.shopName?.trim() || 'CNP Mart',
   );
-  const invoice = escapeHtml(input.invoiceNumber?.trim() || '—');
+  const invoice = escapeHtml(shortInvoiceNumber(input.invoiceNumber?.trim() || '—'));
   const when = escapeHtml(formatWhen(input.createdAt));
   const customerName = input.customerName?.trim() || 'Walk-in';
   const customer = escapeHtml(
@@ -256,7 +269,8 @@ export function buildWebReceiptHtml(
       ${profile.phone ? `<div class="center meta">Ph: ${escapeHtml(profile.phone)}</div>` : ''}
       ${profile.gstin ? `<div class="center meta">GSTIN: ${escapeHtml(profile.gstin)}</div>` : ''}
       ${profile.fssai ? `<div class="center meta">FSSAI: ${escapeHtml(profile.fssai)}</div>` : ''}
-      <div class="center meta">${invoice} · ${when}</div>
+      <div class="meta">Bill: ${invoice}</div>
+      <div class="meta">Date: ${when}</div>
       <div class="meta">Customer: ${customer}</div>
       <table>
         <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Total</th></tr></thead>

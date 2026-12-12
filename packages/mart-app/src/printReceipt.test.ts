@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildWebReceiptHtml } from './printReceipt';
+import { buildWebReceiptHtml, shortInvoiceNumber } from './printReceipt';
 import {
   DEFAULT_RECEIPT_FORMAT_SETTINGS,
   validateReceiptFormatSettings,
@@ -116,5 +116,13 @@ describe('validateReceiptFormatSettings', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.errors.some((e) => e.includes('UPI'))).toBe(true);
+  });
+});
+
+describe('shortInvoiceNumber', () => {
+  it('drops the date part already printed on the slip', () => {
+    expect(shortInvoiceNumber('12122026-0007')).toBe('0007');
+    expect(shortInvoiceNumber('INV-20261212-134501-123')).toBe('134501-123');
+    expect(shortInvoiceNumber('INV-100')).toBe('INV-100');
   });
 });

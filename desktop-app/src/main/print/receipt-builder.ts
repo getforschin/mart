@@ -10,6 +10,19 @@ import { qrPayloadToSvg } from './qr-svg';
 
 export const RECEIPT_FOOTER_TEXT = 'Thankyou!! Visit Again...';
 
+/**
+ * Bill number for the printed slip: the date is already printed, so drop the
+ * date part of "DDMMYYYY-0001" (and "INV-YYYYMMDD-HHmmss-SSS"). Stored numbers are unchanged.
+ */
+export function shortInvoiceNumber(value: string): string {
+  const v = value.trim();
+  const daily = /^\d{8}-(\d+)$/.exec(v);
+  if (daily) return daily[1]!;
+  const stamped = /^INV-\d{8}-(\d{6}-\d{3})$/.exec(v);
+  if (stamped) return stamped[1]!;
+  return v;
+}
+
 export interface ReceiptRenderContext {
   invoice: LocalOrderInvoice;
   config: PosConfig;
@@ -72,7 +85,7 @@ function writeHeader(encoder: EscPosEncoder, ctx: ReceiptRenderContext, compact:
 
 function writeMeta(encoder: EscPosEncoder, ctx: ReceiptRenderContext): void {
   const inv = ctx.invoice;
-  encoder.textLine(`Bill: ${inv.invoiceNumber}`);
+  encoder.textLine(`Bill: ${shortInvoiceNumber(inv.invoiceNumber)}`);
   encoder.textLine(`Date: ${formatWhen(inv.createdAt)}`);
   encoder.textLine(`Customer: ${inv.customerPayload?.name || 'Walk-in'}`);
   if (inv.customerMobile) encoder.textLine(`Mobile: ${inv.customerMobile}`);
@@ -362,7 +375,8 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
       ${profile.phone ? `<div class="center meta">Ph: ${escapeHtml(profile.phone)}</div>` : ''}
       ${profile.gstin ? `<div class="center meta">GSTIN: ${escapeHtml(profile.gstin)}</div>` : ''}
       ${profile.fssai ? `<div class="center meta">FSSAI: ${escapeHtml(profile.fssai)}</div>` : ''}
-      <div class="center meta">${escapeHtml(inv.invoiceNumber)} · ${escapeHtml(formatWhen(inv.createdAt))}</div>
+      <div class="meta">Bill: ${escapeHtml(shortInvoiceNumber(inv.invoiceNumber))}</div>
+      <div class="meta">Date: ${escapeHtml(formatWhen(inv.createdAt))}</div>
       <div class="meta">Customer: ${escapeHtml(inv.customerPayload?.name || 'Walk-in')}${inv.customerMobile ? ` · ${escapeHtml(inv.customerMobile)}` : ''}</div>
       <table>
         <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Total</th></tr></thead>

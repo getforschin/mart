@@ -259,6 +259,7 @@ export class SyncDaemon {
       const pull = message.pull as
         | {
             customers: unknown[];
+            suppliers?: unknown[];
             lots: unknown[];
             productDiscards?: unknown[];
             pulledAt: string;
@@ -302,6 +303,9 @@ export class SyncDaemon {
           try {
             if (pull && online && message.pulled) {
               posDatabaseService.applyPulledState({
+                suppliers: (pull.suppliers ?? []) as NonNullable<
+                  Parameters<typeof posDatabaseService.applyPulledState>[0]['suppliers']
+                >,
                 customers: pull.customers as Parameters<
                   typeof posDatabaseService.applyPulledState
                 >[0]['customers'],

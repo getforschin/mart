@@ -1617,6 +1617,14 @@ export class PosDatabaseService {
   }
 
   applyPulledState(payload: {
+    suppliers?: Array<{
+      id: string;
+      name: string;
+      mobile?: string | null;
+      email?: string | null;
+      gstin?: string | null;
+      outstandingDue?: number;
+    }>;
     customers: Array<{
       id: string;
       name: string;
@@ -1771,7 +1779,33 @@ export class PosDatabaseService {
       `SELECT is_synced FROM pos_customers WHERE id = @id`,
     );
 
+    const upsertSupplierPulled = db.prepare(
+      `INSERT INTO pos_suppliers (id, name, mobile, email, gstin, outstanding_due, is_synced, updated_at)
+       VALUES (@id, @name, @mobile, @email, @gstin, @outstanding_due, 1, datetime('now'))
+       ON CONFLICT(id) DO UPDATE SET
+         name = CASE WHEN pos_suppliers.is_synced = 0 THEN pos_suppliers.name ELSE excluded.name END,
+         mobile = CASE WHEN pos_suppliers.is_synced = 0 THEN pos_suppliers.mobile ELSE excluded.mobile END,
+         email = CASE WHEN pos_suppliers.is_synced = 0 THEN pos_suppliers.email ELSE excluded.email END,
+         gstin = CASE WHEN pos_suppliers.is_synced = 0 THEN pos_suppliers.gstin ELSE excluded.gstin END,
+         outstanding_due = CASE
+           WHEN pos_suppliers.is_synced = 0 THEN pos_suppliers.outstanding_due
+           ELSE excluded.outstanding_due
+         END,
+         updated_at = datetime('now')`,
+    );
+
     const tx = db.transaction(() => {
+      for (const s of payload.suppliers ?? []) {
+        if (!s.id || !s.name) continue;
+        upsertSupplierPulled.run({
+          id: s.id,
+          name: s.name,
+          mobile: s.mobile ?? null,
+          email: s.email ?? null,
+          gstin: s.gstin ?? null,
+          outstanding_due: Number(s.outstandingDue ?? 0),
+        });
+      }
       for (const c of payload.customers) {
         const mobile = String(c.mobile ?? '').trim().replace(/\s+/g, '');
         if (!mobile) continue;

@@ -441,6 +441,9 @@ export function PurchasesPage(): JSX.Element {
                   value={supplierId}
                   onChange={(e) => setSupplierId(e.target.value)}
                 >
+                  {suppliers.length === 0 ? (
+                    <option value="">No suppliers — add one in Suppliers</option>
+                  ) : null}
                   {suppliers.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}

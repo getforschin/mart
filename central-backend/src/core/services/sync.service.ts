@@ -32,6 +32,7 @@ import {
   ProductLot,
   Product,
   Customer,
+  Supplier,
   StockMovement,
   SyncEventType,
   SyncResultStatus,
@@ -175,6 +176,12 @@ export class SyncService {
     if (since) customerQb.andWhere('c.updatedAt > :since', { since });
     const customers = await customerQb.orderBy('c.updatedAt', 'ASC').getMany();
 
+    // Suppliers are a small table: always return the full active list (not incremental) so
+    // purchase screens on existing installs get suppliers created in admin/imports.
+    const suppliers = await ds
+      .getRepository(Supplier)
+      .find({ where: { tenantId: request.tenantId, isActive: true }, order: { name: 'ASC' } });
+
     const stockQb = ds
       .getRepository(LotInventoryStock)
       .createQueryBuilder('s')
@@ -226,6 +233,15 @@ export class SyncService {
         loyaltyPoints: 0,
         whatsappOptIn: Boolean(c.whatsappOptIn),
         updatedAt: c.updatedAt?.toISOString?.() ?? pulledAt,
+      })),
+      suppliers: suppliers.map((s) => ({
+        id: s.id,
+        name: s.name,
+        mobile: s.mobile,
+        email: s.email,
+        gstin: s.gstin,
+        outstandingDue: num(s.outstandingDue),
+        updatedAt: s.updatedAt?.toISOString?.() ?? pulledAt,
       })),
       lots: stocks.map((s) => {
         const lot = s.lot as ProductLot & { product: Product };

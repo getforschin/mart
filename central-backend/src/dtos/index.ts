@@ -377,9 +377,21 @@ export interface SyncPullProductDiscardDto {
   updatedAt: string;
 }
 
+export interface SyncPullSupplierDto {
+  id: string;
+  name: string;
+  mobile: string | null;
+  email: string | null;
+  gstin: string | null;
+  outstandingDue: number;
+  updatedAt: string;
+}
+
 export interface SyncPullResponseDto {
   pulledAt: string;
   customers: SyncPullCustomerDto[];
+  /** Full supplier list (small table) so purchase screens always have central suppliers. */
+  suppliers?: SyncPullSupplierDto[];
   lots: SyncPullLotDto[];
   productDiscards?: SyncPullProductDiscardDto[];
 }

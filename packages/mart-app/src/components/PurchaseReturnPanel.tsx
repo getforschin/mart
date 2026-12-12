@@ -261,6 +261,18 @@ export function PurchaseReturnPanel({
               ))}
             </select>
           </label>
+          <label className="mart-field purchases-field--remark">
+            <span className="mart-field__label">Remark</span>
+            <textarea
+              className="mart-input purchases-remark__text"
+              rows={2}
+              maxLength={500}
+              placeholder="Reason for return — damaged, expired, wrong item…"
+              aria-label="Return remark"
+              value={remark}
+              onChange={(e) => setRemark(e.target.value)}
+            />
+          </label>
         </div>
       </section>
 
@@ -387,21 +399,6 @@ export function PurchaseReturnPanel({
             </table>
           </details>
         ) : null}
-      </section>
-
-      <section className="purchases-card purchases-remark">
-        <label className="mart-field">
-          <span className="mart-field__label">Remark</span>
-          <textarea
-            className="mart-input purchases-remark__text"
-            rows={2}
-            maxLength={500}
-            placeholder="Reason for return — damaged, expired, wrong item…"
-            aria-label="Return remark"
-            value={remark}
-            onChange={(e) => setRemark(e.target.value)}
-          />
-        </label>
       </section>
 
       <div className="purchases-bar">

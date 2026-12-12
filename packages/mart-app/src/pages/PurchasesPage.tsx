@@ -486,6 +486,7 @@ export function PurchasesPage(): JSX.Element {
       setError('This bill has no line items to edit.');
       return;
     }
+    if (lines.length > 0 && !window.confirm('Replace the items on screen with this bill?')) return;
     const label = purchase.invoiceNumber ?? purchase.id.slice(0, 8);
     setEditing({ id: purchase.id, label });
     setDraftId(null);
@@ -502,7 +503,10 @@ export function PurchasesPage(): JSX.Element {
     setError(null);
     setInfo(null);
     setShowDrafts(false);
-    setView('compose');
+    setView('history');
+    window.requestAnimationFrame(() =>
+      document.getElementById('purchase-compose')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+    );
   };
 
   const cancelEdit = (): void => {
@@ -634,7 +638,7 @@ export function PurchasesPage(): JSX.Element {
   // Keyboard shortcuts of the purchase screen: Ctrl+S save, Ctrl+D draft, Ctrl+I new item row, Ctrl+B barcode.
   const shortcutRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   shortcutRef.current = (e: KeyboardEvent): void => {
-    if (view !== 'compose' || !(e.ctrlKey || e.metaKey)) return;
+    if (!(view === 'compose' || (view === 'history' && editing)) || !(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
     if (key === 's') {
       e.preventDefault();
@@ -681,421 +685,423 @@ export function PurchasesPage(): JSX.Element {
   const canReturn = typeof port.createPurchaseReturn === 'function';
 
   const modeButton = (mode: ViewMode, label: string, count?: number): JSX.Element => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={view === mode}
-      className={`purchases-mode ${view === mode ? 'is-active' : ''}`}
-      onClick={() => {
-        setView(mode);
-        setError(null);
-        if (mode !== 'compose') setShowDrafts(false);
-      }}
-    >
-      {label}
+    <label className={`purchases-radio ${view === mode ? 'is-active' : ''}`}>
+      <input
+        type="radio"
+        name="purchase-mode"
+        checked={view === mode}
+        onChange={() => {
+          if (editing && mode !== 'history') {
+            if (!window.confirm('Discard the purchase edit in progress?')) return;
+            resetCompose();
+          }
+          setView(mode);
+          setError(null);
+          if (mode !== 'compose') setShowDrafts(false);
+        }}
+      />
+      <span>{label}</span>
       {count != null ? <em>{count}</em> : null}
-    </button>
+    </label>
+  );
+
+  const composeBlock = (
+      <div className="purchases-compose" id="purchase-compose">
+        {editing ? (
+          <div className="purchases-edit-banner" role="status">
+            <span>
+              Editing bill <strong>{editing.label}</strong>. Saving reverses the old stock, supplier due and
+              ledger entries and applies the new ones. Units that were already sold or moved cannot be
+              removed.
+            </span>
+            <button type="button" className="mart-btn mart-btn--ghost mart-btn--sm" onClick={cancelEdit}>
+              Cancel edit
+            </button>
+          </div>
+        ) : null}
+
+        <section className="purchases-card purchases-card--bill">
+          <div className="purchases-grid purchases-grid--header purchases-grid--bill">
+            <label className="mart-field purchases-span-2">
+              <span className="mart-field__label">
+                Supplier
+                {selectedSupplier?.outstandingDue ? (
+                  <em className="purchases-due"> · owes {money(Number(selectedSupplier.outstandingDue))}</em>
+                ) : null}
+              </span>
+              <select
+                className="mart-select"
+                value={supplierId}
+                onChange={(e) => setSupplierId(e.target.value)}
+              >
+                {suppliers.length === 0 ? (
+                  <option value="">No suppliers — add one in Suppliers</option>
+                ) : null}
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="mart-field">
+              <span className="mart-field__label">Purchase date</span>
+              <input
+                type="date"
+                className="mart-input"
+                value={invoiceDate}
+                onChange={(e) => setInvoiceDate(e.target.value)}
+              />
+            </label>
+            <label className="mart-field">
+              <span className="mart-field__label">Invoice number</span>
+              <input
+                className="mart-input"
+                placeholder="Optional"
+                value={invoiceNumber}
+                onChange={(e) => setInvoiceNumber(e.target.value)}
+              />
+            </label>
+            <label className="mart-field">
+              <span className="mart-field__label">Receive into</span>
+              <select
+                className="mart-select"
+                value={receiveFacilityId}
+                onChange={(e) => setReceiveFacilityId(e.target.value)}
+                disabled={facilities.length === 0}
+              >
+                {facilities.length === 0 ? <option value="">Session facility</option> : null}
+                {facilities.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {facilityLabel(f)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="mart-field purchases-field--remark">
+              <span className="mart-field__label">Remark</span>
+              <textarea
+                className="mart-input purchases-remark__text"
+                rows={2}
+                maxLength={500}
+                placeholder="Notes for this purchase — bill condition, payment promise, delivery…"
+                aria-label="Purchase remark"
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+              />
+            </label>
+          </div>
+        </section>
+
+        {showDrafts ? (
+          <section className="purchases-card purchases-drafts">
+            <header className="purchases-card__head">
+              <h3>Draft list</h3>
+              <button
+                type="button"
+                className="mart-btn mart-btn--ghost mart-btn--sm"
+                onClick={() => setShowDrafts(false)}
+              >
+                Close
+              </button>
+            </header>
+            {drafts.length === 0 ? (
+              <p className="purchases-empty">No drafts. Use “Save as Draft” to park a bill.</p>
+            ) : (
+              <table className="mart-table">
+                <thead>
+                  <tr>
+                    <th>Saved</th>
+                    <th>Supplier</th>
+                    <th>Invoice</th>
+                    <th className="num">Items</th>
+                    <th className="num">Amount</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {drafts.map((d) => (
+                    <tr key={d.id}>
+                      <td>{new Date(d.savedAt).toLocaleString()}</td>
+                      <td>{supplierNameById.get(d.supplierId) ?? '—'}</td>
+                      <td>{d.invoiceNumber || '—'}</td>
+                      <td className="num">{d.lines.length}</td>
+                      <td className="num">
+                        {money(d.lines.reduce((s, l) => s + toNum(l.quantity) * toNum(l.purchaseRate), 0))}
+                      </td>
+                      <td className="purchases-drafts__actions">
+                        <button type="button" className="mart-btn mart-btn--sm" onClick={() => openDraft(d)}>
+                          Open
+                        </button>
+                        <button
+                          type="button"
+                          className="mart-btn mart-btn--ghost mart-btn--sm"
+                          onClick={() => removeDraft(d.id)}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        ) : null}
+
+        <section className="purchases-card purchases-card--lines">
+          <div className="purchases-toolbar-row">
+            <div className="purchases-toolbar-row__search">
+              <ProductPicker
+                id="purchase-product-search"
+                products={products}
+                stockRows={stockRows}
+                priceIndex={priceIndex}
+                query={query}
+                onQueryChange={setQuery}
+                onPick={onPickOption}
+                inputRef={searchRef}
+                combos
+                allowNew
+                autoFocus
+              />
+            </div>
+            <input
+              ref={barcodeRef}
+              className="mart-input purchases-toolbar-row__barcode"
+              placeholder="#Barcode ⏎"
+              aria-label="Scan or type a barcode"
+              value={barcodeInput}
+              onChange={(e) => setBarcodeInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addByBarcode(barcodeInput);
+                }
+              }}
+            />
+            <button type="button" className="mart-btn mart-btn--ghost" onClick={() => addNewLine()}>
+              + New item
+            </button>
+            <span className="purchases-keys" aria-label="Keyboard shortcuts">
+              <kbd>Ctrl+I</kbd> new row <kbd>Ctrl+B</kbd> barcode <kbd>Ctrl+D</kbd> draft <kbd>Ctrl+S</kbd> save
+            </span>
+          </div>
+
+          <div className="mart-table-wrap purchases-lines-wrap purchases-grid-wrap">
+            <table className="mart-table purchases-grid-table">
+              <thead>
+                <tr>
+                  <th className="purchases-col-x">#</th>
+                  <th>Barcode</th>
+                  <th>Item name</th>
+                  <th className="num">Qty</th>
+                  <th className="num">Purchase rate</th>
+                  <th className="num">MRP</th>
+                  <th className="num">Sale rate</th>
+                  <th className="num">Margin</th>
+                  <th className="num">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="purchases-empty">
+                      {editing
+                        ? 'No lines on this bill.'
+                        : 'Search an item (↑ ↓ Enter) or scan a barcode — it lands here with rates filled in.'}
+                    </td>
+                  </tr>
+                ) : (
+                  lines.map((line, index) => {
+                    const cost = toNum(line.purchaseRate);
+                    const sale = toNum(line.saleRate) || toNum(line.mrp);
+                    const margin = sale - cost;
+                    const marginPct = sale > 0 ? (margin / sale) * 100 : 0;
+                    const stock =
+                      line.productId && !line.isNewProduct
+                        ? lotStockFor(stockRows, line.productId, toNum(line.mrp), cost)
+                        : null;
+                    const cell = (field: EditableField, mode: 'numeric' | 'decimal' | 'text'): JSX.Element => (
+                      <input
+                        ref={(el) => {
+                          const k = `${line.key}:${field}`;
+                          if (el) cellRefs.current.set(k, el);
+                          else cellRefs.current.delete(k);
+                        }}
+                        className={`mart-input purchases-cell-input ${
+                          TEXT_CELLS.includes(field) ? 'purchases-cell-input--text' : ''
+                        }`}
+                        inputMode={mode}
+                        aria-label={`${
+                          {
+                            barcode: 'Barcode',
+                            productName: 'Item name',
+                            quantity: 'Quantity',
+                            purchaseRate: 'Purchase rate',
+                            mrp: 'MRP',
+                            saleRate: 'Sale rate',
+                          }[field] ?? field
+                        } for row ${index + 1}`}
+                        value={(line[field] as string | undefined) ?? ''}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onChange={(e) => updateLine(line.key, field, e.target.value)}
+                        onBlur={() => {
+                          if (
+                            field === 'barcode' &&
+                            line.isNewProduct &&
+                            !line.productName.trim() &&
+                            (line.barcode ?? '').trim().length >= 8
+                          ) {
+                            void lookupRow(line.key, line.barcode ?? '');
+                          }
+                        }}
+                        onKeyDown={(e) => onCellKeyDown(e, line, field)}
+                      />
+                    );
+                    return (
+                      <tr key={line.key}>
+                        <td className="purchases-col-x">
+                          <button
+                            type="button"
+                            className="purchases-x"
+                            aria-label={`Remove row ${index + 1}`}
+                            title="Remove row"
+                            onClick={() => removeLine(line.key)}
+                          >
+                            ×
+                          </button>
+                        </td>
+                        <td>{line.isNewProduct ? cell('barcode', 'text') : (line.barcode ?? '—')}</td>
+                        <td>
+                          {line.isNewProduct ? (
+                            <div className="purchases-line-name">
+                              {cell('productName', 'text')}
+                              <span>new item</span>
+                            </div>
+                          ) : (
+                            <div className="purchases-line-name">
+                              {line.productName}
+                              <span>{lotBadge(stock)}</span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="num">{cell('quantity', 'numeric')}</td>
+                        <td className="num">{cell('purchaseRate', 'decimal')}</td>
+                        <td className="num">{cell('mrp', 'decimal')}</td>
+                        <td className="num">{cell('saleRate', 'decimal')}</td>
+                        <td className={`num ${margin < 0 ? 'purchases-due' : ''}`}>
+                          {money(margin)}
+                          <small className="purchases-pct"> {round2(marginPct)}%</small>
+                        </td>
+                        <td className="num">{money(toNum(line.quantity) * cost)}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <div className="purchases-bar">
+          <div className="purchases-bar__stats">
+            <span>
+              No. of items <b>{lines.length}</b>
+            </span>
+            <span>
+              Total qty <b>{totalQty}</b>
+            </span>
+          </div>
+          <div className="purchases-bar__pay">
+            <label>
+              <span>Paid now</span>
+              <input
+                className="mart-input"
+                inputMode="decimal"
+                value={paidAmount}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setPaidAmount(e.target.value)}
+              />
+            </label>
+            <label>
+              <span>Mode</span>
+              <select
+                className="mart-select"
+                value={paymentMode}
+                onChange={(e) => setPaymentMode(e.target.value)}
+              >
+                {PAYMENT_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="purchases-bar__due">
+              Due <b className={due > 0 ? 'purchases-due' : undefined}>{money(due)}</b>
+            </span>
+          </div>
+          <div className="purchases-bar__actions">
+            {!editing ? (
+              <>
+                <button
+                  type="button"
+                  className="mart-btn mart-btn--ghost"
+                  onClick={() => {
+                    refreshDrafts();
+                    setShowDrafts((v) => !v);
+                  }}
+                >
+                  Draft List{drafts.length > 0 ? ` (${drafts.length})` : ''}
+                </button>
+                <button
+                  type="button"
+                  className="mart-btn mart-btn--ghost"
+                  disabled={lines.length === 0}
+                  onClick={saveAsDraft}
+                >
+                  Save as Draft
+                </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              className="mart-btn purchases-bar__save"
+              disabled={saving || lines.length === 0}
+              onClick={() => void save()}
+            >
+              {saving ? 'Saving…' : editing ? 'Update Purchase' : 'Save'}
+            </button>
+          </div>
+          <div className="purchases-bar__total">
+            <span>Total purchase value</span>
+            <strong>{money(grandTotal)}</strong>
+          </div>
+        </div>
+      </div>
   );
 
   return (
     <div className="mart-page purchases-page mart-page--fill">
-      <div className="purchases-head">
-        <div className="purchases-head__title">
-          <h2>Purchases</h2>
-          <span className="purchases-pill">
-            {historyStats.count} bills · {money(historyStats.total)}
-            {historyStats.unpaid > 0 ? ` · due ${money(historyStats.unpaid)}` : ''}
-          </span>
-        </div>
-        <div className="purchases-modes" role="tablist" aria-label="Purchases views">
-          {modeButton('compose', editing ? `Editing ${editing.label}` : 'New Purchase')}
+      <div className="purchases-strip">
+        <div className="purchases-strip__modes" role="radiogroup" aria-label="Purchases views">
+          {modeButton('compose', 'New Purchase')}
           {modeButton('history', 'Purchase Edit', rows.length)}
           {modeButton('return', 'Purchase Return', returnRows.length || undefined)}
           {modeButton('product', 'Product History')}
         </div>
+        <span className="purchases-strip__meta">
+          {historyStats.count} bills · {money(historyStats.total)}
+          {historyStats.unpaid > 0 ? ` · due ${money(historyStats.unpaid)}` : ''}
+        </span>
       </div>
 
       {error ? <p className="mart-error">{error}</p> : null}
       {info ? <p className="purchases-info">{info}</p> : null}
 
       {view === 'compose' ? (
-        <div className="purchases-compose">
-          {editing ? (
-            <div className="purchases-edit-banner" role="status">
-              <span>
-                Editing bill <strong>{editing.label}</strong>. Saving reverses the old stock, supplier due and
-                ledger entries and applies the new ones. Units that were already sold or moved cannot be
-                removed.
-              </span>
-              <button type="button" className="mart-btn mart-btn--ghost mart-btn--sm" onClick={cancelEdit}>
-                Cancel edit
-              </button>
-            </div>
-          ) : null}
-
-          <section className="purchases-card purchases-card--bill">
-            <div className="purchases-grid purchases-grid--header purchases-grid--bill">
-              <label className="mart-field purchases-span-2">
-                <span className="mart-field__label">
-                  Supplier
-                  {selectedSupplier?.outstandingDue ? (
-                    <em className="purchases-due"> · owes {money(Number(selectedSupplier.outstandingDue))}</em>
-                  ) : null}
-                </span>
-                <select
-                  className="mart-select"
-                  value={supplierId}
-                  onChange={(e) => setSupplierId(e.target.value)}
-                >
-                  {suppliers.length === 0 ? (
-                    <option value="">No suppliers — add one in Suppliers</option>
-                  ) : null}
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="mart-field">
-                <span className="mart-field__label">Purchase date</span>
-                <input
-                  type="date"
-                  className="mart-input"
-                  value={invoiceDate}
-                  onChange={(e) => setInvoiceDate(e.target.value)}
-                />
-              </label>
-              <label className="mart-field">
-                <span className="mart-field__label">Invoice number</span>
-                <input
-                  className="mart-input"
-                  placeholder="Optional"
-                  value={invoiceNumber}
-                  onChange={(e) => setInvoiceNumber(e.target.value)}
-                />
-              </label>
-              <label className="mart-field">
-                <span className="mart-field__label">Receive into</span>
-                <select
-                  className="mart-select"
-                  value={receiveFacilityId}
-                  onChange={(e) => setReceiveFacilityId(e.target.value)}
-                  disabled={facilities.length === 0}
-                >
-                  {facilities.length === 0 ? <option value="">Session facility</option> : null}
-                  {facilities.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {facilityLabel(f)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </section>
-
-          {showDrafts ? (
-            <section className="purchases-card purchases-drafts">
-              <header className="purchases-card__head">
-                <h3>Draft list</h3>
-                <button
-                  type="button"
-                  className="mart-btn mart-btn--ghost mart-btn--sm"
-                  onClick={() => setShowDrafts(false)}
-                >
-                  Close
-                </button>
-              </header>
-              {drafts.length === 0 ? (
-                <p className="purchases-empty">No drafts. Use “Save as Draft” to park a bill.</p>
-              ) : (
-                <table className="mart-table">
-                  <thead>
-                    <tr>
-                      <th>Saved</th>
-                      <th>Supplier</th>
-                      <th>Invoice</th>
-                      <th className="num">Items</th>
-                      <th className="num">Amount</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {drafts.map((d) => (
-                      <tr key={d.id}>
-                        <td>{new Date(d.savedAt).toLocaleString()}</td>
-                        <td>{supplierNameById.get(d.supplierId) ?? '—'}</td>
-                        <td>{d.invoiceNumber || '—'}</td>
-                        <td className="num">{d.lines.length}</td>
-                        <td className="num">
-                          {money(d.lines.reduce((s, l) => s + toNum(l.quantity) * toNum(l.purchaseRate), 0))}
-                        </td>
-                        <td className="purchases-drafts__actions">
-                          <button type="button" className="mart-btn mart-btn--sm" onClick={() => openDraft(d)}>
-                            Open
-                          </button>
-                          <button
-                            type="button"
-                            className="mart-btn mart-btn--ghost mart-btn--sm"
-                            onClick={() => removeDraft(d.id)}
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-          ) : null}
-
-          <section className="purchases-card purchases-card--lines">
-            <div className="purchases-toolbar-row">
-              <div className="purchases-toolbar-row__search">
-                <ProductPicker
-                  id="purchase-product-search"
-                  products={products}
-                  stockRows={stockRows}
-                  priceIndex={priceIndex}
-                  query={query}
-                  onQueryChange={setQuery}
-                  onPick={onPickOption}
-                  inputRef={searchRef}
-                  combos
-                  allowNew
-                  autoFocus
-                />
-              </div>
-              <input
-                ref={barcodeRef}
-                className="mart-input purchases-toolbar-row__barcode"
-                placeholder="#Barcode ⏎"
-                aria-label="Scan or type a barcode"
-                value={barcodeInput}
-                onChange={(e) => setBarcodeInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addByBarcode(barcodeInput);
-                  }
-                }}
-              />
-              <button type="button" className="mart-btn mart-btn--ghost" onClick={() => addNewLine()}>
-                + New item
-              </button>
-              <span className="purchases-keys" aria-label="Keyboard shortcuts">
-                <kbd>Ctrl+I</kbd> new row <kbd>Ctrl+B</kbd> barcode <kbd>Ctrl+D</kbd> draft <kbd>Ctrl+S</kbd> save
-              </span>
-            </div>
-
-            <div className="mart-table-wrap purchases-lines-wrap purchases-grid-wrap">
-              <table className="mart-table purchases-grid-table">
-                <thead>
-                  <tr>
-                    <th className="purchases-col-x">#</th>
-                    <th>Barcode</th>
-                    <th>Item name</th>
-                    <th className="num">Qty</th>
-                    <th className="num">Purchase rate</th>
-                    <th className="num">MRP</th>
-                    <th className="num">Sale rate</th>
-                    <th className="num">Margin</th>
-                    <th className="num">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="purchases-empty">
-                        {editing
-                          ? 'No lines on this bill.'
-                          : 'Search an item (↑ ↓ Enter) or scan a barcode — it lands here with rates filled in.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    lines.map((line, index) => {
-                      const cost = toNum(line.purchaseRate);
-                      const sale = toNum(line.saleRate) || toNum(line.mrp);
-                      const margin = sale - cost;
-                      const marginPct = sale > 0 ? (margin / sale) * 100 : 0;
-                      const stock =
-                        line.productId && !line.isNewProduct
-                          ? lotStockFor(stockRows, line.productId, toNum(line.mrp), cost)
-                          : null;
-                      const cell = (field: EditableField, mode: 'numeric' | 'decimal' | 'text'): JSX.Element => (
-                        <input
-                          ref={(el) => {
-                            const k = `${line.key}:${field}`;
-                            if (el) cellRefs.current.set(k, el);
-                            else cellRefs.current.delete(k);
-                          }}
-                          className={`mart-input purchases-cell-input ${
-                            TEXT_CELLS.includes(field) ? 'purchases-cell-input--text' : ''
-                          }`}
-                          inputMode={mode}
-                          aria-label={`${
-                            {
-                              barcode: 'Barcode',
-                              productName: 'Item name',
-                              quantity: 'Quantity',
-                              purchaseRate: 'Purchase rate',
-                              mrp: 'MRP',
-                              saleRate: 'Sale rate',
-                            }[field] ?? field
-                          } for row ${index + 1}`}
-                          value={(line[field] as string | undefined) ?? ''}
-                          onFocus={(e) => e.currentTarget.select()}
-                          onChange={(e) => updateLine(line.key, field, e.target.value)}
-                          onBlur={() => {
-                            if (
-                              field === 'barcode' &&
-                              line.isNewProduct &&
-                              !line.productName.trim() &&
-                              (line.barcode ?? '').trim().length >= 8
-                            ) {
-                              void lookupRow(line.key, line.barcode ?? '');
-                            }
-                          }}
-                          onKeyDown={(e) => onCellKeyDown(e, line, field)}
-                        />
-                      );
-                      return (
-                        <tr key={line.key}>
-                          <td className="purchases-col-x">
-                            <button
-                              type="button"
-                              className="purchases-x"
-                              aria-label={`Remove row ${index + 1}`}
-                              title="Remove row"
-                              onClick={() => removeLine(line.key)}
-                            >
-                              ×
-                            </button>
-                          </td>
-                          <td>{line.isNewProduct ? cell('barcode', 'text') : (line.barcode ?? '—')}</td>
-                          <td>
-                            {line.isNewProduct ? (
-                              <div className="purchases-line-name">
-                                {cell('productName', 'text')}
-                                <span>new item</span>
-                              </div>
-                            ) : (
-                              <div className="purchases-line-name">
-                                {line.productName}
-                                <span>{lotBadge(stock)}</span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="num">{cell('quantity', 'numeric')}</td>
-                          <td className="num">{cell('purchaseRate', 'decimal')}</td>
-                          <td className="num">{cell('mrp', 'decimal')}</td>
-                          <td className="num">{cell('saleRate', 'decimal')}</td>
-                          <td className={`num ${margin < 0 ? 'purchases-due' : ''}`}>
-                            {money(margin)}
-                            <small className="purchases-pct"> {round2(marginPct)}%</small>
-                          </td>
-                          <td className="num">{money(toNum(line.quantity) * cost)}</td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section className="purchases-card purchases-remark">
-            <label className="mart-field">
-              <span className="mart-field__label">Remark</span>
-              <textarea
-                className="mart-input purchases-remark__text"
-                rows={2}
-                maxLength={500}
-                placeholder="Notes for this purchase — bill condition, payment promise, delivery details…"
-                aria-label="Purchase remark"
-                value={remark}
-                onChange={(e) => setRemark(e.target.value)}
-              />
-            </label>
-          </section>
-
-          <div className="purchases-bar">
-            <div className="purchases-bar__stats">
-              <span>
-                No. of items <b>{lines.length}</b>
-              </span>
-              <span>
-                Total qty <b>{totalQty}</b>
-              </span>
-            </div>
-            <div className="purchases-bar__pay">
-              <label>
-                <span>Paid now</span>
-                <input
-                  className="mart-input"
-                  inputMode="decimal"
-                  value={paidAmount}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setPaidAmount(e.target.value)}
-                />
-              </label>
-              <label>
-                <span>Mode</span>
-                <select
-                  className="mart-select"
-                  value={paymentMode}
-                  onChange={(e) => setPaymentMode(e.target.value)}
-                >
-                  {PAYMENT_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <span className="purchases-bar__due">
-                Due <b className={due > 0 ? 'purchases-due' : undefined}>{money(due)}</b>
-              </span>
-            </div>
-            <div className="purchases-bar__actions">
-              {!editing ? (
-                <>
-                  <button
-                    type="button"
-                    className="mart-btn mart-btn--ghost"
-                    onClick={() => {
-                      refreshDrafts();
-                      setShowDrafts((v) => !v);
-                    }}
-                  >
-                    Draft List{drafts.length > 0 ? ` (${drafts.length})` : ''}
-                  </button>
-                  <button
-                    type="button"
-                    className="mart-btn mart-btn--ghost"
-                    disabled={lines.length === 0}
-                    onClick={saveAsDraft}
-                  >
-                    Save as Draft
-                  </button>
-                </>
-              ) : null}
-              <button
-                type="button"
-                className="mart-btn purchases-bar__save"
-                disabled={saving || lines.length === 0}
-                onClick={() => void save()}
-              >
-                {saving ? 'Saving…' : editing ? 'Update Purchase' : 'Save'}
-              </button>
-            </div>
-            <div className="purchases-bar__total">
-              <span>Total purchase value</span>
-              <strong>{money(grandTotal)}</strong>
-            </div>
-          </div>
-        </div>
+        composeBlock
       ) : view === 'return' ? (
         canReturn ? (
           <PurchaseReturnPanel
@@ -1123,7 +1129,8 @@ export function PurchasesPage(): JSX.Element {
           onOpenBill={openBill}
         />
       ) : (
-        <div className="purchases-history">
+        <>
+        <div className="purchases-history purchases-history--split">
           <form className="purchases-toolbar" onSubmit={onHistorySearch}>
             <input
               className="mart-input purchases-toolbar__search"
@@ -1193,6 +1200,7 @@ export function PurchasesPage(): JSX.Element {
                   <th>Supplier</th>
                   <th>Location</th>
                   <th>Date</th>
+                <th>Remark</th>
                   <th>Items</th>
                   <th>Total</th>
                   <th>Paid</th>
@@ -1205,7 +1213,7 @@ export function PurchasesPage(): JSX.Element {
               <tbody>
                 {historyRows.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="mart-muted">
+                    <td colSpan={13} className="mart-muted">
                       No purchases match this search/filter.
                     </td>
                   </tr>
@@ -1242,6 +1250,9 @@ export function PurchasesPage(): JSX.Element {
                           <td>{supplierNameById.get(row.supplierId) ?? '—'}</td>
                           <td>{facilityNameById.get(row.facilityId) ?? '—'}</td>
                           <td>{formatDateDisplay(row.invoiceDate)}</td>
+                        <td className="purchases-remark-cell" title={row.remark ?? undefined}>
+                          {row.remark?.trim() || '—'}
+                        </td>
                           <td>{items.length || '—'}</td>
                           <td>{money(Number(row.grandTotal))}</td>
                           <td>{money(Number(row.paidAmount ?? 0))}</td>
@@ -1278,7 +1289,7 @@ export function PurchasesPage(): JSX.Element {
                         </tr>
                         {open ? (
                           <tr className="purchases-subrow">
-                            <td colSpan={12}>
+                            <td colSpan={13}>
                               {row.remark?.trim() ? (
                                 <p className="purchases-subremark">
                                   <b>Remark:</b> {row.remark}
@@ -1330,6 +1341,12 @@ export function PurchasesPage(): JSX.Element {
             </table>
           </div>
         </div>
+          {editing ? composeBlock : (
+            <p className="purchases-edit-hint">
+              Pick a bill above and press Edit — its items open here as a grid you can change.
+            </p>
+          )}
+        </>
       )}
     </div>
   );

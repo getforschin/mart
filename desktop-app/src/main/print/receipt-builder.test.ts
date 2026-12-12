@@ -112,6 +112,11 @@ describe('receipt-builder', () => {
     expect(buf.includes(Buffer.from('CNP Mart', 'ascii'))).toBe(true);
     expect(buf.includes(Buffer.from('INV-100', 'ascii'))).toBe(true);
     expect(buf.includes(Buffer.from('Milk 1L', 'ascii'))).toBe(true);
+    expect(buf.includes(Buffer.from('MRP', 'ascii'))).toBe(true);
+    expect(buf.includes(Buffer.from('Rate', 'ascii'))).toBe(true);
+    expect(buf.includes(Buffer.from('Thankyou!! Visit Again...', 'ascii'))).toBe(true);
+    expect(buf.includes(Buffer.from('8901000000001', 'ascii'))).toBe(false);
+    expect(buf.includes(Buffer.from('Discount', 'ascii'))).toBe(false);
     expect(buf.includes(Buffer.from([0x1d, 0x56, 0x00]))).toBe(true);
     expect(buf.includes(Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa]))).toBe(true);
   });
@@ -135,6 +140,8 @@ describe('receipt-builder', () => {
     expect(buf.includes(Buffer.from('am=100.00', 'utf8'))).toBe(true);
     expect(buf.includes(Buffer.from('Pay CNP Mart', 'ascii'))).toBe(true);
     expect(buf.includes(Buffer.from('shop@upi', 'ascii'))).toBe(true);
+    expect(buf.includes(Buffer.from('Bill  INV-100', 'ascii'))).toBe(false);
+    expect(buf.includes(Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, 0x03]))).toBe(true);
     expect(buf.includes(Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]))).toBe(
       true,
     );
@@ -149,7 +156,8 @@ describe('receipt-builder', () => {
       });
       expect(html).toContain('INV-100');
       expect(html).toContain('Milk 1L');
-      expect(html).toContain(templateId);
+      expect(html).not.toContain('Disc');
+      expect(html).toContain('Thankyou!! Visit Again...');
       expect(html).toContain('border-left: 2px solid #000');
       expect(html).toContain('border-right: 2px solid #000');
       expect(html).toContain('color: #000');

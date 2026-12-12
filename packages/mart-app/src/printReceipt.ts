@@ -7,6 +7,8 @@ import {
 } from './receiptFormatTypes';
 import { qrPayloadToSvg } from './qrSvg';
 
+export const RECEIPT_FOOTER_TEXT = 'Thankyou!! Visit Again...';
+
 export interface PrintReceiptLine {
   productName: string;
   quantity: number;
@@ -85,9 +87,6 @@ export function buildWebReceiptHtml(
   const customer = escapeHtml(
     [customerName, input.customerMobile?.trim()].filter(Boolean).join(' · '),
   );
-  const saleType = escapeHtml((input.saleType || 'CASH_SALE').replace(/_/g, ' '));
-  const pay = escapeHtml(input.paymentChannel || 'CASH');
-  const cashier = escapeHtml(input.cashierName?.trim() || '—');
 
   const addressHtml = (
     profile.addressLines.length
@@ -104,42 +103,24 @@ export function buildWebReceiptHtml(
       const name = escapeHtml(item.productName || 'Item');
       const qty = Number(item.quantity) || 0;
       const net = Number(item.netAmount) || 0;
-      const discAmt = Number(item.discountAmount) || 0;
-      const discPct = Number(item.discountPercent) || 0;
-      const disc =
-        !compact && discAmt > 0
-          ? `<div class="muted">Disc ${discPct}% −₹${discAmt.toFixed(2)}</div>`
-          : '';
-      const detail = compact
-        ? ''
-        : item.batchNumber || item.barcode
-          ? `<div class="muted">${escapeHtml(item.batchNumber || item.barcode || '')}</div>`
-          : '';
+      const rate = qty > 0 ? net / qty : 0;
+      const mrp = Number(item.mrp) > 0 ? Number(item.mrp) : rate;
       return `<tr>
-        <td>${name}${detail}${disc}</td>
+        <td>${name}</td>
         <td class="num">${qty}</td>
-        <td class="num">₹${net.toFixed(2)}</td>
+        <td class="num">${mrp.toFixed(2)}</td>
+        <td class="num">${rate.toFixed(2)}</td>
+        <td class="num">${net.toFixed(2)}</td>
       </tr>`;
     })
     .join('');
+  const netQty = input.items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
 
-  const discount = Number(input.discountAmount) || 0;
   const roundOff = Number(input.roundOff) || 0;
   const netPay = Number(input.netPay) || 0;
-  const totalMrp = Number(input.totalMrp);
-  const subtotal =
-    Number.isFinite(Number(input.subtotal)) && Number(input.subtotal) > 0
-      ? Number(input.subtotal)
-      : Math.max(0, netPay - roundOff + discount);
   const autoPrint = options?.autoPrint !== false;
 
-  const footer = (
-    profile.footerLines.length
-      ? profile.footerLines
-      : ['Thank you · Prices are final']
-  )
-    .map((line) => `<div class="center meta">${escapeHtml(line)}</div>`)
-    .join('');
+  const footer = `<div class="center meta">${escapeHtml(RECEIPT_FOOTER_TEXT)}</div>`;
 
   const upiId = profile.upiId.trim();
   const payeeName = profile.legalName.trim() || input.shopName?.trim() || 'Mart';
@@ -153,7 +134,7 @@ export function buildWebReceiptHtml(
         })
       : null;
   const qrSvg =
-    upiPayload != null ? qrPayloadToSvg(upiPayload, width === 58 ? 132 : 168) : '';
+    upiPayload != null ? qrPayloadToSvg(upiPayload, width === 58 ? 90 : 110) : '';
 
   const upiBlock =
     showUpi && upiId
@@ -168,7 +149,6 @@ export function buildWebReceiptHtml(
           }
           <div class="upi-amount">₹${netPay.toFixed(2)}</div>
           <div class="center meta">UPI: ${escapeHtml(upiId)}</div>
-          <div class="center muted">Bill ${invoice}</div>
           <div class="upi-rule"></div>
         </div>`
       : '';
@@ -260,34 +240,21 @@ export function buildWebReceiptHtml(
 <body>
   <div class="ticket">
     <div class="ticket-inner">
-      <div class="center"><span class="badge">${escapeHtml(templateId)} · ${width}mm</span></div>
       <h1>${title}</h1>
       ${addressHtml}
       ${profile.phone ? `<div class="center meta">Ph: ${escapeHtml(profile.phone)}</div>` : ''}
       ${profile.gstin ? `<div class="center meta">GSTIN: ${escapeHtml(profile.gstin)}</div>` : ''}
       ${profile.fssai ? `<div class="center meta">FSSAI: ${escapeHtml(profile.fssai)}</div>` : ''}
       <div class="center meta">${invoice} · ${when}</div>
-      ${
-        compact
-          ? `<div class="meta">${saleType} · ${escapeHtml(customerName)}</div>`
-          : `<div class="meta">Cashier: ${cashier}</div>
-             <div class="meta">Customer: ${customer}</div>
-             <div class="meta">Type: ${saleType} · ${pay}</div>`
-      }
+      <div class="meta">Customer: ${customer}</div>
       <table>
-        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Amt</th></tr></thead>
+        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Total</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       <div class="totals">
-        ${
-          Number.isFinite(totalMrp) && totalMrp > 0
-            ? `<div><span>MRP total</span><span>₹${totalMrp.toFixed(2)}</span></div>`
-            : ''
-        }
-        <div><span>Subtotal</span><span>₹${subtotal.toFixed(2)}</span></div>
-        ${discount > 0 ? `<div><span>Discount</span><span>−₹${discount.toFixed(2)}</span></div>` : ''}
+        <div><span>Net Qty</span><span>${netQty}</span></div>
         ${Math.abs(roundOff) >= 0.005 ? `<div><span>Round off</span><span>₹${roundOff.toFixed(2)}</span></div>` : ''}
-        <div class="pay"><span>Payable</span><span>₹${netPay.toFixed(2)}</span></div>
+        <div class="pay"><span>Total</span><span>₹${netPay.toFixed(2)}</span></div>
       </div>
       ${upiBlock}
       <div style="margin-top:10px">${footer}</div>
@@ -373,12 +340,11 @@ export function buildSampleReceiptHtml(format: ReceiptFormatSettings): string {
       saleType: 'CASH_SALE',
       paymentChannel: 'UPI',
       items: [
-        { productName: 'Sample Item A', quantity: 2, netAmount: 80, mrp: 100, discountAmount: 20 },
+        { productName: 'Sample Item A', quantity: 2, netAmount: 80, mrp: 100 },
         { productName: 'Sample Item B', quantity: 1, netAmount: 45, mrp: 45 },
       ],
       totalMrp: 145,
       subtotal: 125,
-      discountAmount: 20,
       roundOff: 0,
       netPay: 125,
     },

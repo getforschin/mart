@@ -26,6 +26,12 @@ describe('buildWebReceiptHtml', () => {
     expect(html).toContain('Aman');
     expect(html).toContain('Parle Monako');
     expect(html).toContain('₹50.00');
+    expect(html).toContain('<th class="num">MRP</th>');
+    expect(html).toContain('<th class="num">Rate</th>');
+    expect(html).toContain('<th class="num">Total</th>');
+    expect(html).toContain('Thankyou!! Visit Again...');
+    expect(html).not.toContain('Discount');
+    expect(html).not.toContain('Cashier:');
     expect(html).toContain('window.print()');
     expect(
       buildWebReceiptHtml(
@@ -64,7 +70,7 @@ describe('buildWebReceiptHtml', () => {
     );
 
     expect(html).toContain('Compact Shop');
-    expect(html).toContain('compact-58 · 58mm');
+    expect(html).not.toContain('compact-58 · 58mm');
     expect(html).toContain('size: 58mm auto');
     expect(html).toContain('GSTIN: 05AAAAA0000A1Z5');
     expect(html).not.toContain('Cashier:');
@@ -93,11 +99,10 @@ describe('buildWebReceiptHtml', () => {
 
     expect(html).toContain('Scan to pay with UPI');
     expect(html).toContain('UPI: shop@upi');
-    expect(html).toContain('upi-fast-pay');
     expect(html).toContain('<svg');
-    expect(html).toContain('UPI QR');
+    expect(html).not.toContain('Bill U-9');
     expect(html).not.toContain('QR unavailable');
-    expect(html).toContain('border-left: 2px solid #222');
+    expect(html).toContain('border-left: 2px solid #000');
   });
 });
 

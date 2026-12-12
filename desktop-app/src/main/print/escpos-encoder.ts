@@ -101,6 +101,25 @@ export class EscPosEncoder {
     return this.textLine(`${n}${q}${a}`);
   }
 
+  /** Bill table row: name | qty | MRP | rate | total. Long names wrap onto extra lines. */
+  billRow(name: string, qty: string, mrp: string, rate: string, total: string): this {
+    const narrow = this.columns <= 32;
+    const qtyW = narrow ? 3 : 4;
+    const mrpW = narrow ? 6 : 8;
+    const rateW = narrow ? 6 : 8;
+    const totW = narrow ? 7 : 9;
+    const nameW = this.columns - qtyW - mrpW - rateW - totW;
+    const nums =
+      sanitizeAscii(qty).slice(0, qtyW).padStart(qtyW, ' ') +
+      sanitizeAscii(mrp).slice(0, mrpW).padStart(mrpW, ' ') +
+      sanitizeAscii(rate).slice(0, rateW).padStart(rateW, ' ') +
+      sanitizeAscii(total).slice(0, totW).padStart(totW, ' ');
+    const parts = wrapWords(sanitizeAscii(name), nameW, 3);
+    this.textLine(`${(parts[0] ?? '').padEnd(nameW, ' ')}${nums}`);
+    for (const extra of parts.slice(1)) this.textLine(extra);
+    return this;
+  }
+
   qrcode(data: string, moduleSize = 5): this {
     const payload = Buffer.from(data, 'utf8');
     const storeLen = payload.length + 3;
@@ -155,4 +174,20 @@ function truncate(value: string, max: number): string {
   if (value.length <= max) return value;
   if (max <= 1) return value.slice(0, max);
   return `${value.slice(0, max - 1)}.`;
+}
+
+function wrapWords(value: string, width: number, maxLines: number): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of value.split(' ').filter(Boolean)) {
+    const piece = word.length > width ? word.slice(0, width) : word;
+    if (!current) current = piece;
+    else if (current.length + 1 + piece.length <= width) current += ` ${piece}`;
+    else {
+      lines.push(current);
+      current = piece;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length ? lines.slice(0, maxLines) : [''];
 }

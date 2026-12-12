@@ -180,8 +180,9 @@ export function PurchasesPage(): JSX.Element {
       setFacilities(facilityRows);
       if (!supplierId && supplierRows[0]) setSupplierId(supplierRows[0].id);
       if (!receiveFacilityId && facilityRows.length > 0) {
-        const warehouse = facilityRows.find((f) => f.type === 'WAREHOUSE');
-        setReceiveFacilityId((warehouse ?? facilityRows[0]).id);
+        // Default to the Mart (retail store); the warehouse is still one pick away.
+        const mart = facilityRows.find((f) => f.type === 'RETAIL_STORE');
+        setReceiveFacilityId((mart ?? facilityRows[0]).id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Load failed');
@@ -790,15 +791,6 @@ export function PurchasesPage(): JSX.Element {
                   ))}
                 </select>
               </label>
-              <label className="mart-field">
-                <span className="mart-field__label">Remark</span>
-                <input
-                  className="mart-input"
-                  placeholder="Optional"
-                  value={remark}
-                  onChange={(e) => setRemark(e.target.value)}
-                />
-              </label>
             </div>
           </section>
 
@@ -1011,6 +1003,21 @@ export function PurchasesPage(): JSX.Element {
                 </tbody>
               </table>
             </div>
+          </section>
+
+          <section className="purchases-card purchases-remark">
+            <label className="mart-field">
+              <span className="mart-field__label">Remark</span>
+              <textarea
+                className="mart-input purchases-remark__text"
+                rows={2}
+                maxLength={500}
+                placeholder="Notes for this purchase — bill condition, payment promise, delivery details…"
+                aria-label="Purchase remark"
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+              />
+            </label>
           </section>
 
           <div className="purchases-bar">
@@ -1272,6 +1279,11 @@ export function PurchasesPage(): JSX.Element {
                         {open ? (
                           <tr className="purchases-subrow">
                             <td colSpan={12}>
+                              {row.remark?.trim() ? (
+                                <p className="purchases-subremark">
+                                  <b>Remark:</b> {row.remark}
+                                </p>
+                              ) : null}
                               {items.length === 0 ? (
                                 <span className="mart-muted">No line items stored for this bill.</span>
                               ) : (

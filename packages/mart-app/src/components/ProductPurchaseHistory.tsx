@@ -119,6 +119,7 @@ export function ProductPurchaseHistory({ products, suppliers, stockRows, onOpenB
           onPick={onPick}
           inputRef={searchRef}
           placeholder="Search a product to see its purchase history…"
+          addLabel="Show"
           autoFocus
         />
 

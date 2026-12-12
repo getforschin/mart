@@ -5375,6 +5375,42 @@ body > #root > .mart-loader--page {
 
 .purchases-picker {
   position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+/* "Find product" bar — same layout as the sale screen scan bar: label, big textbox, Add button. */
+.purchases-finder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  width: 100%;
+}
+
+.purchases-finder__label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #55665c;
+}
+
+.purchases-finder__row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.purchases-finder__add {
+  padding: 0 1.1rem;
+  font-size: 0.95rem;
+  border-radius: 8px;
+}
+
+.purchases-picker__empty {
+  padding: 0.6rem 0.75rem;
+  font-size: 0.85rem;
+  color: #6a7a70;
 }
 
 .purchases-picker__input {
@@ -5481,17 +5517,17 @@ body > #root > .mart-loader--page {
 }
 
 .purchases-grid--bill {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .purchases-grid--return {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .purchases-toolbar-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.45rem;
 }
 
@@ -7928,6 +7964,11 @@ html[data-theme='dark'] .mart-shell .purchases-picker__input {
   border-color: #4ea77a;
 }
 
+html[data-theme='dark'] .mart-shell .purchases-finder__label,
+html[data-theme='dark'] .mart-shell .purchases-picker__empty {
+  color: #9db3a6;
+}
+
 html[data-theme='dark'] .mart-shell .purchases-row--link:hover > td {
   background: rgba(78, 167, 122, 0.14);
 }
@@ -7956,4 +7997,28 @@ html[data-theme='dark'] .mart-shell .purchases-keys kbd {
   background: rgba(78, 167, 122, 0.12);
   border-color: var(--mart-border);
   color: #7fcfa3;
+}
+
+/* Purchase remark — always-visible multi-line note */
+.purchases-remark {
+  padding: 0.5rem 0.65rem;
+}
+
+.purchases-remark .mart-field {
+  width: 100%;
+}
+
+.purchases-remark__text {
+  width: 100%;
+  min-height: 3.2rem;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.35;
+  box-sizing: border-box;
+}
+
+.purchases-subremark {
+  margin: 0 0 0.4rem;
+  font-size: 0.82rem;
+  white-space: pre-wrap;
 }

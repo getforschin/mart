@@ -27,6 +27,10 @@ interface Props {
   autoFocus?: boolean;
   inputRef?: RefObject<HTMLInputElement>;
   disabled?: boolean;
+  /** Label above the textbox (same idea as the scan bar on the sale screen). */
+  label?: string;
+  /** Text of the button that picks the highlighted row. */
+  addLabel?: string;
 }
 
 /** Single search box + keyboard-driven dropdown, same feel as the sale billing screen. */
@@ -45,6 +49,8 @@ export function ProductPicker({
   autoFocus,
   inputRef,
   disabled,
+  label = 'Find product',
+  addLabel = 'Add',
 }: Props): JSX.Element {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -107,11 +113,30 @@ export function ProductPicker({
     }
   };
 
+  const localInputRef = useRef<HTMLInputElement>(null);
+  const setInputRef = (el: HTMLInputElement | null): void => {
+    (localInputRef as { current: HTMLInputElement | null }).current = el;
+    if (inputRef) (inputRef as { current: HTMLInputElement | null }).current = el;
+  };
+
+  const onAdd = (): void => {
+    const option = options[active] ?? options[0];
+    if (option) choose(option);
+    else localInputRef.current?.focus();
+  };
+
+  const showEmpty = open && query.trim().length > 0 && options.length === 0;
+
   return (
+    <div className="purchases-finder">
+      <label className="purchases-finder__label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="purchases-finder__row">
     <div className="purchases-picker">
       <input
         id={id}
-        ref={inputRef}
+        ref={setInputRef}
         className="mart-input purchases-picker__input"
         role="combobox"
         aria-autocomplete="list"
@@ -166,7 +191,24 @@ export function ProductPicker({
             </li>
           ))}
         </ul>
+      ) : showEmpty ? (
+        <ul id={listId} className="purchases-picker__list" role="listbox">
+          <li className="purchases-picker__empty" role="option" aria-selected="false">
+            No matching product
+          </li>
+        </ul>
       ) : null}
+    </div>
+        <button
+          type="button"
+          className="mart-btn mart-btn--primary purchases-finder__add"
+          disabled={disabled}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onAdd}
+        >
+          {addLabel}
+        </button>
+      </div>
     </div>
   );
 }

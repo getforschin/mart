@@ -14,7 +14,7 @@ describe('buildWebReceiptHtml', () => {
       customerMobile: '9876543210',
       saleType: 'CASH_SALE',
       paymentChannel: 'CASH',
-      items: [{ productName: 'Parle Monako', quantity: 2, netAmount: 50 }],
+      items: [{ productName: 'Parle Monako', quantity: 2, netAmount: 50, mrp: 30 }],
       totalMrp: 60,
       discountAmount: 10,
       netPay: 50,
@@ -30,6 +30,7 @@ describe('buildWebReceiptHtml', () => {
     expect(html).toContain('<th class="num">Rate</th>');
     expect(html).toContain('<th class="num">Total</th>');
     expect(html).toContain('Thankyou!! Visit Again...');
+    expect(html).toContain('You have saved ₹10.00');
     expect(html).not.toContain('Discount');
     expect(html).not.toContain('Cashier:');
     expect(html).toContain('window.print()');

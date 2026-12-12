@@ -116,6 +116,16 @@ export function buildWebReceiptHtml(
     .join('');
   const netQty = input.items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
 
+  const saved =
+    Math.round(
+      input.items.reduce((sum, item) => {
+        const qty = Number(item.quantity) || 0;
+        const rate = qty > 0 ? (Number(item.netAmount) || 0) / qty : 0;
+        const mrp = Number(item.mrp) || 0;
+        return mrp > rate ? sum + (mrp - rate) * qty : sum;
+      }, 0) * 100,
+    ) / 100;
+
   const roundOff = Number(input.roundOff) || 0;
   const netPay = Number(input.netPay) || 0;
   const autoPrint = options?.autoPrint !== false;
@@ -195,6 +205,7 @@ export function buildWebReceiptHtml(
   .totals { margin-top: 6px; border-top: 1px dashed #000; padding-top: 6px; }
   .totals div { display: flex; justify-content: space-between; margin: 2px 0; gap: 8px; color: #000; }
   .totals .pay { font-size: ${compact ? 13 : 14}px; font-weight: 700; margin-top: 6px; }
+  .saved { margin-top: 8px; font-size: ${compact ? 12 : 13}px; font-weight: 700; color: #000; text-align: center; }
   .upi { margin-top: 8px; text-align: center; }
   .upi-rule { border-top: 1px dashed #000; margin: 6px 0; }
   .upi-brand {
@@ -256,6 +267,11 @@ export function buildWebReceiptHtml(
         ${Math.abs(roundOff) >= 0.005 ? `<div><span>Round off</span><span>₹${roundOff.toFixed(2)}</span></div>` : ''}
         <div class="pay"><span>Total</span><span>₹${netPay.toFixed(2)}</span></div>
       </div>
+      ${
+        saved > 0
+          ? `<div class="center saved">You have saved ₹${saved.toFixed(2)}</div>`
+          : ''
+      }
       ${upiBlock}
       <div style="margin-top:10px">${footer}</div>
     </div>

@@ -7,6 +7,16 @@ const ESC = 0x1b;
 const GS = 0x1d;
 const LF = 0x0a;
 
+/** Code slot (ASCII '~') that holds the user-defined rupee glyph. */
+const RUPEE_SLOT = 0x7e;
+
+/** 12x24 rupee sign, column-major (3 bytes per column, MSB = top dot). */
+const RUPEE_GLYPH = [
+  0x06, 0x60, 0x00, 0x06, 0x60, 0x00, 0x06, 0x60, 0x00, 0x07, 0xff, 0xe0, 0x07, 0xff, 0xe0, 0x06,
+  0x62, 0x00, 0x06, 0x67, 0x00, 0x06, 0x67, 0x80, 0x06, 0x6c, 0xc0, 0x07, 0xf8, 0x60, 0x07, 0xf0,
+  0x20, 0x00, 0x00, 0x00,
+];
+
 export type EscAlign = 'left' | 'center' | 'right';
 
 export class EscPosEncoder {
@@ -26,7 +36,16 @@ export class EscPosEncoder {
     // Darker heat for common Chinese ESC/POS printers (Xprinter / Rongta / similar).
     // ESC 7 n1 n2 n3 — heating dots, heating time, heating interval.
     this.density('dark');
+    this.defineRupeeGlyph();
     return this;
+  }
+
+  /** ESC & — define the official rupee sign in a user-defined slot, then ESC % 1 to enable it. */
+  private defineRupeeGlyph(): void {
+    this.chunks.push(
+      Buffer.from([ESC, 0x26, 3, RUPEE_SLOT, RUPEE_SLOT, 12, ...RUPEE_GLYPH]),
+      Buffer.from([ESC, 0x25, 1]),
+    );
   }
 
   /**
@@ -164,7 +183,8 @@ export class EscPosEncoder {
 
 function sanitizeAscii(value: string): string {
   return value
-    .replace(/₹/g, 'Rs ')
+    .replace(/~/g, '-')
+    .replace(/₹/g, String.fromCharCode(RUPEE_SLOT))
     .replace(/[^\x20-\x7E]/g, '?')
     .replace(/\s+/g, ' ')
     .trimEnd();

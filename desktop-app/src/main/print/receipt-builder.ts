@@ -25,7 +25,7 @@ export interface UpiPayInfo {
 }
 
 function money(value: number): string {
-  return `Rs ${value.toFixed(2)}`;
+  return `₹${value.toFixed(2)}`;
 }
 
 function shopTitle(ctx: ReceiptRenderContext): string {
@@ -85,6 +85,15 @@ function plain(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(2);
 }
 
+/** Total saved versus MRP across all lines. */
+export function totalSavings(items: LocalOrderInvoice['items']): number {
+  const saved = items.reduce((sum, item) => {
+    const rate = item.quantity > 0 ? item.netAmount / item.quantity : item.unitPrice;
+    return item.mrp > rate ? sum + (item.mrp - rate) * item.quantity : sum;
+  }, 0);
+  return Math.round(saved * 100) / 100;
+}
+
 function lineRate(item: { quantity: number; netAmount: number; unitPrice: number }): number {
   return item.quantity > 0 ? item.netAmount / item.quantity : item.unitPrice;
 }
@@ -115,6 +124,13 @@ function writeTotals(encoder: EscPosEncoder, ctx: ReceiptRenderContext): void {
   if (inv.paymentChannel === PaymentChannel.CASH && inv.amountTendered > 0) {
     encoder.columnsLeftRight('Tendered', money(inv.amountTendered));
     encoder.columnsLeftRight('Change', money(inv.changeDue));
+  }
+
+  const saved = totalSavings(inv.items);
+  if (saved > 0) {
+    encoder.feed(1).align('center').bold(true);
+    encoder.textLine(`You have saved ${money(saved)}`);
+    encoder.bold(false).align('left');
   }
 }
 
@@ -245,6 +261,7 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
     })
     .join('');
   const netQty = inv.items.reduce((sum, item) => sum + item.quantity, 0);
+  const saved = totalSavings(inv.items);
 
   const footer = `<div class="center meta">${escapeHtml(RECEIPT_FOOTER_TEXT)}</div>`;
 
@@ -303,6 +320,7 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
   .totals { margin-top: 6px; border-top: 1px dashed #000; padding-top: 6px; }
   .totals div { display: flex; justify-content: space-between; margin: 2px 0; gap: 8px; color: #000; }
   .totals .pay { font-size: ${compact ? 13 : 14}px; font-weight: 700; margin-top: 6px; }
+  .saved { margin-top: 8px; font-size: ${compact ? 12 : 13}px; font-weight: 700; color: #000; }
   .upi { margin-top: 8px; text-align: center; }
   .upi-rule { border-top: 1px dashed #000; margin: 6px 0; }
   .upi-brand {
@@ -365,6 +383,11 @@ export function buildReceiptHtmlFromTemplate(ctx: ReceiptRenderContext): string 
             : ''
         }
       </div>
+      ${
+        saved > 0
+          ? `<div class="center saved">You have saved ₹${saved.toFixed(2)}</div>`
+          : ''
+      }
       ${upiBlock}
       <div style="margin-top:10px">${footer}</div>
     </div>

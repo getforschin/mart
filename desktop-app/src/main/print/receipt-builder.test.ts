@@ -117,6 +117,8 @@ describe('receipt-builder', () => {
     expect(buf.includes(Buffer.from('Thankyou!! Visit Again...', 'ascii'))).toBe(true);
     expect(buf.includes(Buffer.from('8901000000001', 'ascii'))).toBe(false);
     expect(buf.includes(Buffer.from('Discount', 'ascii'))).toBe(false);
+    expect(buf.includes(Buffer.from('Rs ', 'ascii'))).toBe(false);
+    expect(buf.includes(Buffer.from([0x1b, 0x26, 0x03, 0x7e, 0x7e, 0x0c]))).toBe(true);
     expect(buf.includes(Buffer.from([0x1d, 0x56, 0x00]))).toBe(true);
     expect(buf.includes(Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa]))).toBe(true);
   });
@@ -128,6 +130,15 @@ describe('receipt-builder', () => {
       settings: settings({ templateId: 'compact-58', paperWidthMm: 58, openDrawerOnCash: false }),
     });
     expect(buf.includes(Buffer.from('INV-100', 'ascii'))).toBe(true);
+  });
+
+  it('prints You have saved when MRP is above the sale rate', () => {
+    const invoice = sampleInvoice();
+    invoice.items[0]!.mrp = 125;
+    const ctx = { invoice, config, settings: settings({ templateId: 'gst-classic' }) };
+    const buf = buildEscPosReceipt(ctx);
+    expect(buf.includes(Buffer.from('You have saved \x7e25.00', 'latin1'))).toBe(true);
+    expect(buildReceiptHtmlFromTemplate(ctx)).toContain('You have saved ₹25.00');
   });
 
   it('embeds UPI QR with shop, amount and UPI id for upi-fast-pay', () => {

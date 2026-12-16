@@ -615,6 +615,7 @@ async function seed(): Promise<void> {
   });
 
   await erpService.placeEcommerceOrder(DEMO_IDS.tenantId, {
+    facilityId: DEMO_IDS.facilityId,
     customerId: DEMO_IDS.customerPriyaId,
     customerName: 'Priya Verma',
     customerMobile: '9123456000',

@@ -1,0 +1,20 @@
+id: SC-09
+title: Full stock lifecycle - buy, sell, return, dump, and history must still add up
+area: stock
+reqs: [STK-001, STK-002, STK-003, STK-004, STK-005, INV-001, DSH-002]
+setup:
+  suppliers: [A]
+  items:
+    SALT: { mrp: 25, saleRate: 25 }
+steps:
+  - purchase: { supplier: A, item: SALT, qty: 50, rate: 18, paid: 900 }     # stock 50, due 0
+  - sale:     { item: SALT, qty: 12, price: 25, ref: S1 }                   # stock 38
+  - return:   { of: S1, item: SALT, qty: 2 }                               # stock 40
+  - dump:     { item: SALT, qty: 5 }                                       # damaged -> stock 35
+  - expect_error: { attempt: { sale: { item: SALT, qty: 36, price: 25 } } } # refuse oversell
+# stock = 50 - 12 + 2 - 5 = 35 ; movement history must equal 35
+# stock value at cost moves by 35 x 18 = 630 (measured as before/after delta)
+expect:
+  stock: { SALT: 35 }
+  supplier_due: { A: 0 }
+  pnl: { income: 250, costs: 900, expenses: 0, result: -650 }

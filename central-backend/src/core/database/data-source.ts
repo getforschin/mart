@@ -93,10 +93,18 @@ const dataSourceOptions: DataSourceOptions = {
     SupportTicketMessage,
   ],
   migrations: ['dist/core/database/migrations/*.js'],
+  // Railway / managed Postgres often needs TLS; set DATABASE_SSL=true for proxies with self-signed certs.
+  ...(process.env.DATABASE_SSL === 'true'
+    ? { ssl: { rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false' } }
+    : {}),
   extra: {
     max: 20,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: parseInt(process.env.DATABASE_CONNECT_TIMEOUT_MS ?? '20000', 10),
+    // Prefer IPv6 when the host only reaches Railway's proxy that way (set DATABASE_FAMILY=6).
+    ...(process.env.DATABASE_FAMILY
+      ? { family: parseInt(process.env.DATABASE_FAMILY, 10) }
+      : {}),
   },
 };
 

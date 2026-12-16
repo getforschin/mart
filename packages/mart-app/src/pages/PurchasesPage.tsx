@@ -67,6 +67,15 @@ function facilityLabel(f: MartFacility): string {
   return `${f.name} · ${f.type}`;
 }
 
+/** Prefer Mart / retail store for "Receive into"; warehouse stays a manual pick. */
+function defaultReceiveFacilityId(facilityRows: MartFacility[]): string {
+  if (facilityRows.length === 0) return '';
+  const byMartName = facilityRows.find((f) => /mart/i.test(f.name));
+  if (byMartName) return byMartName.id;
+  const store = facilityRows.find((f) => String(f.type).toUpperCase() === 'RETAIL_STORE');
+  return (store ?? facilityRows[0]).id;
+}
+
 function lineFromItem(item: MartPurchaseItemInput, index: number): DraftLine {
   return {
     key: `saved-${item.id ?? index}-${index}`,
@@ -180,9 +189,7 @@ export function PurchasesPage(): JSX.Element {
       setFacilities(facilityRows);
       if (!supplierId && supplierRows[0]) setSupplierId(supplierRows[0].id);
       if (!receiveFacilityId && facilityRows.length > 0) {
-        // Default to the Mart (retail store); the warehouse is still one pick away.
-        const mart = facilityRows.find((f) => f.type === 'RETAIL_STORE');
-        setReceiveFacilityId((mart ?? facilityRows[0]).id);
+        setReceiveFacilityId(defaultReceiveFacilityId(facilityRows));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Load failed');
@@ -477,6 +484,7 @@ export function PurchasesPage(): JSX.Element {
     setLines([]);
     setPaidAmount('0');
     setPaymentMode('CASH');
+    setReceiveFacilityId(defaultReceiveFacilityId(facilities));
     clearEntry();
   };
 

@@ -75,6 +75,7 @@ export { matchesCustomerSearch, rankCustomerMatch } from './customerSearch';
 export type { CustomerSearchFields } from './customerSearch';
 export { buildWebReceiptHtml, buildSampleReceiptHtml, printWebReceipt } from './printReceipt';
 export type { PrintReceiptInput, PrintReceiptLine } from './printReceipt';
+export { RecentBillsButtons, RecentBillsDialog } from './components/RecentBills';
 export {
   RECEIPT_TEMPLATE_CATALOG,
   DEFAULT_RECEIPT_FORMAT_SETTINGS,
